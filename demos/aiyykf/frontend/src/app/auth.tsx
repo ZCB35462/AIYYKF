@@ -1,0 +1,105 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from "react";
+import { setUnauthorizedHandler } from "./api";
+
+import type { MeView } from "./contracts";
+
+/**
+ * Global session state. Identity survives tab switches and page reloads via
+ * GET /api/me (HttpOnly session cookie + per-session csrf_token) — pages no
+ * longer keep their own login state that dies on unmount.
+ */
+type AuthContextValue = {
+  me: MeView | null;
+  ready: boolean;
+  loginAs: (username: string, password: string) => Promise<void>;
+  loginDemo: () => Promise<void>;
+  loginAdmin: () => Promise<void>;
+  logout: () => Promise<void>;
+};
+
+const AuthCtx = createContext<AuthContextValue | null>(null);
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [me, setMe] = useState<MeView | null>(null);
+  const [ready, setReady] = useState(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const r = await fetch("/api/me", { credentials: "include" });
+      setMe(r.ok ? ((await r.json()) as MeView) : null);
+    } catch {
+      setMe(null);
+    } finally {
+      setReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  // 401 清理会话（计划 T14）：api<T> 检测到会话失效时由这里统一清空。
+  useEffect(() => {
+    setUnauthorizedHandler(() => setMe(null));
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  const loginAs = useCallback(async (username: string, password: string) => {
+    const r = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "include",
+      body: JSON.stringify({ username, password }),
+    });
+    if (!r.ok) throw new Error("登录失败");
+    setMe((await r.json()) as MeView);
+  }, []);
+
+  const loginDemo = useCallback(
+    () => loginAs("ops_east", "demo-ops-east"),
+    [loginAs]
+  );
+  const loginAdmin = useCallback(
+    () => loginAs("permission_admin", "demo-admin"),
+    [loginAs]
+  );
+
+  const logout = useCallback(async () => {
+    if (!me) return;
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": me.csrf_token,
+        },
+        credentials: "include",
+      });
+    } catch {
+      /* 本地状态已清，网络失败不阻塞登出 */
+    }
+    setMe(null);
+  }, [me]);
+
+  return (
+    <AuthCtx.Provider
+      value={{ me, ready, loginAs, loginDemo, loginAdmin, logout }}
+    >
+      {children}
+    </AuthCtx.Provider>
+  );
+}
+
+export function useAuth(): AuthContextValue {
+  const value = useContext(AuthCtx);
+  if (!value) {
+    throw new Error("useAuth must be used within AuthProvider");
+  }
+  return value;
+}

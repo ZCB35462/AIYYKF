@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>AIYYKF 经营分析 · 重构效果图</title>
+<style>
+  :root {
+    --bg: #F5F7F8; --panel: #fff; --ink: #142638; --ink-soft: #5B6B78;
+    --accent: #087F80; --accent-deep: #075E5F; --soft: #E5F3F1;
+    --soft-border: #C4DED8; --border: #DDE5E8; --warn-bg: #FFF8E6; --warn-ink: #8A6D1A;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI","PingFang SC","Microsoft YaHei",sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; }
+  .topbar { display:flex; align-items:center; gap:12px; height:52px; padding:0 20px; background:#fff; border-bottom:1px solid var(--border); }
+  .brand { font-weight:700; letter-spacing:.1em; }
+  .sub { color:var(--ink-soft); font-size:12.5px; }
+  .badge-demo { background:var(--soft); color:var(--accent); border:1px solid var(--soft-border); border-radius:999px; font-size:11px; padding:1px 8px; }
+  .spacer { flex:1; }
+  .role { display:flex; align-items:center; gap:8px; font-size:13px; }
+  .avatar { width:26px; height:26px; border-radius:50%; background:var(--soft); border:1px solid var(--soft-border); display:flex; align-items:center; justify-content:center; color:var(--accent-deep); font-weight:600; font-size:12px; }
+  .frame { display:grid; grid-template-columns: 260px 1fr; min-height: calc(100vh - 52px); }
+  .rail { background:#fff; border-right:1px solid var(--border); padding:14px 12px; display:flex; flex-direction:column; gap:10px; }
+  .rail h4 { margin:0 0 2px; font-size:13px; }
+  .bubble-user { align-self:flex-end; background:var(--soft); border:1px solid var(--soft-border); border-radius:12px 12px 2px 12px; padding:6px 10px; max-width:88%; font-size:13px; }
+  .bubble-ai { align-self:flex-start; background:#fbfcfa; border:1px solid var(--border); border-radius:12px 12px 12px 2px; padding:6px 10px; max-width:94%; font-size:12.5px; color:var(--ink); }
+  .bubble-ai .more { color:var(--accent); cursor:pointer; font-size:12px; }
+  .composer { display:flex; gap:6px; margin-top:auto; }
+  .composer input { flex:1; height:36px; border:1px solid var(--border); border-radius:8px; padding:0 10px; font-size:13px; }
+  .composer button { background:var(--accent); color:#fff; border:none; border-radius:8px; padding:0 14px; font-size:13px; cursor:pointer; }
+  .main { padding:18px 22px; display:flex; flex-direction:column; gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--border); border-radius:10px; box-shadow:0 1px 3px rgba(20,38,56,.05); padding:14px 18px; position:relative; }
+  .card-head { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .card-head h3 { margin:0; font-size:16px; }
+  .tag { background:var(--soft); color:var(--accent-deep); border-radius:999px; font-size:11px; padding:1px 8px; }
+  .tag.time { background:transparent; border:1px solid var(--border); color:var(--ink-soft); }
+  .kpi-row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px; }
+  .kpi { background:var(--soft); border-radius:8px; padding:10px 14px; border-left:3px solid var(--accent); }
+  .kpi .l { font-size:11.5px; color:var(--ink-soft); }
+  .kpi .v { font-size:24px; font-weight:700; color:var(--accent-deep); font-variant-numeric:tabular-nums; }
+  .kpi .d { font-size:11.5px; }
+  .down { color:#C0392B; } .up { color:#1E8449; }
+  .chart-block { border:1px solid var(--border); border-radius:8px; padding:10px 12px; margin-bottom:10px; }
+  .chart-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .chart-head b { font-size:13px; }
+  .switch { display:inline-flex; border:1px solid var(--border); border-radius:6px; overflow:hidden; }
+  .switch span { font-size:11.5px; padding:2px 8px; color:var(--ink-soft); cursor:pointer; }
+  .switch span.on { background:var(--soft); color:var(--accent-deep); font-weight:600; }
+  .bars { display:flex; align-items:flex-end; gap:34px; height:150px; padding:0 8px; border-bottom:1px solid var(--border); }
+  .bar-g { display:flex; flex-direction:column; align-items:center; gap:2px; flex:1; }
+  .bar-g .lbl { font-size:11.5px; color:var(--ink-soft); }
+  .bar-g .val { font-size:11.5px; font-weight:600; }
+  .bar { width:46px; background:var(--accent); border-radius:4px 4px 0 0; }
+  .bar.neg { background:#C0392B; }
+  .legend { display:flex; gap:14px; font-size:11.5px; color:var(--ink-soft); margin-top:6px; }
+  .dot { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px; }
+  .insight { background:#FBFCFA; border:1px solid var(--border); border-radius:8px; padding:8px 12px; font-size:13px; }
+  .insight b { color:var(--accent-deep); }
+  .foot { display:flex; align-items:center; gap:8px; margin-top:10px; flex-wrap:wrap; }
+  .chip { border:1px solid var(--accent); color:var(--accent); background:#fff; border-radius:999px; font-size:12px; padding:3px 12px; cursor:pointer; }
+  .chip.on { background:var(--soft); font-weight:600; }
+  .chip.link { border-color:var(--border); color:var(--ink-soft); }
+  .more-btn { position:absolute; top:12px; right:14px; width:26px; height:26px; border-radius:6px; border:1px solid var(--border); background:#fff; color:var(--ink-soft); font-size:14px; cursor:pointer; }
+  .menu { position:absolute; top:42px; right:14px; background:#fff; border:1px solid var(--border); border-radius:8px; box-shadow:0 4px 14px rgba(20,38,56,.12); padding:6px 0; width:150px; z-index:5; }
+  .menu div { padding:6px 14px; font-size:13px; cursor:pointer; }
+  .menu div:hover { background:var(--soft); }
+  .note-up { background:var(--warn-bg); border:1px solid #F0E0B0; color:var(--warn-ink); border-radius:8px; padding:8px 12px; font-size:12.5px; }
+  .guide { background:#fff; border:1px solid var(--border); border-radius:10px; padding:16px 18px; display:flex; align-items:center; gap:14px; }
+  .guide .t { flex:1; }
+  .guide h3 { margin:0 0 4px; font-size:17px; }
+  .guide p { margin:0; color:var(--ink-soft); font-size:13px; }
+  .caption { text-align:center; color:var(--ink-soft); font-size:12px; margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <span class="brand">AIYYKF</span><span class="sub">经营与知识助手</span>
+  <span class="badge-demo">设计示例</span><span class="spacer"></span>
+  <span class="role"><span class="avatar">运</span>运营人员</span>
+</div>
+<div class="frame">
+  <div class="rail">
+    <h4>会话 <span style="float:right;color:var(--accent);cursor:pointer;font-size:12px">＋ 新会话</span></h4>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <div class="bubble-user">上月期间净收款为什么下降？主要差在哪个渠道？</div>
+      <div class="bubble-ai">2月净收款 8 万元，较 1 月下降 2 万元（-20%），差额全部来自线上渠道。<span class="more">查看完整回答</span></div>
+      <div class="bubble-user">只看线上呢？</div>
+      <div class="bubble-ai">线上 2 月净收款 6 万元，环比下降 2 万元；由成交收缩与退款上升共同造成。<span class="more">查看完整回答</span></div>
+    </div>
+    <div class="composer"><input placeholder="继续追问…" /><button>提问</button></div>
+    <div style="border-top:1px solid var(--border);padding-top:8px;font-size:12px;color:var(--ink-soft);cursor:pointer">▸ 查询历史（3）</div>
+  </div>
+  <div class="main">
+    <!-- 最新分析卡 -->
+    <div class="card">
+      <button class="more-btn" title="下钻/明细/依据/指出问题">⋯</button>
+      <div class="card-head">
+        <h3>期间净收款分析</h3><span class="tag">来自提问</span><span class="tag time">今天 14:20</span>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi"><div class="l">期间净收款 · 2月</div><div class="v">80,000.00 元</div><div class="d down">▼ 20,000 元（-20%）</div></div>
+        <div class="kpi"><div class="l">支付成功金额 · 2月</div><div class="v">100,000.00 元</div><div class="d down">▼ 15,000 元</div></div>
+        <div class="kpi"><div class="l">成功退款金额 · 2月</div><div class="v">20,000.00 元</div><div class="d up">▲ 5,000 元</div></div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><b>期间对比</b>
+          <span class="switch"><span class="on">柱图</span><span>折线</span><span>表格</span></span>
+        </div>
+        <div class="bars">
+          <div class="bar-g"><span class="val">100,000</span><div class="bar" style="height:96px"></div><span class="lbl">1月</span></div>
+          <div class="bar-g"><span class="val">80,000</span><div class="bar" style="height:78px"></div><span class="lbl">2月</span></div>
+        </div>
+        <div class="legend"><span><span class="dot" style="background:#9fc9c6"></span>1月（基期）</span><span><span class="dot" style="background:var(--accent)"></span>2月（当期）</span><span>单位：元</span></div>
+      </div>
+      <div class="chart-block">
+        <div class="chart-head"><b>渠道贡献（两期·变动）</b>
+          <span class="switch"><span class="on">柱图</span><span>折线</span><span>表格</span></span>
+        </div>
+        <div class="bars">
+          <div class="bar-g"><span class="val down">▼20,000</span><div class="bar neg" style="height:96px"></div><span class="lbl">线上</span></div>
+          <div class="bar-g"><span class="val" style="color:var(--ink-soft)">0</span><div class="bar" style="height:6px;background:#B9C6C3"></div><span class="lbl">线下</span></div>
+        </div>
+        <div class="legend"><span><span class="dot" style="background:#C0392B"></span>变动为负</span><span><span class="dot" style="background:#B9C6C3"></span>持平</span><span>差额全部来自线上</span></div>
+      </div>
+      <div class="insight">
+        <b>关键发现：</b>净收款下降 2 万元全部来自<b>线上渠道</b>——支付减少 1.5 万 + 退款增加 0.5 万；线下持平。
+        <span style="color:var(--ink-soft)">（统计贡献，尚未证明业务根因）</span>
+      </div>
+      <div class="foot">
+        <span class="chip on">✓ 按渠道分组</span><span class="chip">按地区分组</span><span class="chip">只看线上</span><span class="chip">对比上一月</span>
+        <span style="flex:1"></span>
+        <span style="font-size:12px;color:var(--ink-soft)">依据 res-a31083… · 数据集 retail-demo-v1</span>
+      </div>
+      <div class="menu">
+        <div>📋 查看明细表</div><div>📖 查看数据依据</div><div>📈 切换指标</div><div>🚩 指出问题</div>
+      </div>
+    </div>
+
+    <!-- 引导卡（历史卡折叠后形态示意：放一张更早的卡） -->
+    <div class="card" style="opacity:.92">
+      <button class="more-btn">⋯</button>
+      <div class="card-head">
+        <h3>支付成功金额分析</h3><span class="tag">来自提问</span><span class="tag time">今天 14:02</span>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi"><div class="l">支付成功金额 · 2月</div><div class="v">100,000.00 元</div><div class="d" style="color:var(--ink-soft)">单期查询</div></div>
+      </div>
+      <div class="insight" style="color:var(--ink-soft)">继续提问（如"对比上月"）可追加期间比较。</div>
+    </div>
+
+    <!-- 引导卡形态（无结果时首屏示意） -->
+    <div class="guide">
+      <div class="t">
+        <h3>用一句话开始分析</h3>
+        <p>在左侧输入问题（如"上月期间净收款为什么下降？主要差在哪个渠道？"），图表会自动生成；继续提问可追加对比。</p>
+      </div>
+    </div>
+    <div class="caption">重构效果图 · 对话驱动画布（一次提问 = 一张瘦身分析卡；下钻/明细/反馈收进 ⋯）· 数据为合成示例</div>
+  </div>
+</div>
+</body>
+</html>
