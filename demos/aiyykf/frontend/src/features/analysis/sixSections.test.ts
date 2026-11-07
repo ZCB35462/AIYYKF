@@ -3,6 +3,7 @@ import {
   ensureDisclaimer,
   parseDeduceLines,
   parseSixSections,
+  stripListPrefix,
 } from "./sixSections";
 
 const SAMPLE = `【结论摘要】
@@ -51,6 +52,35 @@ describe("parseSixSections", () => {
     const s = parseSixSections(noDeduce);
     expect(s).not.toBeNull();
     expect(s!.deduction).toBeNull();
+  });
+});
+
+describe("stripListPrefix（列表标记剥离）", () => {
+  it("剥掉真正的列表序号", () => {
+    expect(stripListPrefix("- 只看线上呢？")).toBe("只看线上呢？");
+    expect(stripListPrefix("• 只看线上呢？")).toBe("只看线上呢？");
+    expect(stripListPrefix("1. 只看线上呢？")).toBe("只看线上呢？");
+    expect(stripListPrefix("2) 只看线上呢？")).toBe("只看线上呢？");
+    expect(stripListPrefix("3、只看线上呢？")).toBe("只看线上呢？");
+  });
+
+  it("数字开头的数量词不被误当成序号（回归）", () => {
+    // 真实模型输出："- 2 月的支付金额中，线上和线下分别贡献了多少？"
+    // 旧正则 /^[-•·\d.)\s]+/ 会吃掉 "2 "，把月份说成 "月"。
+    expect(stripListPrefix("- 2 月的支付金额中，线上和线下分别贡献了多少？")).toBe(
+      "2 月的支付金额中，线上和线下分别贡献了多少？"
+    );
+    expect(stripListPrefix("- 2 月退款了多少？")).toBe("2 月退款了多少？");
+    expect(stripListPrefix("- 2 月一共下了多少单？")).toBe("2 月一共下了多少单？");
+  });
+
+  it("追问段落整体不被截断月份", () => {
+    const s = parseSixSections(
+      "【结论摘要】2月支付成功金额 100,000 元。\n\n【推荐追问】\n- 2 月的支付金额中，线上和线下分别贡献了多少？\n- 2 月退款了多少？\n\n【统计口径 ▼】\n单位：元。"
+    );
+    expect(s!.followups).toHaveLength(2);
+    expect(s!.followups[0]).toContain("2 月的支付金额");
+    expect(s!.followups[1]).toContain("2 月退款了");
   });
 });
 

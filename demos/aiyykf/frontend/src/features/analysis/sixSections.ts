@@ -61,6 +61,17 @@ function cleanSection(text: string): string {
     .trim();
 }
 
+/** 剥离行首列表标记（"- " / "• " / "1. " / "2) "）。
+ *
+ *  数字序号必须紧跟 . ) 、 才是序号——否则 "2 月的支付金额…" 会被误当成
+ *  第 2 条而吃掉开头的 "2 "，把月份说成 "月"。真实模型输出的追问句
+ *  以 "2 月…" 这类数量词开头很常见，不能靠"数字开头即序号"来判断。 */
+export function stripListPrefix(line: string): string {
+  return line
+    .replace(/^[-•·]\s+/, "")
+    .replace(/^\d{1,2}\s*[.)、,，]\s*/, "");
+}
+
 /** 解析失败（无①标记）返回 null，调用方回退旧渲染。 */
 export function parseSixSections(text: string): SixSections | null {
   if (!text || !text.includes("【结论摘要】")) return null;
@@ -75,7 +86,7 @@ export function parseSixSections(text: string): SixSections | null {
   const followRaw = get(/^【推荐追问】$/);
   const followups = followRaw
     .split("\n")
-    .map((l) => l.replace(/^[-•·\d.)\s]+/, "").trim())
+    .map((l) => stripListPrefix(l).trim())
     .filter((l) => l.length > 4 && !l.startsWith("【"));
   return {
     summary: get(/^【结论摘要】$/),
