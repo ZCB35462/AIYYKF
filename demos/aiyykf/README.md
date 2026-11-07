@@ -305,6 +305,11 @@ cd frontend && npm test
 ## 相关材料
 
 - `docs/interview-pack.md` — 简历 bullets、3 分钟 / 10 分钟面试叙事、追问预判与诚实边界稿
-- `docs/plans/` — 开发计划文档（含岗位驱动的能力补强计划：口径版本链、漂移拦截、工程化收口）
+- `docs/plans/` — **计划文档唯一编辑源**（08 工程化线 / 09 ChatBI 侧经验兑现 / 10 知识库侧深化）
+- `docs/职业前景分析_大数据开发_vs_AI应用开发.md` — 广州/深圳两个市场的岗位前景调研
 - `reports/acceptance-matrix.md` — 验收矩阵
 - `reports/eval/` — 真实模型评测报告
+
+> **计划文档同步**：仓库外的 `docs/superpowers/plans/2026-10-17-aiyykf/` 是本目录的只读镜像，
+> 由 `python scripts/sync_plans.py` 单向写出（带哈希守卫，镜像被外部改动时拒绝覆盖）。
+> **只改本目录，不要手工编辑镜像** —— 手工双向复制曾导致 09 计划丢失一整节。
