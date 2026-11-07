@@ -285,6 +285,8 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 # T42b：答案挂上数据产品契约 —— 口径版本 / 质量门禁 / 新鲜度。
                 # 模型不会质疑数字，所以契约必须随数字一起给出去。
                 "data_products": _products_for(payload.metric_ids),
+                # T43：答案挂上需求追溯 —— 这次查询满足了哪条业务需求。
+                "requirements": _trace_requirements(payload.metric_ids),
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()
@@ -601,6 +603,29 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             return []
         return [p.summary() for p in registry.for_metrics(metric_ids)]
 
+    def _requirement_registry():
+        """加载需求单（T43），并校验引用的指标真实存在。
+
+        悬空引用即拒 —— 需求单引用了不存在的指标，是一张自己都对不上的单子。
+        """
+        from ..analysis.catalog import load_catalog
+        from ..core.assets import catalog_path
+        from ..core.requirements import load_requirements
+
+        cat = load_catalog(catalog_path())
+        return load_requirements(known_metrics=set(cat.metrics), strict=True)
+
+    def _trace_requirements(metric_ids: list[str]) -> list[dict]:
+        """查出这次查询满足哪些需求（含覆盖率）。
+
+        加载失败时返回空列表 —— 需求目录不可用不应该让查询挂掉。
+        """
+        try:
+            registry = _requirement_registry()
+        except Exception:  # noqa: BLE001
+            return []
+        return registry.coverage(metric_ids)
+
     def _data_product_registry():
         """加载数据产品卡（T42b），并校验引用的指标与规则编号都真实存在。
 
@@ -619,6 +644,55 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             known_rules=set(rules.rules),
             strict=True,
         )
+
+    @router.get("/semantic/requirements")
+    def semantic_requirements(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """需求单与验收视图（T43）：哪些需求已验证、哪些还待验证。
+
+        这一层让 demo 有"项目"的形态而不只是"产品"的形态 ——
+        需求单、提出人、交付责任人、验收项与证据都在。
+        """
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        try:
+            registry = _requirement_registry()
+        except Exception as exc:  # noqa: BLE001
+            return _err("REQUIREMENTS_UNAVAILABLE", f"需求目录不可用: {exc}", 503)
+        return JSONResponse(
+            status_code=200,
+            content=
+            {
+                "version": registry.version,
+                "updated_at": registry.updated_at,
+                "summary": registry.verification_summary(),
+                "requirements": [r.summary() for r in registry.requirements.values()],
+            },
+        )
+
+    @router.get("/semantic/requirements/{requirement_id}")
+    def semantic_requirement_detail(
+        requirement_id: str,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """单条需求单（含验收项与证据）。"""
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        try:
+            registry = _requirement_registry()
+        except Exception as exc:  # noqa: BLE001
+            return _err("REQUIREMENTS_UNAVAILABLE", f"需求目录不可用: {exc}", 503)
+        requirement = registry.get(requirement_id)
+        if requirement is None:
+            return _err("NOT_FOUND", f"需求单不存在: {requirement_id}", 404)
+        return JSONResponse(status_code=200, content=requirement.detail())
 
     @router.get("/semantic/products")
     def semantic_products(

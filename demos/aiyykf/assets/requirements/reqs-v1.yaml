@@ -1,0 +1,157 @@
+# reqs-v1.yaml —— 需求单（T43）
+#
+# 为什么要有这个文件：
+#   demo 一直只有"产品"的形态，没有"项目"的形态。
+#   真实的数据项目里，一条需求从提出到验收是有编号、有提出人、有验收标准的 ——
+#   而"这次查询满足的是哪条需求"是能查出来��。
+#
+#   有了这一层，面试时讲"我交付过一个数据项目"就不是空话：
+#   需求单、口径卡、查询记录、验收清单四样都摆在那里，能点开。
+#
+# 字段说明：
+#   id         需求编号（REQ-xxx）
+#   title      需求标题（业务语言）
+#   domain     所属主题域（对应 T41 的 subject_domain）
+#   requester  提出人（对应简历里的"需求沟通"）
+#   owner      交付责任人（数据团队）
+#   metrics    该需求用到的指标（悬空引用即拒）
+#   acceptance 可勾选的验收项，每条要么通过要么待验证
+#   status     已交付 / 交付中 / 待启动
+
+version: v1
+updated_at: "2026-11-08"
+
+requirements:
+  - id: REQ-001
+    title: 大促期间各渠道实付金额对比
+    domain: 营销域/支付
+    requester: 业务负责人 - 营销总监
+    owner: 数据团队 - 营销数据组
+    description: 大促期间需要按渠道对比实付金额，判断投放资源该往哪边倾斜。
+    metrics: [M01, M04]
+    acceptance:
+      - id: AC-001-1
+        text: 能按 channel 维度分解支付成功金额并出图
+        status: verified
+        evidence: 冒烟测试：问"2026 年 2 月各渠道实付金额"，返回分渠道金额与图表。
+      - id: AC-001-2
+        text: 金额单位为分存储、展示层换算为元
+        status: verified
+        evidence: test_analysis_api.test_analysis_query_returns_rendered_view 断言 value_cents。
+    status: 已交付
+
+  - id: REQ-002
+    title: 期间净收款与退款归因
+    domain: 营销域/支付
+    requester: 业务负责人 - 营销总监
+    owner: 数据团队 - 营销数据组
+    description: 财务需要按期核对净收款，并明确退款算在哪一期。
+    metrics: [M01, M02, M03]
+    acceptance:
+      - id: AC-002-1
+        text: 净收款 = 同口径支付金额 - 退款金额
+        status: verified
+        evidence: test_caliber_consistency.py 独立复算对拍 M01/M02/M04 一致。
+      - id: AC-002-2
+        text: 退款归属期可配置（own_period / payment_period），切换只重算 ADS
+        status: verified
+        evidence: test_warehouse_layers.py.test_switching_caliber_only_rebuilds_ads。
+      - id: AC-002-3
+        text: 每个数都能说清是按哪一版口径算的
+        status: pending
+        evidence: 待 T32 口径版本链落地后回填。
+    status: 交付中
+
+  - id: REQ-003
+    title: 库存可售量与缺货风险
+    domain: 库存域
+    requester: 业务负责人 - 供应链总监
+    owner: 数据团队 - 库存数据组
+    description: 每天早上看可售库存与缺货风险，决定要不要补货。
+    metrics: [M13, M15, M16]
+    acceptance:
+      - id: AC-003-1
+        text: 可售量 = 质检通过且未被预留的库存
+        status: verified
+        evidence: test_metric_cards.py.test_every_metric_has_a_complete_caliber_card 断言 M15 口径卡完整。
+      - id: AC-003-2
+        text: 预留量可售量分开呈现，不合并成一个"可用库存"
+        status: verified
+        evidence: M15 与 M16 是两个独立指标，M15 口径卡 excludes 明确排除已预留库存。
+    status: 已交付
+
+  - id: REQ-004
+    title: 采购到货与退供对账
+    domain: 供应链域/采购
+    requester: 业务负责人 - 供应链总监
+    owner: 数据团队 - 供应链数据组
+    description: 采购下单、供应商到货、退供三个环节需要和供应商对账。
+    metrics: [M07, M08, M20]
+    acceptance:
+      - id: AC-004-1
+        text: 下单量、验收收货量、退供出库量三个口径互不混用
+        status: verified
+        evidence: test_caliber_consistency.py 对 M08/M12/M20 独立复算对拍。
+      - id: AC-004-2
+        text: 重复入库事件必须被拦下（否则对账永远对不平）
+        status: verified
+        evidence: test_quality_rules.py.test_the_duplicate_inventory_rule_catches_a_violation（QR-DUP-003）。
+    status: 已交付
+
+  - id: REQ-005
+    title: 售后申请与实物退回
+    domain: 售后域
+    requester: 业务负责人 - 客服总监
+    owner: 数据团队 - 售后数据组
+    description: 客服主管要区分"申请退货"和"实物已退回"两个量，避免只看申请量高估问题。
+    metrics: [M11, M12]
+    acceptance:
+      - id: AC-005-1
+        text: 申请量与实物退回量是两个独立指标，不合并
+        status: verified
+        evidence: M11/M12 是两个指标，各自带口径卡与血缘。
+      - id: AC-005-2
+        text: 售后域的指标口径由售后组负责，不归属履约组
+        status: verified
+        evidence: test_metric_cards.py.test_a_cross_domain_metric_does_not_steal_the_domain_owner。
+    status: 已交付
+
+  - id: REQ-006
+    title: 数据可信度门禁：未过校验的数据集不许激活
+    domain: 通用
+    requester: 业务负责人 - 数据平台负责人
+    owner: 数据团队 - 数据平台组
+    description: 上游数据出问题时，不允许带着坏数据出报表。
+    metrics: [M01, M02]
+    acceptance:
+      - id: AC-006-1
+        text: 存在 blocker 级质量问题时，激活被拒
+        status: verified
+        evidence: test_quality_rules.py.test_activation_is_rejected_with_the_rule_code。
+      - id: AC-006-2
+        text: 拒绝理由要带规则编号与理由，不能只说"校验失败"
+        status: verified
+        evidence: 同上，响应含 blocking_codes 与每条的 rationale。
+    status: 已交付
+
+  - id: REQ-007
+    title: AI 应用消费数仓的口径契约
+    domain: 通用
+    requester: 业务负责人 - 数据平台负责人
+    owner: 数据团队 - 数据平台组
+    description: 让 AI 应用消费数仓，而不是让模型直接连明细表。
+    metrics: [M01, M02, M03, M04, M05, M06]
+    acceptance:
+      - id: AC-007-1
+        text: 数据产品卡必须带口径版本、质量门禁、数据新鲜度
+        status: verified
+        evidence: test_data_products.py.test_every_product_carries_the_three_contract_promises。
+      - id: AC-007-2
+        text: 卡里引用的指标与规则编号必须真实存在（悬空引用即拒）
+        status: verified
+        evidence: test_data_products.py.test_a_dangling_metric_reference_is_rejected。
+      - id: AC-007-3
+        text: ChatBI 与 MCP 客户端看到的口径版本必须一致
+        status: verified
+        evidence: test_data_products.py.test_mcp_list_data_products_matches_the_internal_registry。
+    status: 已交付
