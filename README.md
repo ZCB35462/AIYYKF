@@ -6,6 +6,20 @@
 
 > 主项目见 [`demos/aiyykf/`](demos/aiyykf/) —— 完整 README 在那里。
 
+## 五分钟跑起来
+
+```bash
+cd demos/aiyykf
+cp .env.example .env      # 填入模型密钥（不填也能跑，Agent 会明说用的是 stub）
+bash scripts/demo-one-command.sh
+```
+
+脚本会起三个容器（backend / frontend / qdrant）、生成演示数据、激活数据集，
+并真问一句「2月的支付成功金额是多少？」把答案原文打出来。
+打开 <http://127.0.0.1:5173> 用 `ops_east` / `demo-ops-east` 登录。
+
+只需要 Docker，不需要装 Python 和 Node。
+
 ## 目录结构
 
 | 路径 | 内容 |

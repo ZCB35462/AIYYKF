@@ -33,7 +33,7 @@
 | eval 评测 runner | ✅ skip≠pass、全拒不高分、hash 绑定、judge 隔离；题库 schema/hash/无明文测试；`--suite {holdout,dev,rag}` 三套可跑 | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §9 全过 ✅；`interview-demo.md` 陈旧表述同日订正)；本人待做） | ✅ 三套真模型全量（2026-10-24 修订+评审修复后）：dev **40/40**、rag E0 **36/36**（E2 bge-m3 35/36 并列）、holdout **19/20**；报告含 embedding_profile + provenance + policy_gate 标签（总分须拆读：如 holdout 19=直查8+模型1+检索5+harness6） | `improvement/evaluation_runner.py`；`eval/dev_cases.json`（40）、`holdout_cases.json`（20）+`holdout_hashes.json`（14 hash）、`rag_dev_cases.json`（36）；`tests/test_eval_runner.py`、`test_eval_bank.py`；`scripts/run_holdout_eval.py` | holdout hash=防篡改证据**非保密**（答案空间可求逆，见 revisions.md §F）；报告带 provenance/policy_gate 标注，总分须拆读；holdout-002 失败=Agent 反向查询预算耗尽（已知缺口） |
 | trajectories 真模型轨迹 | ✅ `probe_trajectories.py` 检查项全过（run-summary **4/4** ok） | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §4.5 引用核验 ✅；逐篇人工阅读仍归本人） | ✅ growth / decline / refund / **change-hint（程序化规则出事实+真模型解读）** 四份，DeepSeek deepseek-flash，非 ScriptedGateway | `reports/trajectories/*.md`、`run-summary.json` | 仅分析域问句；decline 为期间选择式（无独立 fixture，轨迹内注明）；API key 已脱敏但仍属演示数据 |
 | **perf 性能与成本基线** | ✅ 分段埋点（model/TTFB/SQL 编译/SQL 执行）+ usage 归一化 + JSONL sink，**41 tests**（埋点 27 + 渲染 14） | n/a（全部可自动复跑） | ✅ **N=20 真实模型实测**（`Anthropic-flash`，20/20 completed）；端到端 p50 **8299 ms** / p95 **14174 ms**，TTFB p50 1080 ms，SQL 编译 p50 0.08 ms，SQL 执行 p50 0.57 ms | `backend/src/aiyykf/core/metrics.py`；`scripts/perf_baseline.py`、`scripts/perf_report.py`；`reports/performance-baseline.md`；`reports/eval/perf-baseline.json`；`tests/test_t31_metrics.py`、`tests/test_t31_perf_report.py` | 单机单进程、无并发压测、无 QPS 宣称；数据集仅 233+5 条演示级；未接价格表故只报 token 不报金额；重跑一致性见报告 §5.1（p50 差异 0.2%，p95 受单个离群点影响偏大） |
-
+| **T44 交付形态（Docker + 一键演示）** | ✅ 后端/前端双 Dockerfile + nginx 反代 + compose 三服务（healthy 依赖顺序）| n/a（全部可自动复跑） | ✅ **本机实跑 `scripts/demo-one-command.sh` exit 0**：三容器 healthy → 两个账号分别登录 → 造数 → 激活 → 真模型答出 **53,050 元**（= 2026-02 CN-EAST 5,305,000 分，与数据集事实一致）；无密钥时打印 `[!] stub` 提示，不谎称成功 | `backend/Dockerfile`、`frontend/Dockerfile`、`frontend/nginx.conf`、`infra/compose.yaml`、`scripts/demo-one-command.sh`、`scripts/print_demo_answer.py`、`backend/src/aiyykf/core/assets.py`；`tests/test_t44_assets.py`(9)、`test_t44_docker_wiring.py`(16) | 镜像用 `nginx:1.27-bookworm`（本机无 alpine 缓存）；host 端口可配（5173 被本地 vite 占用时需 `AIYYKF_FRONTEND_PORT`）；**未在全新 Windows 机器/干净 Linux CI 上从零拉镜像实测**（本机有镜像缓存）；T44 修掉的 3 个真实缺陷见 09 计划 §T44 |
 ## 分域摘要
 
 ### 1. env — 环境与运行时
@@ -41,6 +41,8 @@
 - 真模型：`model_probe` 记录 `api.deepseek.com` tool roundtrip。
 - 复跑：`powershell -File demos/aiyykf/scripts/probe-environment.ps1`；`powershell -ExecutionPolicy Bypass -File demos/aiyykf/scripts/probe-embeddings.ps1`。
 - 人工：§1 已由代理签核（1.2 端口冲突实测通过）；Qdrant/Docker 为可选依赖，失败时应报缺失而非静默。
+- **T44 后**：整套栈可用一条命令拉起（`scripts/demo-one-command.sh`），只需 Docker；
+  compose 三服务（qdrant / backend / frontend）健康依赖顺序为 qdrant → backend → frontend。
 
 ### 2. ChatBI
 - 自动：独立 oracle 不 import generator/compiler 期望值；数字单位为**分**（30000/10000/20000）可手算对账。

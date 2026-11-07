@@ -163,6 +163,7 @@ def answer_policy_question(
     event: str | None = None,
     embedding_provider: EmbeddingProvider | None = None,
     model_gateway: Any | None = None,
+    vector_store: Any | None = None,
 ) -> dict[str, Any]:
     """Answer a policy question from the reviewed corpus with citations.
 
@@ -214,7 +215,12 @@ def answer_policy_question(
     if embedding_provider is not None and embedding_provider.production_quality:
         profile = RetrievalProfile(mode="E2")
     hits = hybrid_retrieve(
-        q, chunks, profile, k=k, embedding_provider=embedding_provider
+        q,
+        chunks,
+        profile,
+        k=k,
+        embedding_provider=embedding_provider,
+        vector_store=vector_store,
     )
 
     retrieved: list[dict[str, Any]] = []

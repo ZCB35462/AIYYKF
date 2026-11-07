@@ -71,7 +71,9 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
 
             # 与 api/analysis._default_catalog_path 同源：打包 assets 优先，
             # 避免依赖 app.state.settings（TestClient 不进 lifespan 时不存在）
-            cat_path = _Path(__file__).resolve().parents[4] / "assets" / "catalogs" / "metrics-v1.yaml"
+            from ..core.assets import catalog_path
+
+            cat_path = catalog_path()
             cat = load_catalog(cat_path)
             metrics = [
                 {

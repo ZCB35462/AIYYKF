@@ -213,7 +213,18 @@ def _settings_from_env() -> Settings:
     root = Path(os.environ.get("AIYYKF_ROOT") or Path.cwd())
     host = os.environ.get("AIYYKF_API_HOST") or "127.0.0.1"
     port = int(os.environ.get("AIYYKF_API_PORT") or "8765")
-    return Settings(root=root, api_host=host, api_port=port)
+    # Qdrant may live in another container (compose: "qdrant"); .env.example has
+    # always documented AIYYKF_QDRANT_HOST, but it was never read here, so the
+    # readiness probe always talked to 127.0.0.1 regardless of configuration.
+    qdrant_host = os.environ.get("AIYYKF_QDRANT_HOST") or "127.0.0.1"
+    qdrant_port = int(os.environ.get("AIYYKF_QDRANT_PORT") or "6333")
+    return Settings(
+        root=root,
+        api_host=host,
+        api_port=port,
+        qdrant_host=qdrant_host,
+        qdrant_port=qdrant_port,
+    )
 
 
 def run() -> None:

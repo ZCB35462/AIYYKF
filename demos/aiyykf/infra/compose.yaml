@@ -1,14 +1,95 @@
-# Qdrant Server for AIYYKF knowledge agent (pinned image, persistent volume)
+# AIYYKF full-stack compose (T44).
+#
+# One command brings up the whole demo:
+#   docker compose -f infra/compose.yaml up -d --build
+#   open http://127.0.0.1:5173
+#
+# Services:
+#   backend  - FastAPI (uvicorn) on 8765, non-root, /health/live healthcheck
+#   frontend - nginx serving the built SPA, reverse-proxying /api to backend
+#   qdrant   - vector store for the knowledge agent
+#
+# Model configuration is NOT baked into the image. The backend reads it from
+# the environment at start-up; use a .env file next to this compose file, or
+# export the variables before running compose.
+#
+#   AIYYKF_MODEL_PROVIDER / _NAME / _API_KEY / _BASE_URL   (required for real answers)
+#   AIYYKF_EMBEDDING_*                                    (optional; empty -> local hash fallback)
+#
+# Without a model key the stack still starts and the UI is usable, but the
+# agent answers from the scripted stub and says so in the response.
+
 services:
   qdrant:
     image: qdrant/qdrant:v1.12.4
     container_name: aiyykf-qdrant
     ports:
-      - "6333:6333"
+      - "${AIYYKF_QDRANT_PORT:-6333}:6333"
       - "6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    container_name: aiyykf-backend
+    ports:
+      # Host port is configurable so a demo can run beside a local dev server.
+      - "${AIYYKF_API_PORT:-8765}:8765"
+    environment:
+      AIYYKF_ROOT: /app
+      AIYYKF_API_HOST: 0.0.0.0
+      AIYYKF_API_PORT: "8765"
+      AIYYKF_MODEL_PROVIDER: ${AIYYKF_MODEL_PROVIDER:-}
+      AIYYKF_MODEL_NAME: ${AIYYKF_MODEL_NAME:-}
+      AIYYKF_MODEL_API_KEY: ${AIYYKF_MODEL_API_KEY:-}
+      AIYYKF_MODEL_BASE_URL: ${AIYYKF_MODEL_BASE_URL:-}
+      AIYYKF_EMBEDDING_PROVIDER: ${AIYYKF_EMBEDDING_PROVIDER:-}
+      AIYYKF_EMBEDDING_BASE_URL: ${AIYYKF_EMBEDDING_BASE_URL:-}
+      AIYYKF_EMBEDDING_API_KEY: ${AIYYKF_EMBEDDING_API_KEY:-}
+      AIYYKF_EMBEDDING_MODEL: ${AIYYKF_EMBEDDING_MODEL:-}
+      # The backend reaches Qdrant by service name on the compose network.
+      AIYYKF_QDRANT_HOST: qdrant
+      AIYYKF_QDRANT_PORT: "6333"
+    volumes:
+      - backend_state:/app/var
+    depends_on:
+      qdrant:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8765/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+    container_name: aiyykf-frontend
+    ports:
+      - "${AIYYKF_FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
 
 volumes:
   qdrant_data:
+  backend_state:

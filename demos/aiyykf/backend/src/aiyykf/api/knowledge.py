@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import secrets
 from pathlib import Path
 from typing import Any
@@ -52,7 +53,34 @@ def _err(code: str, message: str, status: int) -> JSONResponse:
 
 def _default_corpus_dir() -> Path:
     # backend/src/aiyykf/api/knowledge.py → demos/aiyykf/assets/reviewed-corpus
-    return Path(__file__).resolve().parents[4] / "assets" / "reviewed-corpus"
+    from ..core.assets import corpus_dir
+
+    return corpus_dir()
+
+
+def _vector_store(request: Request):
+    """Build the Qdrant vector store when one is reachable.
+
+    The knowledge agent has two retrieval paths: BM25 (always available) and
+    dense. The dense path needs an embedding provider *and* a vector store.
+    Until now only the tests ever passed a vector store, so a running
+    Qdrant container was never actually consulted — the dense ranking
+    silently fell back to a local cosine over the same chunks.
+
+    The store is optional by design: if Qdrant is unreachable the caller
+    keeps the local cosine ranking, which is a correct (if smaller) result
+    rather than an error.
+    """
+    from ..knowledge.vector import QdrantVectorStore
+
+    override = getattr(request.app.state, "vector_store", None)
+    if override is not None:
+        return override
+
+    host = os.environ.get("AIYYKF_QDRANT_HOST") or "127.0.0.1"
+    port = int(os.environ.get("AIYYKF_QDRANT_PORT") or "6333")
+    store = QdrantVectorStore(host=host, port=port)
+    return store if store.available() else None
 
 
 def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
@@ -124,6 +152,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 event=payload.event,
                 embedding_provider=embedding,
                 model_gateway=gateway,
+                vector_store=_vector_store(request),
             )
             body: dict[str, Any] = {
                 "answer": result["answer"],
@@ -214,6 +243,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 ctx,
                 gateway=gateway,
                 embedding_provider=embedding,
+                vector_store=_vector_store(request),
             )
             result["contains_sql"] = False
             audit.record(

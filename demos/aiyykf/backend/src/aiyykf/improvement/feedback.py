@@ -99,7 +99,9 @@ class FeedbackError(Exception):
 
 def _default_catalog_path() -> Path:
     # backend/src/aiyykf/improvement/feedback.py → demos/aiyykf/assets/catalogs/metrics-v1.yaml
-    return Path(__file__).resolve().parents[4] / "assets" / "catalogs" / "metrics-v1.yaml"
+    from ..core.assets import catalog_path
+
+    return catalog_path()
 
 
 class FeedbackService:

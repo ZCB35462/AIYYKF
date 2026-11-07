@@ -132,10 +132,9 @@ class ValidatedSpec:
 
 
 def _default_catalog() -> MetricCatalog:
-    default_path = (
-        Path(__file__).resolve().parents[4] / "assets" / "catalogs" / "metrics-v1.yaml"
-    )
-    return load_catalog(default_path)
+    from ..core.assets import catalog_path
+
+    return load_catalog(catalog_path())
 
 
 def _month_last_day(d: date) -> date:

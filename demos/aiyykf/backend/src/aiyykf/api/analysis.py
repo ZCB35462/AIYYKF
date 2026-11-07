@@ -80,7 +80,9 @@ class ChangeHintIn(BaseModel):
 
 def _default_catalog_path() -> Path:
     # backend/src/aiyykf/api/analysis.py → demos/aiyykf/assets/catalogs/metrics-v1.yaml
-    return Path(__file__).resolve().parents[4] / "assets" / "catalogs" / "metrics-v1.yaml"
+    from ..core.assets import catalog_path
+
+    return catalog_path()
 
 
 def _err(code: str, message: str, status: int) -> JSONResponse:

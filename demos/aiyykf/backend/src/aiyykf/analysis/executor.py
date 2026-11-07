@@ -277,15 +277,9 @@ def query_metrics(
     only for ops and is stripped by project_business_result().
     """
     if catalog is None:
-        from pathlib import Path as _Path
+        from ..core.assets import catalog_path
 
-        default_path = (
-            _Path(__file__).resolve().parents[4]
-            / "assets"
-            / "catalogs"
-            / "metrics-v1.yaml"
-        )
-        catalog = load_catalog(default_path)
+        catalog = load_catalog(catalog_path())
 
     # C1: capability check at tool boundary — model cannot skip authorization.
     authorize(ctx.identity, "run_analysis")

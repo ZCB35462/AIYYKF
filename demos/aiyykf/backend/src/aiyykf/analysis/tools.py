@@ -102,13 +102,9 @@ _MAX_SCAN_MONTHS = 36
 
 
 def _default_catalog() -> MetricCatalog:
-    default_path = (
-        Path(__file__).resolve().parents[4]
-        / "assets"
-        / "catalogs"
-        / "metrics-v1.yaml"
-    )
-    return load_catalog(default_path)
+    from ..core.assets import catalog_path
+
+    return load_catalog(catalog_path())
 
 
 def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[..., dict[str, Any]]:

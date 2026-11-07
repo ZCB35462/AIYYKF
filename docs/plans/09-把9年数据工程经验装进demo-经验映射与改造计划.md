@@ -393,19 +393,46 @@ data_products:
 
 ---
 
-### T44：交付形态补齐 —— Docker 化 + 一键演示 + 讲义
-
-**现状**：`infra/compose.yaml` 只有 Qdrant。README 快速开始需要手工起多个服务。
+### T44：交付形态补齐 —— Docker 化 + 一键演示 + 讲义　✅ 已完成
 
 **目标**：面试官拿到项目后 **5 分钟内能跑起来** —— 这是作品集最基本的要求。
 
-**Files**：
-- 改 `infra/compose.yaml` —— 后端 + 前端 + Qdrant 三服务一键起
-- 新建 `Dockerfile`（后端）/ `frontend/Dockerfile` + nginx 配置
-- 新建 `scripts/demo-one-command.sh` —— 起服务 + 造数 + 激活 + 预置演示问题
-- 改 `README.md` —— 快速开始改成"一条命令"
+**已交付**：
+- `demos/aiyykf/backend/Dockerfile` —— 多阶段构建，build context = `demos/aiyykf/`
+  （因为 `assets/` 是运行期解析路径，必须一起进镜像）；非 root uid 10001；
+  `HEALTHCHECK curl /health/live`
+- `demos/aiyykf/frontend/Dockerfile` —— `node:24-bookworm` 构建 + `nginx:1.27-bookworm` 运行
+- `demos/aiyykf/frontend/nginx.conf` —— 反代 `/api/` → `backend:8765`，`/healthz` 探活，gzip
+- `demos/aiyykf/infra/compose.yaml` —— 三服务（qdrant / backend / frontend）；
+  `depends_on: condition: service_healthy` 保证 nginx 在 backend 起来后才启动
+- `demos/aiyykf/scripts/demo-one-command.sh` —— 一条命令：读 .env → 查端口冲突 →
+  `compose up --build` → 等健康 → 两个账号分别登录 → 造数 → 激活 → 真问一句并打印答案
+- `demos/aiyykf/scripts/print_demo_answer.py` —— 答案打印器（UTF-8 输出 + stub 提示）
+- `README.md`（根 + demo）—— 快速开始改成"只需 Docker，一条命令"
 
-**Acceptance**：干净机器 `docker compose up` 后 5 分钟内可提问；README 命令逐条可复制
+**Acceptance（实测）**：
+
+| 验收项 | 现状 | 证据 |
+|---|---|---|
+| 干净机 `docker compose up` 后可提问 | ✅ | 本机实跑 `demo-one-command.sh`，exit 0，
+  真模型返回 **53,050 元**（= 2026-02 CN-EAST 5,305,000 分），与数据集事实一致 |
+| 三服务健康 | ✅ | `docker compose ps` 三个容器全 healthy；
+  `/health/ready` 返回 `{"status":"ready","dependencies":{"business_db":true,"qdrant":true,"model_config":true}}` |
+| 前端只连一个 origin | ✅ | nginx 反代；从 backend 容器访问 `frontend/` 拿到的是
+  **构建产物**（含 `index-*.js`，无 `@vite/client`），`/api/auth/login` 经 nginx 可达 |
+| README 命令逐条可复制 | ✅ | 根 README 与 demo README 的 Docker 段已按实测路径改写 |
+| 无模型密钥时也不谎称成功 | ✅ | 脚本额外打印 `[!] 本次回答来自脚本化 stub` |
+
+**T44 顺带修掉的三个真实缺陷**（都不是打包问题，是代码本身错了）：
+
+1. **资源路径写死目录深度** —— 全部 11 处 `Path(__file__).resolve().parents[4]`。
+   开发机成立，容器里 `parents[4]` = `/`，指标口径卡被找成 `/assets/catalogs/metrics-v1.yaml`，
+   **每个问题都 500**。已抽 `core/assets.py` 统一解析（`AIYYKF_ASSETS_DIR` →
+   开发机 checkout → `$AIYYKF_ROOT/assets`），并加测试禁止回退到 `parents[4]`。
+2. **`AIYYKF_QDRANT_HOST` 只在 `.env.example` 里文档化，代码从不读** ——
+   probe 永远连 127.0.0.1，容器里的 qdrant 服务形同虚设。
+3. **知识检索链路从不传 `vector_store=`** —— dense 检索一直静默回落到本地 cosine，
+   Qdrant 只在测试里被用到过。
 
 **Job value**：中。**低但必要** —— 面试官不会花时间手工配环境。
 

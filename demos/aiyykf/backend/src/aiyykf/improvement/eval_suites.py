@@ -601,7 +601,9 @@ def run_eval(
     eval_dir = eval_dir or (Path(root) / "eval")
     if not Path(eval_dir).is_dir():
         # fall back to the packaged bank location (tests run with tmp roots)
-        packaged = Path(__file__).resolve().parents[4] / "eval"
+        from ..core.assets import eval_root
+
+        packaged = eval_root()
         if packaged.is_dir():
             eval_dir = packaged
     output_dir = output_dir or (Path(root) / "reports" / "eval")
@@ -661,8 +663,10 @@ def run_eval(
 
     catalog_meta: dict[str, Any] = {}
     try:
+        from ..core.assets import catalog_path as _packaged_catalog_path
+
         cat_path = catalog_path or (Path(root) / "assets" / "catalogs" / "metrics-v1.yaml")
-        packaged_cat = Path(__file__).resolve().parents[4] / "assets" / "catalogs" / "metrics-v1.yaml"
+        packaged_cat = _packaged_catalog_path()
         cat_file = cat_path if Path(cat_path).is_file() else packaged_cat
         import hashlib as _hl
 

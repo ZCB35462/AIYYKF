@@ -167,38 +167,75 @@
 
 ## 快速开始
 
-### 环境要求
+### 方式一：Docker 一条命令（推荐给面试官）
 
-- Python 3.12+ / Node 20+
-- Docker（Qdrant 向量库）
-
-### 1. 启动向量库
+**环境要求：只有 Docker。**不需要装 Python、不需要装 Node。
 
 ```bash
-docker compose -f infra/compose.yaml up -d
+cd demos/aiyykf
+
+# 1) 配好模型密钥（不配也能跑，但 Agent 会用脚本化 stub 作答并明说）
+cp .env.example .env        # Windows: copy .env.example .env
+# 编辑 .env，填入 AIYYKF_MODEL_PROVIDER / _NAME / _API_KEY / _BASE_URL
+
+# 2) 一条命令：起服务 + 造数 + 激活 + 冒烟问一句
+bash scripts/demo-one-command.sh
 ```
 
-### 2. 启动后端
+脚本会依次做六件事，每步单独打印结果：
+
+| 步骤 | 做什么 | 看到什么 |
+|---|---|---|
+| 1 | `docker compose up -d --build` | 三个容器起来（backend / frontend / qdrant） |
+| 2 | 等后端健康 | `[OK] backend is live` |
+| 3 | 用 `ops_east` 登录 | `[OK] logged in as ops_east` |
+| 4 | 生成零售演示数据（233 条现金事件，固定种子） | `[OK] dataset generated` |
+| 5 | 激活该数据集 | `[OK] dataset activated` |
+| 6 | 真问一句「2月的支付成功金额是多少？」 | 打印答案原文 |
+
+完成后打开 **http://127.0.0.1:5173** ，用 `ops_east` / `demo-ops-east` 登录。
+
+> **诚实说明**：脚本第 6 步打印的就是接口返回的原文。如果没配模型密钥，
+> 返回的是脚本化 stub 的答案，脚本会额外打一行 `[!] 本次回答来自脚本化 stub`——
+> 演示不会假装真模型答过。
+
+停掉整套：
+
+```bash
+docker compose -f infra/compose.yaml down
+```
+
+### 方式二：本地开发（要改代码时用）
+
+**环境要求**：Python 3.12+ / Node 20+ / Docker（Qdrant 向量库）。
+
+#### 1. 启动向量库
+
+```bash
+docker compose -f infra/compose.yaml up -d qdrant
+```
+
+#### 2. 启动后端
 
 ```bash
 cd backend
 python -m venv .venv && source .venv/Scripts/activate   # Windows
-pip install -e ".[dev]"
+pip install -r requirements.lock
 ```
 
 复制 `.env.example` 为 `.env` 并填入模型配置：
 
 ```bash
-AIYYKF_MODEL_PROVIDER=openai
-AIYYKF_MODEL_NAME=deepseek-flash
+AIYYKF_MODEL_PROVIDER=openai-compatible
+AIYYKF_MODEL_NAME=Anthropic-flash
 AIYYKF_MODEL_API_KEY=sk-xxx
-AIYYKF_MODEL_BASE_URL=https://api.deepseek.com
+AIYYKF_MODEL_BASE_URL=https://api.Anthropic.com
 ```
 
-> 模型走 OpenAI 兼容协议，deepseek / GPT 转发 / 本地推理均可接入，
-> 换模型只需改这三行——评测体系与模型无关。
+> 模型走 OpenAI 兼容协议，Anthropic / GPT 转发 / 本地推理均可接入，
+> 换模型只需改这几行——评测体系与模型无关。
 >
-> Embedding 需单独配置（deepseek 无 embeddings API）：
+> Embedding 需单独配置（Anthropic 无 embeddings API）：
 > `AIYYKF_EMBEDDING_PROVIDER=openai-compatible` + `AIYYKF_EMBEDDING_BASE_URL` / `_API_KEY` / `_MODEL`
 > 留空时知识库走本地 hash-v1 兜底，功能可用、召回质量下降。
 
@@ -209,7 +246,7 @@ export PYTHONPATH=backend/src
 python -m aiyykf.main          # http://127.0.0.1:8765
 ```
 
-### 3. 启动前端
+#### 3. 启动前端
 
 ```bash
 cd frontend
@@ -217,14 +254,17 @@ npm install
 npm run dev                     # http://127.0.0.1:5173
 ```
 
-### 4. 一键脚本
+#### 4. 一键全链路校验
 
 ```bash
-scripts/start-local.ps1         # Windows
-start-demo.bat
+bash scripts/verify-all.sh              # Linux / CI
+powershell -File scripts/verify-all.ps1  # Windows
 ```
 
-### 5. 生成并激活演示数据集
+九步同序同语义：装依赖 → 起 Qdrant → 生成数据集 → 全量测试 → 前端构建 → 启服务 → 冒烟问一句。
+跳过的步骤标 **SKIP**，**不算通过**。
+
+#### 5. 生成并激活演示数据集
 
 ```bash
 # 登录（内置演示账号）
@@ -235,7 +275,6 @@ curl -X POST http://127.0.0.1:8765/api/auth/login \
 
 调用 `POST /api/admin/datasets/jobs` 生成零售演示数据（233 条现金事件，固定种子），
 待 `state=succeeded` 后调用 `POST /api/admin/datasets/activate` 激活。
-
 ### 演示账号
 
 | 账号 | 密码 | 能力 |

@@ -163,7 +163,9 @@ def load_eval_evidence(store: EvaluationStore, reports_dir, eval_dir=None) -> in
     eval_path = Path(eval_dir) if eval_dir is not None else None
     if eval_path is None or not eval_path.is_dir():
         # fall back to the packaged bank location (tests run with tmp roots)
-        packaged = Path(__file__).resolve().parents[4] / "eval"
+        from ..core.assets import eval_root
+
+        packaged = eval_root()
         if packaged.is_dir():
             eval_path = packaged
     if eval_path is not None:

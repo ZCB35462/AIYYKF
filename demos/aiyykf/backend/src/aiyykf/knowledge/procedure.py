@@ -90,6 +90,7 @@ def extract_procedure(
     *,
     gateway: ModelGateway | None = None,
     embedding_provider: EmbeddingProvider | None = None,
+    vector_store: Any | None = None,
     k: int = 5,
 ) -> dict[str, Any]:
     """Retrieve once, then let a real model structure steps/materials.
@@ -104,6 +105,7 @@ def extract_procedure(
         ctx,
         k=k,
         embedding_provider=embedding_provider,
+        vector_store=vector_store,
     )
     citations = base["citations"]
     retrieved = base["retrieved"]
