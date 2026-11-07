@@ -41,6 +41,11 @@ MANIFEST = MIRROR / ".plans-sync-manifest.json"
 # 只在仓库里有、master 目录不需要的辅助文件
 NOT_MIRRORED = {"README.md"}
 
+# plan-validation.json 是 verify_plan.py 在 **master 侧**运行后生成的报告，
+# 数据方向是 镜像 → 源，与计划文档正相反。让它受守卫约束会在每次重新
+# 校验后报"镜像被外部修改"，是假警报。故不纳入镜像清单。
+GENERATED_IN_MIRROR = {"plan-validation.json"}
+
 
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -49,7 +54,9 @@ def sha256(path: Path) -> str:
 def mirrored_files() -> list[Path]:
     return sorted(
         p for p in SOURCE.iterdir()
-        if p.is_file() and p.name not in NOT_MIRRORED
+        if p.is_file()
+        and p.name not in NOT_MIRRORED
+        and p.name not in GENERATED_IN_MIRROR
     )
 
 
@@ -93,6 +100,8 @@ def check() -> list[str]:
         if extra.name not in source_names and extra.name not in NOT_MIRRORED:
             if extra.name not in previous:
                 continue  # master 独有的个人学习文档，正常
+            if extra.name in GENERATED_IN_MIRROR:
+                continue  # 由 verify_plan.py 在镜像侧生成，不受守卫约束
             problems.append(f"镜像多出仓库没有的文件：{extra.name}")
 
     return problems
