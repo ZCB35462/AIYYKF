@@ -35,7 +35,7 @@ flowchart TD
 |5 Agent与框架|E01–E06|[官方LangGraph课](https://academy.langchain.com/courses/intro-to-langgraph)M1/M2，M3选读|[对应代码](https://github.com/langchain-ai/langchain-academy)、Hello-Agents4/6.5/8/9|工具观察驱动分支、状态/记忆、checkpoint恢复；MCP边界图|
 |6 后端与交付|F01–F05|中文[尚学堂FastAPI](https://www.bilibili.com/video/BV1eKpizeEnb/)选节|[FastAPI中文](https://fastapi.tiangolo.com/zh/tutorial/)、[Docker跟练](https://docs.docker.com/get-started/tutorials/run-an-app/)|参数/身份/并发/错误/前后端数据流、代表请求和持久化|
 |7 质量与安全|G01–G05|All-in-RAG6、Hello-Agents12、微软13/14|pytest、OWASP、项目独立oracle/评测协议|逐例评测、失败解释、越权/注入反例、修复后回归|
-|8 整合与面试|H01–H04|以两个已定Demo任务作主实践|[实施计划](../superpowers/plans/2026-10-17-aiyykf/00-实施总计划.md)、[32题](../../artifacts/aiyykf-ai-app-interview-council-20261017-v11/AI应用面试32题与追问.md)|业务演示、调用链、取舍、失败/修复和本人贡献说明|
+|8 整合与面试|H01–H04|以两个已定Demo任务作主实践|[实施计划](../plans/00-实施总计划.md)、[32题](../../artifacts/aiyykf-ai-app-interview-council-20261017-v11/AI应用面试32题与追问.md)|业务演示、调用链、取舍、失败/修复和本人贡献说明|
 
 视频是否能在本人网络/账号播放需实际确认：中文B站目前仅课程/目录索引核对；CS50P、LangGraph、RAG From Scratch已确认官方配套入口，但没有替你完整播放。没有视频的主题以可运行文档示例跟练，不随意补一个不相关视频。
 

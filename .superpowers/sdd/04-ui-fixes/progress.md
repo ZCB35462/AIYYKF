@@ -1,4 +1,4 @@
-# SDD ledger — plan: docs/superpowers/plans/2026-10-17-aiyykf/04-界面与交互实施计划.md（修正清单①–⑦）
+# SDD ledger — plan: docs/plans/04-界面与交互实施计划.md（修正清单①–⑦）
 
 环境裁定 R0: 本目录不是 git 仓库，无法建 worktree/commit；经用户指示"按清单全部处理"就地执行，以本账本代替提交记录，终审用 self-review（无 fresh reviewer，会在最终消息披露）。 — cost: 无版本回滚点，出错只能靠编辑器历史。
 

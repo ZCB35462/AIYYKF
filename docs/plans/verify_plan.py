@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 
 PLAN = Path(__file__).resolve().parent
-ROOT = PLAN.parents[3]
+ROOT = PLAN.parents[1]  # 仓库根：docs/plans -> <root>
 FILES = [
     '00-实施总计划.md', '01-共享底座与数据实施计划.md',
     '02-ChatBI经营分析实施计划.md', '03-企业制度RAG实施计划.md',

@@ -1,4 +1,4 @@
-# SDD ledger — plan: docs/superpowers/plans/2026-10-17-aiyykf/01-共享底座与数据实施计划.md
+# SDD ledger — plan: docs/plans/01-共享底座与数据实施计划.md
 
 Ruling: 工作区无 git 仓库 — 跳过 worktree/commit 步骤，实现与测试记录写在本 ledger；若日后初始化 git 再补提交 — cost if wrong: 无提交历史可回溯
 

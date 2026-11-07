@@ -34,7 +34,7 @@ assert images[0]['sha256'] == digest(PROJECT / 'artifacts/ui-concepts-v1/01-anal
 assert images[1]['sha256'] == digest(PROJECT / 'artifacts/ui-concepts-v1/02-knowledge.png')
 assert len(list((HERE / 'drafts').glob('*.png'))) == 20
 
-plan = PROJECT / 'docs/superpowers/plans/2026-10-17-aiyykf/04-界面与交互实施计划.md'
+plan = PROJECT / 'docs/plans/04-界面与交互实施计划.md'
 master = plan.with_name('00-实施总计划.md')
 plan_text = plan.read_text(encoding='utf-8')
 route_rows = [line for line in plan_text.splitlines() if re.match(r'^\|`/', line)]

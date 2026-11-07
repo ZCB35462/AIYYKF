@@ -17,4 +17,4 @@
 
 本轮仅完善文档，未运行学习任务、安装环境或开发Demo。视频目录核对不等于实际播放通过。教材公开不等于模型API/第三方云服务免费，也不要求购买证书或培训。
 
-相关项目：[实施总计划](../superpowers/plans/2026-10-17-aiyykf/00-实施总计划.md)、[ChatBI](../superpowers/plans/2026-10-17-aiyykf/02-ChatBI经营分析实施计划.md)、[制度RAG](../superpowers/plans/2026-10-17-aiyykf/03-企业制度RAG实施计划.md)。项目任务状态/CAS/READY/发布竞争作为工程进阶专题，不再占据转行课程的开头。
+相关项目：[实施总计划](../plans/00-实施总计划.md)、[ChatBI](../plans/02-ChatBI经营分析实施计划.md)、[制度RAG](../plans/03-企业制度RAG实施计划.md)。项目任务状态/CAS/READY/发布竞争作为工程进阶专题，不再占据转行课程的开头。

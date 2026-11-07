@@ -8,7 +8,7 @@
 
 **Tech Stack:** 共享FastAPI/LangGraph；Qdrant Server＋qdrant-client、固定中文分词的真实BM25、embedding/rerank adapter；Pydantic/pytest。文本型PDF解析器在T01按兼容版本锁定。
 
-**Spec:** [总计划](./00-实施总计划.md)、[业务制度蓝图](../../../../artifacts/aiyykf-scope-expansion-council-20261016-v8/全渠道零售业务与制度蓝图.md)、[界面计划](./04-界面与交互实施计划.md)。
+**Spec:** [总计划](./00-实施总计划.md)、[业务制度蓝图](../../artifacts/aiyykf-scope-expansion-council-20261016-v8/全渠道零售业务与制度蓝图.md)、[界面计划](./04-界面与交互实施计划.md)。
 
 ## Global Constraints
 

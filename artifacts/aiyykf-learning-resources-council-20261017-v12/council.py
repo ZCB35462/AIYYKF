@@ -30,7 +30,7 @@ base.runtime_config = scoped_runtime_config
 
 def scoped_hashes():
     files = list((PROJECT / '求职材料').glob('*')) + list((PROJECT / 'demos').rglob('*'))
-    files += list((PROJECT / 'docs/superpowers/plans/2026-10-17-aiyykf').glob('*'))
+    files += list((PROJECT / 'docs/plans').glob('*'))
     files += list((PROJECT / 'artifacts/ui-concepts-v1').glob('*.png'))
     return {str(p.relative_to(PROJECT)):base.digest(p) for p in files if p.is_file()}
 
@@ -65,7 +65,7 @@ def run(number):
     if number == 1:
         attachments = [PROJECT / 'artifacts/aiyykf-ai-app-interview-council-20261017-v11/AI应用Demo学习与面试最终路线.md']
     if number == 2:
-        attachments = [PROJECT / 'docs/superpowers/plans/2026-10-17-aiyykf' / name for name in (
+        attachments = [PROJECT / 'docs/plans' / name for name in (
             '00-实施总计划.md', '02-ChatBI经营分析实施计划.md',
             '03-企业制度RAG实施计划.md', '05-验收与学习证据计划.md')]
     for attachment in attachments:
