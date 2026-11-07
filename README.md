@@ -15,7 +15,6 @@
 | [`docs/learning/`](docs/learning/) | 通用知识主线与学习计划（含历史版本存档） |
 | [`求职材料/`](求职材料/) | 简历、市场分析、冲刺计划、真实业务场景设计 |
 | [`artifacts/`](artifacts/) | 各次方案评审（council）产出、UI 效果图集 v1/v2 |
-| `claude-desktop-zh-cn/` | Claude Desktop 汉化项目（独立第三方项目） |
 
 ## 三条改造主线（`docs/plans/`）
 
