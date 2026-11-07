@@ -42,7 +42,12 @@ QUERY_METRICS_PARAMETERS: dict[str, Any] = {
         },
         "period": {
             "type": "object",
-            "description": "期间 {'start':'YYYY-MM-DD','end':'YYYY-MM-DD','tz':'Asia/Shanghai'}，与 as_of 互斥",
+            "description": (
+                "期间 {'start':'YYYY-MM-DD','end':'YYYY-MM-DD','tz':'Asia/Shanghai'}，"
+                "与 as_of 互斥。左闭右开区间 [start, end)："
+                "查询某月时 end 必须是下个月 1 号（如 2 月 end 写 2026-03-01），"
+                "不能写当月最后一天。"
+            ),
         },
         "as_of": {
             "type": "string",
@@ -54,7 +59,11 @@ QUERY_METRICS_PARAMETERS: dict[str, Any] = {
         },
         "filters": {
             "type": "array",
-            "description": "过滤条件 [{'field':..,'op':..,'value':..}]",
+            "description": (
+                "过滤条件 [{'field':..,'op':..,'value':..}]。"
+                "op 只能取 'eq' / 'in' / 'gte' / 'lte' / 'gt' / 'lt'，"
+                "不要用 SQL 符号 '=' 或 '>='。"
+            ),
         },
         "order_by": {
             "type": "array",
@@ -109,6 +118,7 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
     def list_metrics(topic: str = "") -> dict[str, Any]:
         items: list[dict[str, Any]] = []
         needle = (topic or "").strip()
+        matched = 0
         for mid in catalog.metric_ids:
             m = catalog.get(mid)
             if needle and not (
@@ -117,6 +127,7 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
                 or any(needle in a for a in m.aliases)
             ):
                 continue
+            matched += 1
             items.append(
                 {
                     "metric_id": mid,
@@ -126,11 +137,31 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
                     "aliases": list(m.aliases),
                 }
             )
+        # 兜底：topic 命中为空时回退全量。模型常传"指标""metric"这类通用词，
+        # 字面子串匹配会返回空列表，让模型误判"没有可用指标"而放弃。
+        # 回退时在 summary 里标注，让调用方知道这是兜底而非精确命中。
+        fell_back = False
+        if not items and needle:
+            fell_back = True
+            needle = ""
+            for mid in catalog.metric_ids:
+                m = catalog.get(mid)
+                items.append(
+                    {
+                        "metric_id": mid,
+                        "name": m.name,
+                        "grain": m.grain,
+                        "unit": m.unit,
+                        "aliases": list(m.aliases),
+                    }
+                )
         return {
             "catalog_version": catalog.version,
             "tool_version": LIST_METRICS_TOOL_VERSION,
             "count": len(items),
             "metrics": items[:20],
+            "topic": topic or "",
+            "fallback_full_catalog": fell_back,
         }
 
     return list_metrics
