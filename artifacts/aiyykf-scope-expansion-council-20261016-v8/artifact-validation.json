@@ -1,0 +1,46 @@
+{
+  "deliverables": [
+    {
+      "name": "最终扩展蓝图与分歧记录.md",
+      "local_links": 28,
+      "balanced_fences": true
+    },
+    {
+      "name": "全渠道零售业务与制度蓝图.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "Agent配置与新增页面设计.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "数据生成器与场景验收.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "发散功能池与首版边界.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "官方参考与证据边界.md",
+      "local_links": 0,
+      "balanced_fences": true
+    }
+  ],
+  "source_verification": {
+    "source_files_unchanged": true,
+    "tracked_source_files": 6,
+    "discussion_rounds": 8,
+    "request_attempts": 8,
+    "temporary_credential_removed": true,
+    "all_attachments_unchanged": true
+  },
+  "illustrative_document_arithmetic_checked": true,
+  "product_tests_executed": false,
+  "model_training_performed": false,
+  "product_or_plan_changes_applied": false
+}

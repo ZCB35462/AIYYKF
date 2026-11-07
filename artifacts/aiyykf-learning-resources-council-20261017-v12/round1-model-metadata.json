@@ -1,0 +1,30 @@
+{
+  "session_id": "ses_eb6bd8ebfffepwginp7dZ3vwoY",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_14942726c0013gKxhpb6z2zW3Q",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 7686,
+        "input": 5875,
+        "output": 1541,
+        "reasoning": 270,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_1494271570014CVRSzhKSFHpcK",
+      "files": [
+        "AI应用Demo学习与面试最终路线.md"
+      ]
+    }
+  ]
+}

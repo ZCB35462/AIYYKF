@@ -1,0 +1,12 @@
+{
+  "round": 4,
+  "actual_model": "xiaomi-token-plan-cn/mimo-v2.6-pro",
+  "elapsed_seconds": 52.73,
+  "answer_chars": 2661,
+  "session_id": "ses_eb7b7de83ffeTZ7Qc8yaa7YiaZ",
+  "event_types": [
+    "step_finish",
+    "step_start",
+    "text"
+  ]
+}

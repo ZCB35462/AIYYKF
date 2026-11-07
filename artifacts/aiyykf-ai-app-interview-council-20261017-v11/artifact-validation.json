@@ -1,0 +1,40 @@
+{
+  "deliverables": [
+    {
+      "name": "AI应用Demo学习与面试最终路线.md",
+      "local_links": 20,
+      "balanced_fences": true
+    },
+    {
+      "name": "AI应用学习路线与Demo证据矩阵.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "AI应用面试32题与追问.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "面试前实操与模拟面试清单.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "官方机制与岗位证据边界.md",
+      "local_links": 0,
+      "balanced_fences": true
+    }
+  ],
+  "source_verification": {
+    "source_files_unchanged": true,
+    "tracked_source_files": 6,
+    "discussion_rounds": 6,
+    "request_attempts": 6,
+    "temporary_credential_removed": true,
+    "all_attachments_unchanged": true
+  },
+  "product_tests_executed": false,
+  "model_training_performed": false,
+  "product_or_plan_changes_applied": false
+}

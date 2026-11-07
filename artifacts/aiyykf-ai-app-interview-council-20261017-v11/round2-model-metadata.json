@@ -1,0 +1,51 @@
+{
+  "session_id": "ses_eb7b7de83ffeTZ7Qc8yaa7YiaZ",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_14848223b001BzgDnztYXhcS0D",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 14817,
+        "input": 12037,
+        "output": 1449,
+        "reasoning": 1331,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_1484a78590010yC6mL3rdrVBV8",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 18427,
+        "input": 16767,
+        "output": 1538,
+        "reasoning": 122,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_148482191001RMVT243NRP5EqC",
+      "files": [
+        "剩余分歧最终定案.md",
+        "最终扩展蓝图与分歧记录.md"
+      ]
+    },
+    {
+      "id": "msg_1484a77df001dKTqyRTwvgzcP6",
+      "files": []
+    }
+  ]
+}

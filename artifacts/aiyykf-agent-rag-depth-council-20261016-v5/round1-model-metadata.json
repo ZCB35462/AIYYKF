@@ -1,0 +1,32 @@
+{
+  "session_id": "ses_ebc5bfe17ffeUrtxCKCVq7Jy0I",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_143a40371001G4uS5Wzcs2NAuZ",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 26175,
+        "input": 23593,
+        "output": 1673,
+        "reasoning": 909,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_143a401fd0016CL3ZfF3xV8u8n",
+      "files": [
+        "AI-Demo推荐清单.md",
+        "Demo1-ChatBI智能取数-实施计划.md",
+        "Demo2-企业文档RAG-实施计划.md"
+      ]
+    }
+  ]
+}

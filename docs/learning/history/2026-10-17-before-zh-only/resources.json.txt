@@ -1,0 +1,318 @@
+[
+  {
+    "id": "V01",
+    "title": "黑马Python零基础课程（2022）",
+    "url": "https://www.bilibili.com/video/BV1qW4y1a7fU/",
+    "media": "中文视频",
+    "verification": "作者/课程元数据可由平台搜索索引核对；直抓失败，未验证播放",
+    "selection": "选基础语法、容器、函数、模块、文件异常、面向对象；标题中的8天不是本计划期限",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "V02",
+    "title": "CS50P：Python系统基础",
+    "url": "https://cs50.harvard.edu/python/",
+    "media": "英文视频＋Notes＋源码＋习题",
+    "verification": "官方课程页及Lecture0讲义/源码入口已读取，未播放完整课程",
+    "selection": "优先0–6和8；正则7按需，9后查；与V01二选一作基础主课",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "第0课视频页",
+        "url": "https://cs50.harvard.edu/python/weeks/0/",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      },
+      {
+        "title": "第0课讲义",
+        "url": "https://cs50.harvard.edu/python/notes/0/",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      },
+      {
+        "title": "第0课源码",
+        "url": "https://cdn.cs50.net/python/2022/x/lectures/0/src0/",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      },
+      {
+        "title": "第0课YouTube",
+        "url": "https://www.youtube.com/watch?v=JP7ITIXGpHk&feature=youtu.be",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ]
+  },
+  {
+    "id": "V03",
+    "title": "尚学堂FastAPI入门",
+    "url": "https://www.bilibili.com/video/BV1eKpizeEnb/",
+    "media": "中文视频",
+    "verification": "原作者平台搜索目录可见73节；直抓失败，未验证播放",
+    "selection": "先01–11/13/17–19，再按需42跨域/47代码划分；不随教程更换产品ORM/数据库",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "V04",
+    "title": "微软生成式AI入门",
+    "url": "https://github.com/microsoft/generative-ai-for-beginners",
+    "media": "英文短介绍视频＋教材＋代码",
+    "verification": "官方目录已读，Video为短介绍；外跳视频未播放",
+    "selection": "选01/02、04/05、06/07、11、13/14、15/17；18只了解微调取舍",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "官方简体中文总目录",
+        "url": "https://github.com/microsoft/generative-ai-for-beginners/blob/main/translations/zh-CN/README.md",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ]
+  },
+  {
+    "id": "V05",
+    "title": "Hello-Agents",
+    "url": "https://github.com/datawhalechina/hello-agents",
+    "media": "中文教材＋代码＋作者视频导航",
+    "verification": "官方目录与视频导航已读，外站视频未播放",
+    "selection": "1/3/4、6.5、8/9/12；7自研框架和11训练不跟做",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "作者中文视频导航",
+        "url": "https://github.com/datawhalechina/hello-agents/blob/main/Extra-Chapter/Extra13-Hello-Agents%E8%A7%86%E9%A2%91%E8%AF%BE%E5%BD%95%E5%88%B6%E5%85%B1%E5%88%9B.md",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ]
+  },
+  {
+    "id": "V06",
+    "title": "RAG From Scratch",
+    "url": "https://github.com/langchain-ai/rag-from-scratch",
+    "media": "英文系列视频＋notebooks",
+    "verification": "官方README确认视频播放列表及配套notebooks，未播放",
+    "selection": "先1–4基础，再5–9查询变体/融合；更后内容按需要选读，例子栈由AI适配",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "第1–4部分notebook",
+        "url": "https://github.com/langchain-ai/rag-from-scratch/blob/main/rag_from_scratch_1_to_4.ipynb",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ]
+  },
+  {
+    "id": "V07",
+    "title": "All-in-RAG",
+    "url": "https://github.com/datawhalechina/all-in-rag",
+    "media": "中文教材＋code目录",
+    "verification": "官方目录与code目录已读取",
+    "selection": "1–6主干＋8示例架构选读；本项目仍Qdrant，不搬Milvus/GraphRAG栈",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "配套code目录",
+        "url": "https://github.com/datawhalechina/all-in-rag/tree/main/code",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ]
+  },
+  {
+    "id": "V08",
+    "title": "Qdrant Essentials",
+    "url": "https://qdrant.tech/course/essentials/",
+    "media": "英文视频＋专题文档＋练习",
+    "verification": "官方课程目录和Setup页已读取，未播放",
+    "selection": "先Day0/1，Day2过滤/HNSW概念，Day3混合；课程云设置改为本机Server，不承诺7天学完",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "V09",
+    "title": "Introduction to LangGraph - Python",
+    "url": "https://academy.langchain.com/courses/intro-to-langgraph",
+    "media": "英文完整视频课＋配套notebooks",
+    "verification": "官方目录标Free/55 lessons/6h；代码仓库已读取，未登录播放",
+    "selection": "Module1 Simple Graph/Chain/Router/Agent/Agent with Memory，Module2 State/Reducers/Trim；Module3恢复/流式按需",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "配套代码仓库",
+        "url": "https://github.com/langchain-ai/langchain-academy",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      },
+      {
+        "title": "module-1代码",
+        "url": "https://github.com/langchain-ai/langchain-academy/tree/main/module-1",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ]
+  },
+  {
+    "id": "V10",
+    "title": "Hugging Face Agents中文课",
+    "url": "https://huggingface.co/learn/agents-course/zh-CN/unit0/introduction",
+    "media": "中文文档＋实操课程",
+    "verification": "官方中文引导页已读取",
+    "selection": "Unit1补Agent基础；Unit2只选LangGraph相关，不要求所有框架都学",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D01",
+    "title": "Python官方中文教程",
+    "url": "https://docs.python.org/zh-cn/3.12/tutorial/",
+    "media": "中文文档",
+    "verification": "本轮目录正文已读取",
+    "selection": "3/4/5/6/7/8/9/12；函数、类、模块、异常与环境都纳入基础",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D02",
+    "title": "FastAPI中文教程",
+    "url": "https://fastapi.tiangolo.com/zh/tutorial/",
+    "media": "中文文档＋示例",
+    "verification": "本轮目录正文已读取",
+    "selection": "路径/查询/请求体/响应/错误/依赖/安全/测试/部署按阶段跟练",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D03",
+    "title": "FastAPI async/await",
+    "url": "https://fastapi.tiangolo.com/zh/async/",
+    "media": "中文文档",
+    "verification": "本轮正文已读取",
+    "selection": "I/O等待、阻塞、CPU任务边界，不把async等于加速",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D04",
+    "title": "LangChain概览",
+    "url": "https://docs.langchain.com/oss/python/langchain/overview",
+    "media": "英文文档",
+    "verification": "本轮正文已读取",
+    "selection": "模型/消息/tools/结构化输出的组件关系；不与LangGraph维护两套生产引擎",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D05",
+    "title": "LangGraph概览",
+    "url": "https://docs.langchain.com/oss/python/langgraph/overview",
+    "media": "英文文档",
+    "verification": "本轮正文已读取",
+    "selection": "State/Node/Edge、持久化和受控循环",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D06",
+    "title": "Qdrant Server快速入门",
+    "url": "https://qdrant.tech/documentation/quickstart/",
+    "media": "英文文档＋代码",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "本机绑定、持久卷、upsert/query/filter；手工向量示例不替代真实embedding",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D07",
+    "title": "pytest入门",
+    "url": "https://docs.pytest.org/en/stable/getting-started.html",
+    "media": "英文文档＋示例",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "assert/失败/fixture/参数化，AI执行，本人核对独立预期",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D08",
+    "title": "LangGraph持久化",
+    "url": "https://docs.langchain.com/oss/python/langgraph/persistence",
+    "media": "英文文档",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "checkpoint/store、SQLite恢复、当前权限/依赖；thread_id不是身份",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D09",
+    "title": "Retrieve & Re-Rank",
+    "url": "https://sbert.net/examples/sentence_transformer/applications/retrieve_rerank/README.html",
+    "media": "英文文档",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "bi-encoder召回与cross-encoder重排职责，不预定新模型",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D10",
+    "title": "OWASP提示注入",
+    "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+    "media": "英文文档",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "外部资料不改高优先级规则，服务器授权不可被Prompt覆盖",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D11",
+    "title": "MCP架构",
+    "url": "https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture",
+    "media": "英文文档",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "host/client/server与Function Calling区别，先画图，不强加完整协议工程",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D12",
+    "title": "Docker官方跟练",
+    "url": "https://docs.docker.com/get-started/tutorials/run-an-app/",
+    "media": "英文文档＋示例",
+    "verification": "本轮入口正文已读取",
+    "selection": "镜像/容器/端口/卷；官方示例不是当前项目启动命令",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D13",
+    "title": "Chrome Network",
+    "url": "https://developer.chrome.com/docs/devtools/network?hl=zh-cn",
+    "media": "中文文档",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "请求/响应/状态/耗时，演示只用合成数据",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D14",
+    "title": "React中文数据流",
+    "url": "https://zh-hans.react.dev/learn/thinking-in-react",
+    "media": "中文文档",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "组件/props/state与API，理解协作即可，不要求全栈手写",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D15",
+    "title": "Git diff",
+    "url": "https://git-scm.com/docs/git-diff",
+    "media": "英文参考",
+    "verification": "同日v12已核对；本轮沿用该记录",
+    "selection": "核对改动范围，让AI解释diff；不以提交次数衡量学习",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "D16",
+    "title": "Happy-LLM",
+    "url": "https://github.com/datawhalechina/happy-llm",
+    "media": "中文教材＋训练代码",
+    "verification": "本轮章节目录已读取",
+    "selection": "2/3/4只选注意力/模型结构/训练与推理概念；5/6/8训练实作暂缓",
+    "checked_date": "2026-10-17",
+    "companions": []
+  }
+]

@@ -1,0 +1,27 @@
+{
+  "round": 1,
+  "started_epoch": 1792142151.5637076,
+  "prompt_sha256": "9f9e5ee4dc312b2590f138a1e598fd98a81c9d7c21e25ce2fcb59efaf0d3c56f",
+  "attachments": [
+    {
+      "name": "AI-Demo推荐清单.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-interface-learning-council-20261016-v7\\inputs\\AI-Demo推荐清单.md",
+      "sha256": "45fd55718b5c3319ef66223a3c308916a1189aad76a8f9af70c2306af76ee837"
+    },
+    {
+      "name": "Demo1-ChatBI智能取数-实施计划.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-interface-learning-council-20261016-v7\\inputs\\Demo1-ChatBI智能取数-实施计划.md",
+      "sha256": "e2854ed7456d72118c1a3941159e39334f4fb7ec6ebe5469129b0b88b889a70d"
+    },
+    {
+      "name": "Demo2-企业文档RAG-实施计划.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-interface-learning-council-20261016-v7\\inputs\\Demo2-企业文档RAG-实施计划.md",
+      "sha256": "69748052a26b82fa7b00c3bdf2dd597eea88dc63e884775bc26412da37ad7cfb"
+    },
+    {
+      "name": "最终产品设计与分歧记录.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-business-product-council-20261016-v6\\最终产品设计与分歧记录.md",
+      "sha256": "f9f124a6b87d60e313b39379a14c650b46b6732aaa769376ba87f67871a8bfa1"
+    }
+  ]
+}

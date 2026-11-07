@@ -1,0 +1,111 @@
+{
+  "session_id": "ses_eb7b7de83ffeTZ7Qc8yaa7YiaZ",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_14848223b001BzgDnztYXhcS0D",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 14817,
+        "input": 12037,
+        "output": 1449,
+        "reasoning": 1331,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_1484a78590010yC6mL3rdrVBV8",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 18427,
+        "input": 16767,
+        "output": 1538,
+        "reasoning": 122,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_1484d1fe800133N0QW1cW7hnjP",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 21702,
+        "input": 3203,
+        "output": 1919,
+        "reasoning": 68,
+        "cache": {
+          "write": 0,
+          "read": 16512
+        }
+      }
+    },
+    {
+      "id": "msg_1484f59b5001RD5SEF74X8yIl9",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 24765,
+        "input": 6451,
+        "output": 1733,
+        "reasoning": 69,
+        "cache": {
+          "write": 0,
+          "read": 16512
+        }
+      }
+    },
+    {
+      "id": "msg_1485145e8001JZLvAo198JMQ7F",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 27848,
+        "input": 5552,
+        "output": 1747,
+        "reasoning": 69,
+        "cache": {
+          "write": 0,
+          "read": 20480
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_148482191001RMVT243NRP5EqC",
+      "files": [
+        "剩余分歧最终定案.md",
+        "最终扩展蓝图与分歧记录.md"
+      ]
+    },
+    {
+      "id": "msg_1484a77df001dKTqyRTwvgzcP6",
+      "files": []
+    },
+    {
+      "id": "msg_1484d1f7a001WejUkO26YrZrZi",
+      "files": []
+    },
+    {
+      "id": "msg_1484f59480014yWDHZC7757TAd",
+      "files": []
+    },
+    {
+      "id": "msg_148514574001E23fRKqRczoP3l",
+      "files": []
+    }
+  ]
+}

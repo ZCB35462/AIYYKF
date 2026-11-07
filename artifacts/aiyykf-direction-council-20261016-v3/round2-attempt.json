@@ -1,0 +1,47 @@
+{
+  "round": 2,
+  "started_epoch": 1792123244.0930943,
+  "prompt_sha256": "7c10aa21a6b447e439f3bdc5f634fb2e9a293fc00aa324e6e9ed096f48ad2465",
+  "attachments": [
+    {
+      "name": "codex-round1.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-career-council-20261016-v2\\codex-round1.md",
+      "sha256": "b606e1a522e309e94a41e630ce4afb5067c2ef3d4a0fabf1ac977fdcc7c39e3c"
+    },
+    {
+      "name": "mimo-round1.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-career-council-20261016-v2\\mimo-round1.md",
+      "sha256": "6ba143a57255d79a5d73955bfdb014e62566b63af2c670bc43798edea8a2d6db"
+    },
+    {
+      "name": "codex-round2.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-career-council-20261016-v2\\codex-round2.md",
+      "sha256": "2f3c45cd40bef363f9312cf2575246385a1a5353b76319a9f945c8fa429b313a"
+    },
+    {
+      "name": "mimo-round2.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-career-council-20261016-v2\\mimo-round2.md",
+      "sha256": "4d3954a24cd089dc1fc52133990821fcc0b9457531787190ee17c1d1c933e934"
+    },
+    {
+      "name": "codex-round3.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-career-council-20261016-v2\\codex-round3.md",
+      "sha256": "f4ef06cb914da099317bd2619e1d53b09f485fdb78cf40179a1d02b81f617c64"
+    },
+    {
+      "name": "mimo-round3.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-career-council-20261016-v2\\mimo-round3.md",
+      "sha256": "ff85478c1dc6bcfb2bc8a61bac513faad539e6ba3c0796ff28c2591bc2773bd1"
+    },
+    {
+      "name": "最终建议与分歧记录.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-career-council-20261016-v2\\最终建议与分歧记录.md",
+      "sha256": "3f68ae97a87d4b56fec5d999ceb6a2c579d5bde65a876a2a58891b7b74b3ee3c"
+    },
+    {
+      "name": "最终建议与分歧记录.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-mimo-brainstorm-20261016\\最终建议与分歧记录.md",
+      "sha256": "e14abb4dac9c8909108cf34e2f9c44e043e0201ed3a2962537343f975ae602b6"
+    }
+  ]
+}

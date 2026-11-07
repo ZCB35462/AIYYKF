@@ -1,0 +1,37 @@
+{
+  "round": 1,
+  "started_epoch": 1792161127.516473,
+  "prompt_sha256": "acbb6d666b35103d7316f44a029858b5904d892dfdbcc6ef8a1e98f8f6cf70ed",
+  "attachments": [
+    {
+      "name": "AI-Demo推荐清单.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-decision-closure-council-20261016-v9\\inputs\\AI-Demo推荐清单.md",
+      "sha256": "45fd55718b5c3319ef66223a3c308916a1189aad76a8f9af70c2306af76ee837"
+    },
+    {
+      "name": "Demo1-ChatBI智能取数-实施计划.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-decision-closure-council-20261016-v9\\inputs\\Demo1-ChatBI智能取数-实施计划.md",
+      "sha256": "e2854ed7456d72118c1a3941159e39334f4fb7ec6ebe5469129b0b88b889a70d"
+    },
+    {
+      "name": "Demo2-企业文档RAG-实施计划.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-decision-closure-council-20261016-v9\\inputs\\Demo2-企业文档RAG-实施计划.md",
+      "sha256": "69748052a26b82fa7b00c3bdf2dd597eea88dc63e884775bc26412da37ad7cfb"
+    },
+    {
+      "name": "最终扩展蓝图与分歧记录.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-scope-expansion-council-20261016-v8\\最终扩展蓝图与分歧记录.md",
+      "sha256": "69c2d7981c2f26a499e88ce7719da6f0274b27fa8af0b9b88a0bdbb96a5bb468"
+    },
+    {
+      "name": "codex-round8.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-scope-expansion-council-20261016-v8\\codex-round8.md",
+      "sha256": "9535019e174c2c59664206c3b5aeab384c60125929f0ca9181eb40f4a444850e"
+    },
+    {
+      "name": "mimo-round8.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-scope-expansion-council-20261016-v8\\mimo-round8.md",
+      "sha256": "b3d1ba7c8c404b2797a8034036c596038a3228fdd2e44032fe63c268ab51019f"
+    }
+  ]
+}

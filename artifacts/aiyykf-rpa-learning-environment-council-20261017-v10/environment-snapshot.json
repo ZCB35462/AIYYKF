@@ -1,0 +1,15 @@
+{
+  "checked_on": "2026-10-17",
+  "timezone": "Asia/Shanghai",
+  "method": "Read-only CLI versions, filtered uninstall registry, Python package metadata, OS/disk/WSL status; no services started or software installed",
+  "windows": {"edition": "Windows 11 Home Chinese", "build": "10.0.26200", "architecture": "64-bit", "memory_gb": 63.7},
+  "disks_gb_at_check": {"C_free": 13.9, "D_free": 79.1},
+  "installed_or_cli_seen": {"python": "3.12.10", "git_cli": "2.55.0.windows.3", "vscode_registry": "1.141.0", "chrome_registry": "155.0.8059.84", "edge_registry": "155.0.4283.45", "wps_registry": "12.1.0.29161", "node_cli": "24.21.0", "npm_cli": "11.19.0", "docker_desktop_registry": "4.91.0", "docker_cli": "29.8.0"},
+  "docker": {"context": "desktop-linux", "server_connected": false, "observed_error": "dockerDesktopLinuxEngine named pipe not found", "wsldistro": "docker-desktop", "wsldistro_version": 2, "wsldistro_state": "Stopped", "wsl_package_version_checked": false, "started_or_repaired": false},
+  "yingdao": {"matched_in_checked_uninstall_registry": false, "portable_installation_or_account_license": "unknown", "runtime_verified": false},
+  "project_environment": {"root_venv_or_dependency_files_detected": false, "product_installed_or_tested": false},
+  "global_python_only": {"sqlite_runtime": "3.49.1", "packages": {"fastapi": "0.115.0", "uvicorn": "0.32.0", "pydantic": "2.13.4", "httpx": "0.27.2", "pytest": "9.1.1", "langgraph": null, "langgraph-checkpoint-sqlite": null, "qdrant-client": null, "sentence-transformers": null, "torch": null, "rank-bm25": null, "sqlglot": null, "pandas": null, "openpyxl": null, "faker": null}, "meaning": "null means metadata not found in current global interpreter, not machine-wide absence; installed packages are not verified project compatibility"},
+  "timezone_lookup": {"scope": "current global interpreter only", "tzdata": "2026.3", "Asia_Shanghai_lookup": true, "meaning": "Read-only lookup; a new isolated project venv must still declare and validate its timezone dependency"},
+  "access_notes": "Initial sandbox CIM/WSL reads were denied and native WSL decoding was unsuitable; read-only escalated queries plus UTF-16 decoding succeeded. No zero-memory or broken-WSL inference retained.",
+  "identifiers_excluded": ["device name", "serial number", "user paths", "credentials", "environment variables", "license account"]
+}

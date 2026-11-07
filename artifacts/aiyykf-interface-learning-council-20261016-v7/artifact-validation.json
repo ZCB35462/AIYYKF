@@ -1,0 +1,40 @@
+{
+  "deliverables": [
+    {
+      "name": "最终界面与成长设计建议.md",
+      "local_links": 27,
+      "balanced_fences": true
+    },
+    {
+      "name": "页面清单与文字线框.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "纠错持续改进机制.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "演示验收与面试追问.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "官方资料核对摘要.md",
+      "local_links": 0,
+      "balanced_fences": true
+    }
+  ],
+  "source_verification": {
+    "source_files_unchanged": true,
+    "tracked_source_files": 6,
+    "discussion_rounds": 8,
+    "request_attempts": 8,
+    "temporary_credential_removed": true,
+    "all_attachments_unchanged": true
+  },
+  "product_tests_executed": false,
+  "model_training_performed": false,
+  "product_or_plan_changes_applied": false
+}

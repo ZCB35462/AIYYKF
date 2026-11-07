@@ -1,0 +1,101 @@
+{
+  "session_id": "ses_ebd4c2008ffeQvxnBoPQiSybf0",
+  "connection_verified": true,
+  "actual_assistant_messages": [
+    {
+      "id": "msg_142b3e11e0019Qbjz0NXoG3q2E",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 25283,
+        "input": 23378,
+        "output": 1393,
+        "reasoning": 512,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "cost": 0
+    },
+    {
+      "id": "msg_142b88728001XJiJ9YBGkf6JYu",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 28047,
+        "input": 26713,
+        "output": 1303,
+        "reasoning": 31,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      },
+      "cost": 0
+    },
+    {
+      "id": "msg_142bb0ae1001yMjOeycK7NLSVe",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 31782,
+        "input": 4745,
+        "output": 1136,
+        "reasoning": 1325,
+        "cache": {
+          "write": 0,
+          "read": 24576
+        }
+      },
+      "cost": 0
+    }
+  ],
+  "user_message_metadata": [
+    {
+      "id": "msg_142b3e013001UkpuOt5dmOcOdb",
+      "model": {
+        "providerID": "xiaomi-token-plan-cn",
+        "modelID": "mimo-v2.6-pro"
+      },
+      "part_types": [
+        "text",
+        "text",
+        "file",
+        "text",
+        "text",
+        "file",
+        "text",
+        "text",
+        "file",
+        "text",
+        "text"
+      ]
+    },
+    {
+      "id": "msg_142b88673001lz0oNcFIrtWWBB",
+      "model": {
+        "providerID": "xiaomi-token-plan-cn",
+        "modelID": "mimo-v2.6-pro"
+      },
+      "part_types": [
+        "text",
+        "text"
+      ]
+    },
+    {
+      "id": "msg_142bb0a620010oAwd9uUCGi5Cq",
+      "model": {
+        "providerID": "xiaomi-token-plan-cn",
+        "modelID": "mimo-v2.6-pro"
+      },
+      "part_types": [
+        "text",
+        "text"
+      ]
+    }
+  ]
+}

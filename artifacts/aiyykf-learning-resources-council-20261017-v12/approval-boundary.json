@@ -1,0 +1,7 @@
+{
+  "initial_send_rejected_before_execution": true,
+  "reason": "New implementation plan not explicitly included in prior external-sharing authorization",
+  "safe_alternative": "Only previously authorized v11 discussion conclusion, user background, and council opinions",
+  "implementation_plan_attached": false,
+  "round1_attempt_file_exists": false
+}

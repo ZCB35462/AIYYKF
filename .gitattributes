@@ -1,0 +1,29 @@
+# 统一换行策略：仓库内以 LF 存储，检出时按平台转换。
+# 目的是让"同一份文件在 Windows / Linux 上比对"时不会出现整文件 diff，
+# 也避免跨平台协作时反复产生伪变更。
+* text=auto eol=lf
+
+# 二进制文件不做任何转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.eot binary
+*.mp4 binary
+*.webp binary
+
+# Windows 批处理与 PowerShell 脚本保留 CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 锁文件保持原样（包管理器关心完整性）
+package-lock.json -text
+requirements.lock -text

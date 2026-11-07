@@ -1,0 +1,40 @@
+{
+  "deliverables": [
+    {
+      "name": "影刀接入学习与环境最终建议.md",
+      "local_links": 24,
+      "balanced_fences": true
+    },
+    {
+      "name": "影刀采集接入与验收设计.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "学习路径与面试能力矩阵.md",
+      "local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "环境软件清单与准备顺序.md",
+      "local_links": 1,
+      "balanced_fences": true
+    },
+    {
+      "name": "官方资料与证据边界.md",
+      "local_links": 1,
+      "balanced_fences": true
+    }
+  ],
+  "source_verification": {
+    "source_files_unchanged": true,
+    "tracked_source_files": 6,
+    "discussion_rounds": 6,
+    "request_attempts": 6,
+    "temporary_credential_removed": true,
+    "all_attachments_unchanged": true
+  },
+  "product_tests_executed": false,
+  "model_training_performed": false,
+  "product_or_plan_changes_applied": false
+}

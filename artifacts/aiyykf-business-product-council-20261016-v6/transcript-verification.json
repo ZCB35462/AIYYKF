@@ -1,0 +1,11 @@
+{
+  "successful_assistant_messages": 8,
+  "connection_verified_by_exported_responses": true,
+  "all_actual_models_match": true,
+  "all_sixteen_original_opinions_present": true,
+  "codex_drafts_precede_requests": true,
+  "all_prompt_hashes_unchanged": true,
+  "only_text_response_events": true,
+  "one_continuous_session": true,
+  "mimo_originals_equal_raw_response_text": true
+}

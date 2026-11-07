@@ -1,0 +1,7 @@
+{
+  "id": "12-evaluation-release",
+  "reason": "统一F-025跨页日期与制度办理范围",
+  "prompt": "Make only two tiny text edits to this existing AIYYKF evaluation/release mockup. Keep all layout, visual style, selected cand-demo-02 details, dates of F-026, green demonstration states, numbers, navigation, footer and buttons exactly unchanged. In the LEFT list item cand-demo-01 associated with F-025, change the title 引用版本口径适配 to 制度引用版本修复, change its scope line F-025｜净收查询 to F-025｜制度办理, and change only that item's date 2025-04-16 to 2026-02-13. This aligns it with feedback F-025 created 2026-02-12. Do not alter old unrelated history release dates or any other content. Retain explicit design-example and non-measurement labels.",
+  "source": "C:\\Users\\admin\\.codex\\generated_images\\01a142c1-1d58-7dd3-b33f-bd4603e8cecc\\exec-26a1c001-ca0f-4d9a-86dc-dd6984f832d3.png",
+  "file": "drafts/12-evaluation-release-v3.png"
+}

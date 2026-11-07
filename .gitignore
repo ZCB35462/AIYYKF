@@ -1,0 +1,59 @@
+# ---- 依赖与虚拟环境 ----
+.venv/
+venv/
+env/
+node_modules/
+.pnpm-store/
+
+# ---- 构建产物 ----
+dist/
+build/
+out/
+.next/
+.turbo/
+*.tsbuildinfo
+frontend/dist/
+frontend/test-results/
+test-results/
+coverage/
+htmlcov/
+*.egg-info/
+
+# ---- 缓存 ----
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.cache/
+
+# ---- 运行时数据与密钥 ----
+var/
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+!.env.example
+secrets/
+credentials/
+
+# ---- 工具工作目录 ----
+.gstack/
+.mimocode/
+.browse-tmp/
+.render/
+.zcode/
+.claude/
+.claude-code/
+
+# ---- 嵌套仓库（历史已并入本仓库，备份目录不入库）----
+.git-nested-backup/
+.git-old/
+
+# ---- 模型/工具产物 ----
+*.log
+.DS_Store
+Thumbs.db
+*.tmp

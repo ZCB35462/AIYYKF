@@ -1,0 +1,38 @@
+{
+  "label": "round2",
+  "attachments": [
+    {
+      "name": "00-protocol.md",
+      "sha256": "8ffbe39f86a1a9124334e429857268126698c40074e47fa417d5ed9461437adb"
+    },
+    {
+      "name": "codex-round1.md",
+      "sha256": "c87a7a8a8da5b50dd96d8246abba236aec0a79164f4e4fadb48d6950cec8b056"
+    },
+    {
+      "name": "mimo-round1.md",
+      "sha256": "3e5ecf24adb7e50270fff3a73caa6d18781f0694f036ee410fc85e6ff42ef615"
+    },
+    {
+      "name": "codex-round2.md",
+      "sha256": "9d9fc221da40ab6e8dedd9e5fbe22d2ad804a61a41de0daf017be88d5fb4d79e"
+    },
+    {
+      "name": "mimo-round2.md",
+      "sha256": "3747a73d4f0521a75c4ee177e000ffb8b95b59141cbc3c5f914b50f986c45012"
+    },
+    {
+      "name": "codex-round3.md",
+      "sha256": "84dadd1c84b2c4b2c4d2be62b8552616776de481ac77139b71bb44af7b384581"
+    },
+    {
+      "name": "mimo-round3.md",
+      "sha256": "1c1188064099608d09c6014783a4003d68be0092d24ff4ac708fcb8101b74617"
+    },
+    {
+      "name": "最终建议与分歧记录.md",
+      "sha256": "e14abb4dac9c8909108cf34e2f9c44e043e0201ed3a2962537343f975ae602b6"
+    }
+  ],
+  "started_epoch": 1792122205.3502002
+}

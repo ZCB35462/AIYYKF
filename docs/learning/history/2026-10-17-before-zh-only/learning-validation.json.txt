@@ -1,0 +1,60 @@
+{
+  "current_documents": [
+    {
+      "file": "README.md",
+      "lines": 19,
+      "local_links": 8,
+      "registered_external_links": 0,
+      "sha256": "573e0723f825325487d226abce4542d6375be94e8660725f807b3167beeb3528"
+    },
+    {
+      "file": "01-通用知识主线与学习计划.md",
+      "lines": 141,
+      "local_links": 4,
+      "registered_external_links": 17,
+      "sha256": "228456a06e7612a0bb98cadb4f1d0f33b845f02b4b80c1055e9aea6c433620fb"
+    },
+    {
+      "file": "02-视频文档与配套代码导航.md",
+      "lines": 249,
+      "local_links": 0,
+      "registered_external_links": 36,
+      "sha256": "44effbc6a9a15ca6256962504217c5c9a2d94ce624aeb3e96a19a24eef6b4664"
+    },
+    {
+      "file": "03-逐节跟学与实操任务.md",
+      "lines": 516,
+      "local_links": 1,
+      "registered_external_links": 94,
+      "sha256": "30ed3402c480b01ed500be7a7c568678cba83089028684ce6cb687865f6637fd"
+    },
+    {
+      "file": "04-进度记录与面试衔接.md",
+      "lines": 101,
+      "local_links": 0,
+      "registered_external_links": 0,
+      "sha256": "27a8e7d14fe80688a7e35495c8c4e9d4b7986d1604254b4bcb133053d431a67a"
+    },
+    {
+      "file": "05-资源核对与修订说明.md",
+      "lines": 39,
+      "local_links": 4,
+      "registered_external_links": 0,
+      "sha256": "45c0d403e85453841aaaf7c98c24b2b292e93e24939b1bf391d1ac8c5dfd4d70"
+    }
+  ],
+  "knowledge_phases": 8,
+  "learning_units": 44,
+  "resource_bundles": 26,
+  "registered_unique_urls": 36,
+  "unit_resource_and_progress_coverage": true,
+  "protected_files_unchanged": 26,
+  "product_directory_unchanged": true,
+  "old_route_body_preserved": true,
+  "archive_sha256": "2313e02a9f885bf2d7989f2334ee8dd84e230b3fd90cf50fdf1794f8ef8b01e7",
+  "video_playback_verified": false,
+  "course_examples_executed": false,
+  "product_tests_executed": false,
+  "new_mimo_requests": 0,
+  "external_resource_check_depth": "See per-resource verification; some same-day v12 records retained"
+}

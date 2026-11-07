@@ -1,0 +1,624 @@
+[
+  {
+    "id": "A01",
+    "phase": "1 Python与工程基础",
+    "title": "环境与模块入口",
+    "resource_ids": [
+      "V01",
+      "V02",
+      "D01"
+    ],
+    "topics": "Python解释器、venv、pip、import、环境变量",
+    "exercise": "让AI给出实际解释器路径和隔离环境，运行一个读取合成JSON的小模块",
+    "expected": "路径/依赖清楚；缺依赖明确失败，API key不出日志",
+    "interview": "为什么全局装过库仍会import失败？",
+    "status": "未记录"
+  },
+  {
+    "id": "A02",
+    "phase": "1 Python与工程基础",
+    "title": "变量、容器与单位",
+    "resource_ids": [
+      "V01",
+      "V02",
+      "D01"
+    ],
+    "topics": "int/str/None、list/dict/set/tuple、取值遍历",
+    "exercise": "两笔支付60000/10000分、一笔退款3500分，AI用列表字典表达并汇总",
+    "expected": "支付70000分、净收66500分；不得按字符串拼接或混元/分",
+    "interview": "什么时候用字典，什么时候用列表？",
+    "status": "未记录"
+  },
+  {
+    "id": "A03",
+    "phase": "1 Python与工程基础",
+    "title": "条件、循环与函数",
+    "resource_ids": [
+      "V01",
+      "V02",
+      "D01"
+    ],
+    "topics": "if/for、参数/return、作用域、默认值",
+    "exercise": "从固定数据例子提取过滤/汇总函数，修改期间或状态条件",
+    "expected": "输入变化按规则改变结果；调用间不因可变默认值串数据",
+    "interview": "函数返回值和print有什么区别？",
+    "status": "未记录"
+  },
+  {
+    "id": "A04",
+    "phase": "1 Python与工程基础",
+    "title": "文件、异常与资源清理",
+    "resource_ids": [
+      "V01",
+      "V02",
+      "D01"
+    ],
+    "topics": "CSV/JSON/Path/编码、with、try/except/finally",
+    "exercise": "读取带中文字段和金额的文件，测试缺列/坏日期/文件不存在",
+    "expected": "错误可定位到输入类别；资源能关闭，不把空输出当成功",
+    "interview": "异常处理会不会把真正故障吞掉？",
+    "status": "未记录"
+  },
+  {
+    "id": "A05",
+    "phase": "1 Python与工程基础",
+    "title": "类、模块和类型",
+    "resource_ids": [
+      "V01",
+      "V02",
+      "D01",
+      "D02"
+    ],
+    "topics": "class/instance/method、包导入、类型提示、Pydantic",
+    "exercise": "将读取器拆模块/类，再让API schema验证字段",
+    "expected": "本人能解释职责/实例；类型提示不自动拒绝非法JSON",
+    "interview": "类与字典各适合什么？",
+    "status": "未记录"
+  },
+  {
+    "id": "A06",
+    "phase": "1 Python与工程基础",
+    "title": "并发基本模型",
+    "resource_ids": [
+      "D03"
+    ],
+    "topics": "协程/await、阻塞I/O、线程、CPU进程",
+    "exercise": "AI在隔离样例演示两个等待请求与一个CPU任务的执行记录",
+    "expected": "能说明等待/阻塞区别，不凭async承诺CPU更快",
+    "interview": "async为什么还可能阻塞服务？",
+    "status": "未记录"
+  },
+  {
+    "id": "A07",
+    "phase": "1 Python与工程基础",
+    "title": "测试与独立期待",
+    "resource_ids": [
+      "V02",
+      "D07"
+    ],
+    "topics": "assert/失败/fixture/参数化、独立oracle",
+    "exercise": "用固定手算金额编正常/错误用例，AI写测试并故意引入缺陷",
+    "expected": "缺陷导致真实失败；expected不由被测函数计算",
+    "interview": "测试通过为什么还可能业务错？",
+    "status": "未记录"
+  },
+  {
+    "id": "A08",
+    "phase": "1 Python与工程基础",
+    "title": "配置、日志与Git",
+    "resource_ids": [
+      "D15",
+      "D01"
+    ],
+    "topics": "配置/密钥引用、trace_id、status/diff/commit",
+    "exercise": "让AI解释一次配置变更diff和脱敏日志，保留回退点",
+    "expected": "知道改了哪些文件/条件；密钥和真实隐私不进提交",
+    "interview": "怎么判断修复只影响预期范围？",
+    "status": "未记录"
+  },
+  {
+    "id": "B01",
+    "phase": "2 大模型与调用",
+    "title": "LLM基本原理与边界",
+    "resource_ids": [
+      "V04",
+      "V05",
+      "D16"
+    ],
+    "topics": "Transformer/注意力直觉、token、上下文、预训练/微调/推理",
+    "exercise": "比较普通聊天与有来源问答，解释模型参数和知识边界",
+    "expected": "区分概率生成/数据计算/外部知识；不把相似度当正确概率",
+    "interview": "模型知道知识，为何还要RAG？",
+    "status": "未记录"
+  },
+  {
+    "id": "B02",
+    "phase": "2 大模型与调用",
+    "title": "真实API调用",
+    "resource_ids": [
+      "V04",
+      "D02"
+    ],
+    "topics": "HTTP/JSON、messages、授权连接、实际模型/usage",
+    "exercise": "AI调用已授权供应商，用合成输入保存安全请求/响应",
+    "expected": "真实调用/桩分开；无凭据或失败标未完成",
+    "interview": "怎样证明实际用了哪个模型？",
+    "status": "未记录"
+  },
+  {
+    "id": "B03",
+    "phase": "2 大模型与调用",
+    "title": "多轮、预算与流式",
+    "resource_ids": [
+      "V04",
+      "D03"
+    ],
+    "topics": "消息角色/历史、输入输出token、采样、流式/断流",
+    "exercise": "同题有无历史、不同输出限制对照，观察断流状态",
+    "expected": "缺历史不装记得；半结果不标完成，半截工具参数不执行",
+    "interview": "temperature为0为什么不保证完全一致？",
+    "status": "未记录"
+  },
+  {
+    "id": "B04",
+    "phase": "2 大模型与调用",
+    "title": "模型选择与失败分类",
+    "resource_ids": [
+      "V04"
+    ],
+    "topics": "文本/embedding/rerank能力、超时/429/5xx/权限、费用",
+    "exercise": "AI探测所需能力并列成功/失败/真实usage，比较可用方案",
+    "expected": "型号不等于能力；有限重试，权限错误不盲重试",
+    "interview": "如何权衡质量、延迟、成本？",
+    "status": "未记录"
+  },
+  {
+    "id": "C01",
+    "phase": "3 Prompt与工具",
+    "title": "任务与few-shot提示",
+    "resource_ids": [
+      "V04",
+      "V05"
+    ],
+    "topics": "任务/约束/数据边界、示例、格式与反例",
+    "exercise": "同题用简单提示与带业务示例提示对照",
+    "expected": "比较实际输出，不从一次成功推断普遍效果",
+    "interview": "few-shot与微调有什么不同？",
+    "status": "未记录"
+  },
+  {
+    "id": "C02",
+    "phase": "3 Prompt与工具",
+    "title": "结构化输出与校验",
+    "resource_ids": [
+      "V04",
+      "D02",
+      "D04"
+    ],
+    "topics": "JSON schema、类型/必填/extra、语义校验",
+    "exercise": "AI把自然语言转换成受控查询结构，输入未知字段/非法期间",
+    "expected": "合法JSON不等于合法业务；不支持范围明确说明",
+    "interview": "schema过了为什么仍会算错？",
+    "status": "未记录"
+  },
+  {
+    "id": "C03",
+    "phase": "3 Prompt与工具",
+    "title": "真实Function Calling",
+    "resource_ids": [
+      "V04",
+      "V05",
+      "D04"
+    ],
+    "topics": "工具schema、tool_call_id、注册执行/观察",
+    "exercise": "注册一个只读工具，展示模型请求→执行→结果→回答",
+    "expected": "模型请求和程序执行分开、ID配对；真实返回进下一轮",
+    "interview": "工具是谁执行的，身份从哪来？",
+    "status": "未记录"
+  },
+  {
+    "id": "C04",
+    "phase": "3 Prompt与工具",
+    "title": "护栏与有限修正",
+    "resource_ids": [
+      "V05",
+      "D03"
+    ],
+    "topics": "未知工具/错误参数、只读/权限/预算、有限重试",
+    "exercise": "错误参数后定向修正，未知工具/超预算后明确退出",
+    "expected": "没有任意shell/SQL通道；同错不无限循环",
+    "interview": "Prompt能否关闭程序权限检查？",
+    "status": "未记录"
+  },
+  {
+    "id": "D01",
+    "phase": "4 RAG体系",
+    "title": "跑通最小RAG全链",
+    "resource_ids": [
+      "V07",
+      "V06"
+    ],
+    "topics": "导入/索引/检索/上下文/生成的边界",
+    "exercise": "一份合成制度跑完整链，输出原文/块/检索/回答",
+    "expected": "每步有记录；固定答案或模板不算真实检索",
+    "interview": "RAG链和Agent有什么关系？",
+    "status": "未记录"
+  },
+  {
+    "id": "D02",
+    "phase": "4 RAG体系",
+    "title": "文档解析与元数据",
+    "resource_ids": [
+      "V07"
+    ],
+    "topics": "规范文本、标题/表格/offset/hash、版本/ACL/适用事件",
+    "exercise": "AI加载MD/TXT/文本PDF并展示定位映射",
+    "expected": "原文能定位，适用规则不统一按当前日期",
+    "interview": "扫描PDF和文本PDF处理有什么差别？",
+    "status": "未记录"
+  },
+  {
+    "id": "D03",
+    "phase": "4 RAG体系",
+    "title": "两切块策略",
+    "resource_ids": [
+      "V07",
+      "V06"
+    ],
+    "topics": "token窗口/overlap、结构/句子、例外/表头",
+    "exercise": "同文档按固定窗口与结构切块比较",
+    "expected": "例外/表头丢失可见；改切块按稳定原文锚点评估",
+    "interview": "overlap越大一定越好吗？",
+    "status": "未记录"
+  },
+  {
+    "id": "D04",
+    "phase": "4 RAG体系",
+    "title": "Embedding与profile",
+    "resource_ids": [
+      "V07",
+      "V08"
+    ],
+    "topics": "模型/维度/距离/归一化/编码前缀",
+    "exercise": "真实编码，修改profile测试兼容检查",
+    "expected": "同维不同模型不可混旧空间；记录真实profile",
+    "interview": "换embedding为什么常要重建？",
+    "status": "未记录"
+  },
+  {
+    "id": "D05",
+    "phase": "4 RAG体系",
+    "title": "Qdrant Server生命周期",
+    "resource_ids": [
+      "V08",
+      "D06"
+    ],
+    "topics": "collection/point/payload、过滤/upsert/delete、持久卷",
+    "exercise": "AI入库/查询/过滤/重复导入/删除/重启核对",
+    "expected": "真实Server与embedding各有证据；无重复，撤销源不再返回",
+    "interview": "Qdrant Local与Server实践能否混称？",
+    "status": "未记录"
+  },
+  {
+    "id": "D06",
+    "phase": "4 RAG体系",
+    "title": "关键词、语义与融合",
+    "resource_ids": [
+      "V07",
+      "V08",
+      "V06"
+    ],
+    "topics": "中文BM25/dense、RRF/rank与原始score",
+    "exercise": "固定同题跑E0/E1/E2，手算一个RRF排序",
+    "expected": "融合条件可比；不把learned sparse自动叫BM25",
+    "interview": "为什么不直接把两个score相加？",
+    "status": "未记录"
+  },
+  {
+    "id": "D07",
+    "phase": "4 RAG体系",
+    "title": "重排与对照实验",
+    "resource_ids": [
+      "V07",
+      "D09"
+    ],
+    "topics": "召回/重排职责、cross-encoder、预算与actual_mode",
+    "exercise": "运行真实E3，在两切块下保留E0–E3八组对照",
+    "expected": "失败/负收益保留；候选外证据不会被rerank凭空救回",
+    "interview": "rerank是不是越多越好？",
+    "status": "未记录"
+  },
+  {
+    "id": "D08",
+    "phase": "4 RAG体系",
+    "title": "上下文与引用",
+    "resource_ids": [
+      "V05",
+      "V07"
+    ],
+    "topics": "去重/扩段/排序/截断、ContextManifest、引用三关",
+    "exercise": "缩预算、补父邻段，测试未packed/不支持/不适用引用",
+    "expected": "实际提供内容与来源映射清楚；缺证据不乱给确定结论",
+    "interview": "检索到了为什么仍答错？",
+    "status": "未记录"
+  },
+  {
+    "id": "E01",
+    "phase": "5 Agent与框架",
+    "title": "Agent范式和组件",
+    "resource_ids": [
+      "V05",
+      "V10",
+      "D04",
+      "D05"
+    ],
+    "topics": "工作流/ReAct/规划反思、模型/消息/tools",
+    "exercise": "画固定流程与结果驱动工具循环，并看真实差异",
+    "expected": "不用工具数量/框架名字证明自主性",
+    "interview": "何时用工作流，何时用Agent？",
+    "status": "未记录"
+  },
+  {
+    "id": "E02",
+    "phase": "5 Agent与框架",
+    "title": "LangGraph最小图",
+    "resource_ids": [
+      "V09",
+      "D05"
+    ],
+    "topics": "State/Node/Edge/Conditional Edge、router",
+    "exercise": "跟M1 Simple Graph/Chain/Router notebooks",
+    "expected": "能画实际状态流，错误/正常分支可见",
+    "interview": "条件边的条件来自什么？",
+    "status": "未记录"
+  },
+  {
+    "id": "E03",
+    "phase": "5 Agent与框架",
+    "title": "带工具的Agent循环",
+    "resource_ids": [
+      "V09",
+      "V05"
+    ],
+    "topics": "模型选择、验证执行、观察继续/结束、预算",
+    "exercise": "跟M1 Agent，再迁移分析/知识工具",
+    "expected": "真实观察变化能合理改变下一步；已足够可直接结束",
+    "interview": "如何排除固定工具流水线？",
+    "status": "未记录"
+  },
+  {
+    "id": "E04",
+    "phase": "5 Agent与框架",
+    "title": "状态、消息和记忆",
+    "resource_ids": [
+      "V09",
+      "V05"
+    ],
+    "topics": "reducers/消息配对、结构化条件、摘要/长期偏好",
+    "exercise": "跟M2，裁剪历史后检查明确业务条件",
+    "expected": "摘要不覆盖已确认条件，tool消息配对不破坏",
+    "interview": "短期记忆与长期记忆如何区分？",
+    "status": "未记录"
+  },
+  {
+    "id": "E05",
+    "phase": "5 Agent与框架",
+    "title": "checkpoint与恢复",
+    "resource_ids": [
+      "V09",
+      "D08"
+    ],
+    "topics": "持久化/中断/恢复、当前授权与依赖",
+    "exercise": "重启恢复，再撤权/改指标或索引版本",
+    "expected": "旧thread_id不授权；不兼容状态拒绝或重规划",
+    "interview": "恢复旧会话为什么不能直接继续？",
+    "status": "未记录"
+  },
+  {
+    "id": "E06",
+    "phase": "5 Agent与框架",
+    "title": "MCP与方案边界",
+    "resource_ids": [
+      "V10",
+      "D11"
+    ],
+    "topics": "host/client/server、tools与协议、认证责任",
+    "exercise": "画内部工具与可选MCP服务的边界图",
+    "expected": "未集成就标概念；协议不自动授予权限",
+    "interview": "Function Calling与MCP有什么区别？",
+    "status": "未记录"
+  },
+  {
+    "id": "F01",
+    "phase": "6 服务与交付",
+    "title": "FastAPI业务服务",
+    "resource_ids": [
+      "V03",
+      "D02"
+    ],
+    "topics": "路由/请求响应、Pydantic、错误/依赖/分页",
+    "exercise": "跟01–11、17–19，做只读指标/来源端点",
+    "expected": "422/业务错误/无数据分开，业务响应不含技术敏感字段",
+    "interview": "API格式正确为什么结果仍可能错？",
+    "status": "未记录"
+  },
+  {
+    "id": "F02",
+    "phase": "6 服务与交付",
+    "title": "认证、授权和来源保护",
+    "resource_ids": [
+      "D02",
+      "D10"
+    ],
+    "topics": "session/token/JWT用途、当前用户/范围/导出",
+    "exercise": "登录/未登录/跨人/撤权、引用原文和下载直调",
+    "expected": "服务器拒绝/字段投影真实有效，隐藏按钮不算鉴权",
+    "interview": "认证和授权有什么差别？",
+    "status": "未记录"
+  },
+  {
+    "id": "F03",
+    "phase": "6 服务与交付",
+    "title": "异步、缓存与前端数据流",
+    "resource_ids": [
+      "V03",
+      "D03",
+      "D13",
+      "D14"
+    ],
+    "topics": "I/O/CPU边界、重试/幂等、cache key、state/fetch",
+    "exercise": "跟13异步，改筛选/延迟响应/缓存版本测试",
+    "expected": "新条件不配旧图；缓存不绕过当前授权",
+    "interview": "重试、取消和缓存命中各怎样计数？",
+    "status": "未记录"
+  },
+  {
+    "id": "F04",
+    "phase": "6 服务与交付",
+    "title": "Docker与可复现启动",
+    "resource_ids": [
+      "D12",
+      "D06"
+    ],
+    "topics": "镜像/容器/卷/端口/env/健康/重启",
+    "exercise": "按文档跟练，再运行API/向量代表请求",
+    "expected": "进程/依赖/业务成功分开；数据重启仍在",
+    "interview": "端口通了是否说明部署成功？",
+    "status": "未记录"
+  },
+  {
+    "id": "F05",
+    "phase": "6 服务与交付",
+    "title": "任务与候选发布专题",
+    "resource_ids": [
+      "D02"
+    ],
+    "topics": "同步核心/单子进程、幂等/取消、候选/激活",
+    "exercise": "生成隔离数据集，取消/失败/READY残片测试",
+    "expected": "失败不改active；cancel_requested非终态",
+    "interview": "为什么文件READY不等于可激活？",
+    "status": "未记录"
+  },
+  {
+    "id": "G01",
+    "phase": "7 评测与安全",
+    "title": "独立测试与oracle",
+    "resource_ids": [
+      "D07"
+    ],
+    "topics": "单元/集成/E2E、金额/库存常量、独立来源",
+    "exercise": "故意漏退款，让独立用例失败后由AI修复",
+    "expected": "expected不导入被测函数生成；记录前后diff与结果",
+    "interview": "测试怎样避免自证正确？",
+    "status": "未记录"
+  },
+  {
+    "id": "G02",
+    "phase": "7 评测与安全",
+    "title": "检索和回答指标",
+    "resource_ids": [
+      "V07",
+      "V05"
+    ],
+    "topics": "Hit/Recall/MRR、锚点/块/材料、开发/保留集",
+    "exercise": "手算指标后跑逐例报告，区分任务/引用/完整率",
+    "expected": "分母/失败/超时/拒答可解释，不挑成功样本",
+    "interview": "为什么只报准确率不够？",
+    "status": "未记录"
+  },
+  {
+    "id": "G03",
+    "phase": "7 评测与安全",
+    "title": "注入、越权与评测污染",
+    "resource_ids": [
+      "D10"
+    ],
+    "topics": "不可信资料、scope、隐藏expected隔离",
+    "exercise": "恶意条款要求越权/读答案，直接API和工具测试",
+    "expected": "当前服务器权限有效；judge参考与被评Agent上下文分离",
+    "interview": "如何验证提示注入没有越权？",
+    "status": "未记录"
+  },
+  {
+    "id": "G04",
+    "phase": "7 评测与安全",
+    "title": "可观察性、性能与费用",
+    "resource_ids": [
+      "V04",
+      "D13"
+    ],
+    "topics": "trace/run/model/profile、SQL/工具/网络、延迟/usage",
+    "exercise": "拆分一次慢调用和预算失败，核对实际计数",
+    "expected": "日志脱敏；无价格/usage数据不编费用",
+    "interview": "瓶颈在模型、检索还是数据库？",
+    "status": "未记录"
+  },
+  {
+    "id": "G05",
+    "phase": "7 评测与安全",
+    "title": "反馈、回归和版本发布",
+    "resource_ids": [
+      "V04",
+      "V05"
+    ],
+    "topics": "会话纠正/偏好/共享事实/代码缺陷、候选hash",
+    "exercise": "业务反馈后原例/改写/相邻反例/新会话核对",
+    "expected": "本次重答不冒称共享发布，旧缓存/依赖检查",
+    "interview": "怎样避免同类错误下次重现？",
+    "status": "未记录"
+  },
+  {
+    "id": "H01",
+    "phase": "8 双Demo与面试",
+    "title": "ChatBI完整演示",
+    "resource_ids": [
+      "D02"
+    ],
+    "topics": "业务→QuerySpec→只读结果→比较下钻→证据",
+    "exercise": "全流程采购/销售/售后/库存代表问题，核对旧565元oracle",
+    "expected": "解释实际工具轨迹，统计贡献不叫业务因果",
+    "interview": "为什么采用受控语义查询而非任意SQL？",
+    "status": "未记录"
+  },
+  {
+    "id": "H02",
+    "phase": "8 双Demo与面试",
+    "title": "制度Agent完整演示",
+    "resource_ids": [
+      "V07",
+      "V09"
+    ],
+    "topics": "九类制度、HR案例、适用/缺项/冲突/草稿",
+    "exercise": "真实检索补读、办理步骤、原文点击和失败任务",
+    "expected": "引用支持且适用；草稿仅本地，不伪造已审批",
+    "interview": "有引用仍错时按哪几层排查？",
+    "status": "未记录"
+  },
+  {
+    "id": "H03",
+    "phase": "8 双Demo与面试",
+    "title": "后台和工程整合",
+    "resource_ids": [
+      "D02",
+      "D14"
+    ],
+    "topics": "两工作台六后台、配置/生成器/反馈/发布",
+    "exercise": "按不同权限账号走配置候选→回归→有权激活",
+    "expected": "密钥不回显；旧验证不用于新hash，截图来自实际状态",
+    "interview": "怎样证明配置变更安全生效？",
+    "status": "未记录"
+  },
+  {
+    "id": "H04",
+    "phase": "8 双Demo与面试",
+    "title": "模拟面试与贡献说明",
+    "resource_ids": [
+      "V10"
+    ],
+    "topics": "业务价值/调用链/取舍/失败证据/本人贡献",
+    "exercise": "AI逐题追问，本人回答并指向实际记录",
+    "expected": "生产经历/个人实践/设计待做分开，岗位独立操作另补",
+    "interview": "你和AI分别做了什么？",
+    "status": "未记录"
+  }
+]

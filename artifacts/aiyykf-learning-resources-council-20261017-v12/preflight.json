@@ -1,0 +1,22 @@
+{
+  "cli_version": "0.1.7",
+  "requested_model": "xiaomi-token-plan-cn/mimo-v2.6-pro",
+  "resolved_model": "xiaomi-token-plan-cn/mimo-v2.6-pro",
+  "resolved_provider_ids": [
+    "xiaomi-token-plan-cn",
+    "xiaomi",
+    "mimo"
+  ],
+  "permission_tail": {
+    "permission": "*",
+    "action": "deny",
+    "pattern": "*"
+  },
+  "tool_allowlist": null,
+  "tools_enabled": [],
+  "instructions": [],
+  "external_plugins": [],
+  "mcp_names": [],
+  "runtime_home_isolated": true,
+  "connection_verified": false
+}

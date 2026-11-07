@@ -1,0 +1,248 @@
+[
+  {
+    "id": "V01",
+    "title": "黑马Python零基础课程（2022）",
+    "url": "https://www.bilibili.com/video/BV1qW4y1a7fU/",
+    "media": "中文视频",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。作者/课程元数据可由平台搜索索引核对；直抓失败，未验证播放",
+    "selection": "选基础语法、容器、函数、模块、文件异常、面向对象；标题中的8天不是本计划期限",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "中文视频原讲"
+  },
+  {
+    "id": "V03",
+    "title": "尚学堂FastAPI入门",
+    "url": "https://www.bilibili.com/video/BV1eKpizeEnb/",
+    "media": "中文视频",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。原作者平台搜索目录可见73节；直抓失败，未验证播放",
+    "selection": "先01–11/13/17–19，再按需42跨域/47代码划分；不随教程更换产品ORM/数据库",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "中文视频原讲"
+  },
+  {
+    "id": "V05",
+    "title": "Hello-Agents",
+    "url": "https://github.com/datawhalechina/hello-agents",
+    "media": "中文教材＋代码＋作者视频导航",
+    "verification": "官方目录与视频导航已读，外站视频未播放",
+    "selection": "1/3/4、6.5、8/9/10/12；中文作者视频仅作对应选读，不跟做另一个生产框架/训练",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "作者中文视频导航",
+        "url": "https://github.com/datawhalechina/hello-agents/blob/main/Extra-Chapter/Extra13-Hello-Agents%E8%A7%86%E9%A2%91%E8%AF%BE%E5%BD%95%E5%88%B6%E5%85%B1%E5%88%9B.md",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ],
+    "language": "zh-CN",
+    "language_mode": "中文文档"
+  },
+  {
+    "id": "V07",
+    "title": "All-in-RAG",
+    "url": "https://github.com/datawhalechina/all-in-rag",
+    "media": "中文教材＋code目录",
+    "verification": "官方目录与code目录已读取",
+    "selection": "1–6主干＋8示例架构选读；本项目仍Qdrant，不搬Milvus/GraphRAG栈",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "配套code目录",
+        "url": "https://github.com/datawhalechina/all-in-rag/tree/main/code",
+        "verification": "本轮入口/目录已核对，未运行示例或完整播放"
+      }
+    ],
+    "language": "zh-CN",
+    "language_mode": "中文文档"
+  },
+  {
+    "id": "V10",
+    "title": "Hugging Face Agents中文课",
+    "url": "https://huggingface.co/learn/agents-course/zh-CN/unit0/introduction",
+    "media": "中文文档＋实操课程",
+    "verification": "官方中文引导页已读取",
+    "selection": "Unit1补Agent基础；Unit2只选LangGraph相关，不要求所有框架都学",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "官方站点中文译文"
+  },
+  {
+    "id": "V11",
+    "title": "黑马LangChain基础（可见28节入门目录）",
+    "url": "https://www.bilibili.com/video/BV178w1z7EHQ/",
+    "media": "中文视频原讲",
+    "language": "zh-CN",
+    "language_mode": "中文视频原讲",
+    "verification": "本轮可核对作者搜索目录，直抓失败；未验证完整播放",
+    "selection": "看AI通识/模型调用/消息/参数/基础链；标题含LangGraph不代表公开28节已覆盖完整进阶",
+    "checked_date": "2026-10-17",
+    "companions": []
+  },
+  {
+    "id": "V12",
+    "title": "黑马RAG与Agent项目实战（67节目录）",
+    "url": "https://www.bilibili.com/video/BV1yjz5BLEoY/",
+    "media": "中文视频原讲",
+    "language": "zh-CN",
+    "language_mode": "中文视频原讲",
+    "verification": "本轮读取作者视频页、67节目录；未逐集播放",
+    "selection": "云模型/历史与流式、Prompt01–06、RAG开发01–29及RAG项目选节；本项目不强装Ollama/照搬旧组件",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "中文RAG系统教材及配套代码",
+        "url": "https://github.com/datawhalechina/all-in-rag",
+        "verification": "中文README和code目录可核对，不声称是同一视频的原版课件"
+      }
+    ]
+  },
+  {
+    "id": "V13",
+    "title": "尚硅谷LangGraph中文教程",
+    "url": "https://www.bilibili.com/video/BV1z3NY66EY1/",
+    "media": "中文视频原讲",
+    "language": "zh-CN",
+    "language_mode": "中文视频原讲",
+    "verification": "本轮读取作者视频页和官网逐节目录；未逐集播放",
+    "selection": "08–20基础图/状态，28–40控制流；持久化/中断按同名分节；工具101–106和流式107–113选读",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "作者官网中文课程目录",
+        "url": "https://www.atguigu.com/video/366/",
+        "verification": "本轮读取155节目录；资料下载未执行"
+      }
+    ]
+  },
+  {
+    "id": "V14",
+    "title": "Datawhale LLM Cookbook中文版",
+    "url": "https://github.com/datawhalechina/llm-cookbook",
+    "media": "社区中文翻译与复现实操",
+    "language": "zh-CN",
+    "language_mode": "社区中文翻译与复现实操",
+    "verification": "本轮读取维护者README，内容为中文整理/翻译与复现，不宣称中文原讲视频",
+    "selection": "提示工程、系统搭建、LangChain/文档问答相关正文与notebooks；英语原课视频不列主路径",
+    "checked_date": "2026-10-17",
+    "companions": [
+      {
+        "title": "中文在线阅读",
+        "url": "https://datawhalechina.github.io/llm-cookbook/",
+        "verification": "由维护者README链接，单页中文跟练范围按主题匹配；原英语视频非必学"
+      }
+    ]
+  },
+  {
+    "id": "D01",
+    "title": "Python官方中文教程",
+    "url": "https://docs.python.org/zh-cn/3.12/tutorial/",
+    "media": "中文文档",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。本轮目录正文已读取",
+    "selection": "3/4/5/6/7/8/9/12；函数、类、模块、异常与环境都纳入基础",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "官方站点中文译文"
+  },
+  {
+    "id": "D02",
+    "title": "FastAPI中文教程",
+    "url": "https://fastapi.tiangolo.com/zh/tutorial/",
+    "media": "中文文档＋示例",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。本轮目录正文已读取",
+    "selection": "路径/查询/请求体/响应/错误/依赖/安全/测试/部署按阶段跟练",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "官方站点中文译文"
+  },
+  {
+    "id": "D03",
+    "title": "FastAPI async/await",
+    "url": "https://fastapi.tiangolo.com/zh/async/",
+    "media": "中文文档",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。本轮正文已读取",
+    "selection": "I/O等待、阻塞、CPU任务边界，不把async等于加速",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "官方站点中文译文"
+  },
+  {
+    "id": "D12",
+    "title": "Docker：从入门到实践（中文）",
+    "url": "https://yeasy.gitbook.io/docker_practice",
+    "media": "中文文档与示例",
+    "verification": "本轮读取作者中文书入口",
+    "selection": "镜像/容器/端口/卷/基本命令，按Windows现有环境适配，勿照搬旧安装步骤",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "中文文档"
+  },
+  {
+    "id": "D13",
+    "title": "Chrome Network",
+    "url": "https://developer.chrome.com/docs/devtools/network?hl=zh-cn",
+    "media": "中文文档",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。同日v12已核对；本轮沿用该记录",
+    "selection": "请求/响应/状态/耗时，演示只用合成数据",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "中文文档"
+  },
+  {
+    "id": "D14",
+    "title": "React中文数据流",
+    "url": "https://zh-hans.react.dev/learn/thinking-in-react",
+    "media": "中文文档",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。同日v12已核对；本轮沿用该记录",
+    "selection": "组件/props/state与API，理解协作即可，不要求全栈手写",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "中文文档"
+  },
+  {
+    "id": "D15",
+    "title": "Pro Git中文版",
+    "url": "https://git-scm.com/book/zh/v2",
+    "media": "官方站点中文译文",
+    "verification": "本轮读取中文总目录",
+    "selection": "起步、基础、查看差异、记录更新/回退；不要求先读完整本",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "中文文档"
+  },
+  {
+    "id": "D16",
+    "title": "Happy-LLM",
+    "url": "https://github.com/datawhalechina/happy-llm",
+    "media": "中文教材＋训练代码",
+    "verification": "沿用同日此前中文入口/目录核对；当前修订未重新逐页打开或播放。本轮章节目录已读取",
+    "selection": "2/3/4只选注意力/模型结构/训练与推理概念；5/6/8训练实作暂缓",
+    "checked_date": "2026-10-17",
+    "companions": [],
+    "language": "zh-CN",
+    "language_mode": "中文文档"
+  },
+  {
+    "id": "L01",
+    "title": "本项目原创中文工程实操讲义",
+    "url": "./06-中文工程实操讲义.md",
+    "media": "原创中文讲义",
+    "language": "zh-CN",
+    "language_mode": "原创中文讲义",
+    "verification": "本轮编写，教学样例未运行；不是官方文档译本",
+    "selection": "Qdrant入门/真实embedding验收、pytest、状态恢复、评测、安全、MCP、部署与调用链",
+    "checked_date": "2026-10-17",
+    "companions": []
+  }
+]

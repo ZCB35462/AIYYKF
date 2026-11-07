@@ -1,0 +1,114 @@
+{
+  "checked_on": "2026-10-16",
+  "method": "GitHub connector repository search, pinned branch ref, README/docs and selected code reads; no execution",
+  "repositories": [
+    {
+      "repo": "Canner/WrenAI",
+      "branch": "main",
+      "commit": "caa23acadff17b68b0d4367be4a94238635c7dae",
+      "archived": false,
+      "readme_url": "https://github.com/Canner/WrenAI/blob/caa23acadff17b68b0d4367be4a94238635c7dae/README.md"
+    },
+    {
+      "repo": "dataease/SQLBot",
+      "branch": "main",
+      "commit": "fc378c370f200840b3ac5ae23699c42b335bee05",
+      "archived": false,
+      "readme_url": "https://github.com/dataease/SQLBot/blob/fc378c370f200840b3ac5ae23699c42b335bee05/README.md"
+    },
+    {
+      "repo": "tencentmusic/supersonic",
+      "branch": "master",
+      "commit": "ce881947433f07bb8d5469c7c157991046645113",
+      "archived": false,
+      "readme_url": "https://github.com/tencentmusic/supersonic/blob/ce881947433f07bb8d5469c7c157991046645113/README.md"
+    },
+    {
+      "repo": "vanna-ai/vanna",
+      "branch": "main",
+      "commit": "365d0617c1a4567ffee1b19b40c27feb4206bfcf",
+      "archived": true,
+      "readme_url": "https://github.com/vanna-ai/vanna/blob/365d0617c1a4567ffee1b19b40c27feb4206bfcf/README.md"
+    },
+    {
+      "repo": "infiniflow/ragflow",
+      "branch": "main",
+      "commit": "7d6860dde0c1815c70a8f055aeb45d5b3f10270c",
+      "archived": false,
+      "readme_url": "https://github.com/infiniflow/ragflow/blob/7d6860dde0c1815c70a8f055aeb45d5b3f10270c/README.md"
+    },
+    {
+      "repo": "Mintplex-Labs/anything-llm",
+      "branch": "master",
+      "commit": "d7d68e75c422d10384b8aa30f72d6d032fcc555e",
+      "archived": false,
+      "readme_url": "https://github.com/Mintplex-Labs/anything-llm/blob/d7d68e75c422d10384b8aa30f72d6d032fcc555e/README.md"
+    }
+  ],
+  "files": [
+    {
+      "repo": "Canner/WrenAI",
+      "path": "docs/core/reference/architecture.md",
+      "commit": "caa23acadff17b68b0d4367be4a94238635c7dae",
+      "blob_sha": "c8fab4db50a4e60077fa9e188e5760f57eadb1f0",
+      "url": "https://github.com/Canner/WrenAI/blob/caa23acadff17b68b0d4367be4a94238635c7dae/docs/core/reference/architecture.md",
+      "read_success": true
+    },
+    {
+      "repo": "Canner/WrenAI",
+      "path": "core/wren/src/wren/engine.py",
+      "commit": "caa23acadff17b68b0d4367be4a94238635c7dae",
+      "blob_sha": "73f3b9d5945e256eaacc5b764bb18d2005ff2e80",
+      "url": "https://github.com/Canner/WrenAI/blob/caa23acadff17b68b0d4367be4a94238635c7dae/core/wren/src/wren/engine.py",
+      "read_success": true
+    },
+    {
+      "repo": "dataease/SQLBot",
+      "path": "backend/apps/template/generate_chart/generator.py",
+      "commit": "fc378c370f200840b3ac5ae23699c42b335bee05",
+      "blob_sha": "a519b89300adba6d918e2e4b9dbcccdbbe2c98d8",
+      "url": "https://github.com/dataease/SQLBot/blob/fc378c370f200840b3ac5ae23699c42b335bee05/backend/apps/template/generate_chart/generator.py",
+      "read_success": true
+    },
+    {
+      "repo": "tencentmusic/supersonic",
+      "path": "webapp/packages/chat-sdk/src/components/DrillDownDimensions/index.tsx",
+      "commit": "ce881947433f07bb8d5469c7c157991046645113",
+      "blob_sha": "de3d736af2ada176f4cdb51a18efd5f6bc6478f8",
+      "url": "https://github.com/tencentmusic/supersonic/blob/ce881947433f07bb8d5469c7c157991046645113/webapp/packages/chat-sdk/src/components/DrillDownDimensions/index.tsx",
+      "read_success": true
+    },
+    {
+      "repo": "infiniflow/ragflow",
+      "path": "web/src/utils/citation-utils.ts",
+      "commit": "7d6860dde0c1815c70a8f055aeb45d5b3f10270c",
+      "blob_sha": "43878346542399082f5b0fd72a78d858003b7404",
+      "url": "https://github.com/infiniflow/ragflow/blob/7d6860dde0c1815c70a8f055aeb45d5b3f10270c/web/src/utils/citation-utils.ts",
+      "read_success": true
+    },
+    {
+      "repo": "vanna-ai/vanna",
+      "path": "README.md",
+      "commit": "365d0617c1a4567ffee1b19b40c27feb4206bfcf",
+      "blob_sha": "09eccf45687708c555717c91d1874d524f4f7ef6",
+      "url": "https://github.com/vanna-ai/vanna/blob/365d0617c1a4567ffee1b19b40c27feb4206bfcf/README.md",
+      "read_success": true
+    },
+    {
+      "repo": "infiniflow/ragflow",
+      "path": "docs/guides/agent/agent_overview.md",
+      "commit": "7d6860dde0c1815c70a8f055aeb45d5b3f10270c",
+      "blob_sha": "4384e3f98a5ec53bcdd72e1130fad4167ece7d90",
+      "url": "https://github.com/infiniflow/ragflow/blob/7d6860dde0c1815c70a8f055aeb45d5b3f10270c/docs/guides/agent/agent_overview.md",
+      "read_success": true
+    },
+    {
+      "repo": "dataease/SQLBot",
+      "path": "backend/apps/chat/task/llm.py",
+      "commit": "fc378c370f200840b3ac5ae23699c42b335bee05",
+      "blob_sha": "4be8ed1e9500dc990fd15f6819a7b86babdd1284",
+      "url": "https://github.com/dataease/SQLBot/blob/fc378c370f200840b3ac5ae23699c42b335bee05/backend/apps/chat/task/llm.py",
+      "read_success": true
+    }
+  ]
+}

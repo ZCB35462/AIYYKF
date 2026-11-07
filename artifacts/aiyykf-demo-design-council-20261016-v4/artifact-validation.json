@@ -1,0 +1,22 @@
+{
+  "documents": [
+    {
+      "name": "最终设计建议与分歧记录.md",
+      "local_links": 19,
+      "balanced_code_fences": true
+    },
+    {
+      "name": "实施与学习路线.md",
+      "local_links": 0,
+      "balanced_code_fences": true
+    },
+    {
+      "name": "面试追问与回答提纲.md",
+      "local_links": 0,
+      "balanced_code_fences": true
+    }
+  ],
+  "interview_cards": 24,
+  "transcript_checks_passed": true,
+  "product_tests_executed": false
+}

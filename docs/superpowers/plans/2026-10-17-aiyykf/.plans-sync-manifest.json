@@ -1,0 +1,17 @@
+{
+  "source": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\docs\\plans",
+  "mirror": "D:\\Program Files\\AI\\AIYYKF\\docs\\superpowers\\plans\\2026-10-17-aiyykf",
+  "files": {
+    "00-实施总计划.md": "51f046947fc76a28a273ed4d1e257952c6fe9601c912965b37b79fffc8b2d604",
+    "01-共享底座与数据实施计划.md": "a5665fca975ac7d57cf2acbf2d3941464b030f7141a469576e3aecc3ba58281a",
+    "02-ChatBI经营分析实施计划.md": "7fb95d63ce1a71cdc2a7598ceffbd71b3d689f2f2ad740b3e5f43c6a5186d8d1",
+    "03-企业制度RAG实施计划.md": "5ed8bf839e8df2fa7fcec210e97a20560eb92297a7192abdbf0d9b29440cb03a",
+    "04-界面与交互实施计划.md": "7810a17c26da96e78d9124565042938a31e16910ea2cff7715babb26eb813262",
+    "05-验收与学习证据计划.md": "457a7e66384e9487884749ed3d6e6d372c00eec42bd7921e0d22571323a5ec8f",
+    "06-影刀数据来源扩展计划.md": "5c1b5969a211df31e0a81d0fd27217d46bc72330cba4c25fd64d10d9fbae7db4",
+    "07-语义层口径版本与可解释性修改计划.md": "db134ac4fe7d2d723036d3c77c0dfa36dbd961745d3b76bb1b0c5567b0ac7051",
+    "08-岗位驱动的能力补强与作品集收口修改计划.md": "d09a0140dab09b8d08079177a32f012f4849234c6a49851ed14e2f5beae5849f",
+    "09-把9年数据工程经验装进demo-经验映射与改造计划.md": "6654761d7355efea35de97dcd7d489f8e5ececcad35fbe9ec40b00ecd85f176e",
+    "10-企业知识库RAG模块深化计划-切分策略与检索调优闭环.md": "8d32103e70435d324b1af884e1bff206b9efbfcca434d29f4a0fb1acb903e285"
+  }
+}

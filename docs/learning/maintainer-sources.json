@@ -1,0 +1,20 @@
+[
+  {
+    "title": "Qdrant服务与查询机制原始依据",
+    "url": "https://qdrant.tech/documentation/quickstart/",
+    "audience": "讲义维护者追溯，不是本人必读教材",
+    "verification": "本轮读取"
+  },
+  {
+    "title": "pytest测试机制原始依据",
+    "url": "https://docs.pytest.org/en/stable/getting-started.html",
+    "audience": "讲义维护者追溯，不是本人必读教材",
+    "verification": "本轮读取"
+  },
+  {
+    "title": "提示注入风险原始依据",
+    "url": "https://genai.owasp.org/llmrisk/llm01-prompt-injection/",
+    "audience": "讲义维护者追溯，不是本人必读教材",
+    "verification": "本轮读取"
+  }
+]

@@ -1,0 +1,80 @@
+{
+  "checks": [
+    "AI-Demo推荐清单.md: balanced code fences",
+    "AI-Demo推荐清单.md: revised constraints present",
+    "AI-Demo推荐清单.md: old salary, vacuous test and unbounded guarantee removed",
+    "AI-Demo推荐清单.md: no tasks falsely marked complete",
+    "AI-Demo推荐清单.md: Python and JSON examples parse",
+    "AI-Demo推荐清单.md: link resolves: ./Demo1-ChatBI智能取数-实施计划.md",
+    "AI-Demo推荐清单.md: link resolves: ./Demo2-企业文档RAG-实施计划.md",
+    "Demo1-ChatBI智能取数-实施计划.md: balanced code fences",
+    "Demo1-ChatBI智能取数-实施计划.md: revised constraints present",
+    "Demo1-ChatBI智能取数-实施计划.md: old salary, vacuous test and unbounded guarantee removed",
+    "Demo1-ChatBI智能取数-实施计划.md: no tasks falsely marked complete",
+    "Demo1-ChatBI智能取数-实施计划.md: Python and JSON examples parse",
+    "Demo1-ChatBI智能取数-实施计划.md: link resolves: ./AI-Demo推荐清单.md",
+    "Demo2-企业文档RAG-实施计划.md: balanced code fences",
+    "Demo2-企业文档RAG-实施计划.md: revised constraints present",
+    "Demo2-企业文档RAG-实施计划.md: old salary, vacuous test and unbounded guarantee removed",
+    "Demo2-企业文档RAG-实施计划.md: no tasks falsely marked complete",
+    "Demo2-企业文档RAG-实施计划.md: Python and JSON examples parse",
+    "Demo2-企业文档RAG-实施计划.md: link resolves: ./AI-Demo推荐清单.md",
+    "ChatBI: six sequential task IDs",
+    "Knowledge: six sequential task IDs with Agent v1 before optional embeddings",
+    "Both plans reference shared spec",
+    "All documents share 15-workday timebox",
+    "Query: template and Agent interfaces are distinct",
+    "Query: baseline evaluator is extended with Agent mode",
+    "RAG: scope and actual retrieval mode included in interface",
+    "RAG: current search and historical citation snapshots separated",
+    "ChatBI: readonly, execution timeout and lock wait are distinguished",
+    "RAG: citation integrity does not claim semantic grounding",
+    "All documents use one product name",
+    "One shared application port, no legacy separate ports",
+    "Legacy separate application directories removed",
+    "One root virtual environment",
+    "Two independent agents without inter-agent orchestration",
+    "Unified routing and embeddings explicitly deferred",
+    "Query agent tool registry specified",
+    "Knowledge agent tool registry and loop specified",
+    "Bounded observable agent loop specified",
+    "Server approval boundary and no-execution agent test specified",
+    "Readable citation labels retain unique versioned identities",
+    "Agent metrics and terminal states separated from baseline scoring",
+    "Citation route consistent with shared application prefix",
+    "Root-level pytest commands point at actual planned test directories",
+    "Shared oracle: exact seven orders and five refunds",
+    "Shared oracle: February totals, distinct buyers and AOV recomputed from document",
+    "Shared oracle: prior-order refunds and negative net cash preserved"
+  ],
+  "files": {
+    "AI-Demo推荐清单.md": {
+      "old_lines": 126,
+      "new_lines": 159,
+      "sha256": "45FD55718B5C3319EF66223A3C308916A1189AAD76A8F9AF70C2306AF76EE837"
+    },
+    "Demo1-ChatBI智能取数-实施计划.md": {
+      "old_lines": 247,
+      "new_lines": 265,
+      "sha256": "E2854ED7456D72118C1A3941159E39334F4FB7EC6EBE5469129B0B88B889A70D"
+    },
+    "Demo2-企业文档RAG-实施计划.md": {
+      "old_lines": 219,
+      "new_lines": 244,
+      "sha256": "69748052A26B82FA7B00C3BDF2DD597EEA88DC63E884775BC26412DA37AD7CFB"
+    }
+  },
+  "scope": "document validation only",
+  "computed_fixture": {
+    "M01": 60000,
+    "M02": 3500,
+    "M03": 56500,
+    "M04": 3,
+    "M05": 2,
+    "M06": 20000
+  },
+  "computed_activity_net": {
+    "A00": -500,
+    "A01": 57000
+  }
+}

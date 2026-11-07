@@ -1,0 +1,19 @@
+{
+  "plan_checks": [
+    {
+      "path": "D:\\Program Files\\AI\\AIYYKF\\求职材料\\AI-Demo推荐清单.md",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\Program Files\\AI\\AIYYKF\\求职材料\\Demo1-ChatBI智能取数-实施计划.md",
+      "unchanged": true
+    },
+    {
+      "path": "D:\\Program Files\\AI\\AIYYKF\\求职材料\\Demo2-企业文档RAG-实施计划.md",
+      "unchanged": true
+    }
+  ],
+  "demo_code_unchanged": true,
+  "rounds_attempted": 3,
+  "credential_config_removed": true
+}

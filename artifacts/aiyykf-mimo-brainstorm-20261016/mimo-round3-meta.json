@@ -1,0 +1,31 @@
+{
+  "round": 3,
+  "exit_code": 0,
+  "elapsed_seconds": 83.28,
+  "session_ids": [
+    "ses_ebd4c2008ffeQvxnBoPQiSybf0"
+  ],
+  "event_types": [
+    "step_finish",
+    "step_start",
+    "text"
+  ],
+  "answer_chars": 1685,
+  "usage": [
+    {
+      "cost": 0,
+      "tokens": {
+        "total": 31782,
+        "input": 4745,
+        "output": 1136,
+        "reasoning": 1325,
+        "cache": {
+          "write": 0,
+          "read": 24576
+        }
+      },
+      "reason": "stop"
+    }
+  ],
+  "requested_model": "xiaomi-token-plan-cn/mimo-v2.6-pro"
+}

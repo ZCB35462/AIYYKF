@@ -1,0 +1,249 @@
+# 视频、文档与配套代码导航
+
+核对日期：2026-10-17。先选本阶段主课，再按主题查辅助文档。下表不要求所有视频完整看完；英文课可配中文教材/翻译，不能假称已验证中文字幕或本人网络可播放。
+
+## 1. 按阶段直接选主课
+
+|阶段|优先入口|视频看什么|配套文档/示例|实践方式|
+|---|---|---|---|---|
+|Python|V01中文；英语可选V02|中文按主题；CS50P 0–6/8|D01及每课Notes/Source Code|先跟例子，再改输入并核对|
+|LLM基础|V04＋V05中文|V04 01/02/06/07为短介绍|每章README/Python例子、V05第3章|同题/历史/参数/失败请求对照|
+|Prompt/工具|V04＋V05|04/05/11短介绍；V05导航ReAct|对应README和工具代码|结构化输出→真实工具往返|
+|RAG|V07中文；视频V06|先V06 1–4，再5–9选读|V06 notebooks＋V07 code|一文档全链→两切块/检索对照|
+|向量库|V08＋D06|Day0/1、Day2过滤、Day3混合|官方逐节文档/练习|本机Server生命周期和真实embedding|
+|Agent|V09，V05中文辅助|M1/M2，M3恢复/流式按需|module-1/2 notebooks；V10中文Unit1|小图→工具循环→状态与恢复|
+|后端/交付|V03＋D02|01–11/13/17–19；42/47按需|D02同名章节、D12 Docker跟练|服务/身份/并发/页面→真实请求|
+|评测/安全|V07第6章、V05第12章|V04 13/14短介绍|D07测试、D10安全、独立评测协议|正常/反例/新会话回归|
+
+## 2. 重点课程的跟学配对
+
+### Python：优先选一套完整基础主课
+
+- 中文V01：按变量/类型→条件循环→容器→函数→模块→文件异常→类与对象学习。课程题目中的“8天”和宣传收益不作为本计划期限或就业依据。目录索引存在，直抓失败；不编分P和时间戳，按主题标题找。
+- 英文V02：每课有Lecture、Notes、Source Code和Problem Set。入口0–6/8分别对应函数变量、条件、循环、异常、库、测试、文件和对象；页面有字幕/Transcript入口，未确认中文字幕。先看第0课配套示例，再判断是否适合自己。
+- 课程作业/认证规则单独遵守。这里的AI协作Demo练习不等于你独立完成了课程认证要求，证书也不是本项目目标。
+
+### FastAPI：中文视频＋官方示例，直接按相同主题对照
+
+- V03可见作者目录：01介绍、02环境、03首个程序、04用AI生成API、05路径、06查询、07请求体、08–11校验、13异步、17–19响应/过滤；后续42跨域、47代码划分按需。
+- D02的同名章节提供示例。课程用ORM/tortoise等生态时只理解用途，本产品按现有SQLite/受控SQL方案落地，不跟着换数据库。
+- 未取得作者配套下载资料，不将关注公众号/私信/付费当学习前提；可以直接使用官方文档代码跟练。目录可见不代表视频播放已通过。
+
+### RAG：中文系统文档＋官方视频/notebooks
+
+- V07按第1章概览/四步、第2章数据/分块、第3章embedding/向量库、第4章检索、第5章生成、第6章评估学习，进入code目录找同主题例子。
+- V06的README将系列视频与notebooks关联，先1–4整体链，再5–9选读。旧SDK由AI在独立环境适配并解释差异，不假称原notebook无修改就兼容当前版本。
+- 文档/视频示例向量库与本项目可能不同。学习概念可在隔离练习中观察，迁移产品仍统一Qdrant，不另维护Milvus/Chroma生产路径。候选召回、实际packed和引用分别检查。
+- V08提供视频＋文字＋阶段练习，官方Setup偏Cloud；本项目改为D06本机Server。不为课程注册云/分布式集群，也不把课程Day编号当个人学习天数。
+
+### Agent：让视频课和每个notebook对上
+
+- V09 M1：Simple Graph→Chain→Router→Agent→Agent with Memory；M2：State Schema/Reducers→Trim/Filter→摘要与记忆。M3的Streaming/Breakpoints/Editing State结合产品恢复目标选读。
+- 配套仓库按module目录组织，课和notebook同主题对照；LangSmith/Studio/Tavily等课程配置不是本项目必装服务。AI在学习环境调整provider与关闭非必需追踪时，要解释并验证行为，不声称所有原例都无需外部依赖。
+- V05第6.5和视频导航可作中文补充；第7自研框架、第11训练不跟做。V10 Unit1用于核对工具/观察基础，Unit2只取LangGraph相关，暂不并学全部框架。
+
+### 大模型入门：视频是引入，文档和例子承担跟练
+
+- V04 README目录明确每章有短视频介绍、文字与Python/TS例子；不是每章都有长实操录像，部分章节视频仍标Coming Soon。不把这些算作已完整录制课程。
+- 用官方简体中文入口读说明，必要时回英文核对。SDK/供应商示例使用特定服务，课程公开不代表调用免费，不因教程先购套餐或假定现有MiMo连接有embedding/rerank能力。
+- D16只补模型结构/预训练/微调/推理概念，不展开训练流水线。
+
+## 3. 所有选定资源及核对深度
+
+### V01 黑马Python零基础课程（2022）
+
+- 主入口：[黑马Python零基础课程（2022）](https://www.bilibili.com/video/BV1qW4y1a7fU/)
+- 形式：中文视频。
+- 选学范围：选基础语法、容器、函数、模块、文件异常、面向对象；标题中的8天不是本计划期限。
+- 核对状态：作者/课程元数据可由平台搜索索引核对；直抓失败，未验证播放。
+
+### V02 CS50P：Python系统基础
+
+- 主入口：[CS50P：Python系统基础](https://cs50.harvard.edu/python/)
+- 形式：英文视频＋Notes＋源码＋习题。
+- 选学范围：优先0–6和8；正则7按需，9后查；与V01二选一作基础主课。
+- 核对状态：官方课程页及Lecture0讲义/源码入口已读取，未播放完整课程。
+- 配套：[第0课视频页](https://cs50.harvard.edu/python/weeks/0/)；本轮入口/目录已核对，未运行示例或完整播放。
+- 配套：[第0课讲义](https://cs50.harvard.edu/python/notes/0/)；本轮入口/目录已核对，未运行示例或完整播放。
+- 配套：[第0课源码](https://cdn.cs50.net/python/2022/x/lectures/0/src0/)；本轮入口/目录已核对，未运行示例或完整播放。
+- 配套：[第0课YouTube](https://www.youtube.com/watch?v=JP7ITIXGpHk&feature=youtu.be)；本轮入口/目录已核对，未运行示例或完整播放。
+
+### V03 尚学堂FastAPI入门
+
+- 主入口：[尚学堂FastAPI入门](https://www.bilibili.com/video/BV1eKpizeEnb/)
+- 形式：中文视频。
+- 选学范围：先01–11/13/17–19，再按需42跨域/47代码划分；不随教程更换产品ORM/数据库。
+- 核对状态：原作者平台搜索目录可见73节；直抓失败，未验证播放。
+
+### V04 微软生成式AI入门
+
+- 主入口：[微软生成式AI入门](https://github.com/microsoft/generative-ai-for-beginners)
+- 形式：英文短介绍视频＋教材＋代码。
+- 选学范围：选01/02、04/05、06/07、11、13/14、15/17；18只了解微调取舍。
+- 核对状态：官方目录已读，Video为短介绍；外跳视频未播放。
+- 配套：[官方简体中文总目录](https://github.com/microsoft/generative-ai-for-beginners/blob/main/translations/zh-CN/README.md)；本轮入口/目录已核对，未运行示例或完整播放。
+
+### V05 Hello-Agents
+
+- 主入口：[Hello-Agents](https://github.com/datawhalechina/hello-agents)
+- 形式：中文教材＋代码＋作者视频导航。
+- 选学范围：1/3/4、6.5、8/9/12；7自研框架和11训练不跟做。
+- 核对状态：官方目录与视频导航已读，外站视频未播放。
+- 配套：[作者中文视频导航](https://github.com/datawhalechina/hello-agents/blob/main/Extra-Chapter/Extra13-Hello-Agents%E8%A7%86%E9%A2%91%E8%AF%BE%E5%BD%95%E5%88%B6%E5%85%B1%E5%88%9B.md)；本轮入口/目录已核对，未运行示例或完整播放。
+
+### V06 RAG From Scratch
+
+- 主入口：[RAG From Scratch](https://github.com/langchain-ai/rag-from-scratch)
+- 形式：英文系列视频＋notebooks。
+- 选学范围：先1–4基础，再5–9查询变体/融合；更后内容按需要选读，例子栈由AI适配。
+- 核对状态：官方README确认视频播放列表及配套notebooks，未播放。
+- 配套：[第1–4部分notebook](https://github.com/langchain-ai/rag-from-scratch/blob/main/rag_from_scratch_1_to_4.ipynb)；本轮入口/目录已核对，未运行示例或完整播放。
+
+### V07 All-in-RAG
+
+- 主入口：[All-in-RAG](https://github.com/datawhalechina/all-in-rag)
+- 形式：中文教材＋code目录。
+- 选学范围：1–6主干＋8示例架构选读；本项目仍Qdrant，不搬Milvus/GraphRAG栈。
+- 核对状态：官方目录与code目录已读取。
+- 配套：[配套code目录](https://github.com/datawhalechina/all-in-rag/tree/main/code)；本轮入口/目录已核对，未运行示例或完整播放。
+
+### V08 Qdrant Essentials
+
+- 主入口：[Qdrant Essentials](https://qdrant.tech/course/essentials/)
+- 形式：英文视频＋专题文档＋练习。
+- 选学范围：先Day0/1，Day2过滤/HNSW概念，Day3混合；课程云设置改为本机Server，不承诺7天学完。
+- 核对状态：官方课程目录和Setup页已读取，未播放。
+
+### V09 Introduction to LangGraph - Python
+
+- 主入口：[Introduction to LangGraph - Python](https://academy.langchain.com/courses/intro-to-langgraph)
+- 形式：英文完整视频课＋配套notebooks。
+- 选学范围：Module1 Simple Graph/Chain/Router/Agent/Agent with Memory，Module2 State/Reducers/Trim；Module3恢复/流式按需。
+- 核对状态：官方目录标Free/55 lessons/6h；代码仓库已读取，未登录播放。
+- 配套：[配套代码仓库](https://github.com/langchain-ai/langchain-academy)；本轮入口/目录已核对，未运行示例或完整播放。
+- 配套：[module-1代码](https://github.com/langchain-ai/langchain-academy/tree/main/module-1)；本轮入口/目录已核对，未运行示例或完整播放。
+
+### V10 Hugging Face Agents中文课
+
+- 主入口：[Hugging Face Agents中文课](https://huggingface.co/learn/agents-course/zh-CN/unit0/introduction)
+- 形式：中文文档＋实操课程。
+- 选学范围：Unit1补Agent基础；Unit2只选LangGraph相关，不要求所有框架都学。
+- 核对状态：官方中文引导页已读取。
+
+### D01 Python官方中文教程
+
+- 主入口：[Python官方中文教程](https://docs.python.org/zh-cn/3.12/tutorial/)
+- 形式：中文文档。
+- 选学范围：3/4/5/6/7/8/9/12；函数、类、模块、异常与环境都纳入基础。
+- 核对状态：本轮目录正文已读取。
+
+### D02 FastAPI中文教程
+
+- 主入口：[FastAPI中文教程](https://fastapi.tiangolo.com/zh/tutorial/)
+- 形式：中文文档＋示例。
+- 选学范围：路径/查询/请求体/响应/错误/依赖/安全/测试/部署按阶段跟练。
+- 核对状态：本轮目录正文已读取。
+
+### D03 FastAPI async/await
+
+- 主入口：[FastAPI async/await](https://fastapi.tiangolo.com/zh/async/)
+- 形式：中文文档。
+- 选学范围：I/O等待、阻塞、CPU任务边界，不把async等于加速。
+- 核对状态：本轮正文已读取。
+
+### D04 LangChain概览
+
+- 主入口：[LangChain概览](https://docs.langchain.com/oss/python/langchain/overview)
+- 形式：英文文档。
+- 选学范围：模型/消息/tools/结构化输出的组件关系；不与LangGraph维护两套生产引擎。
+- 核对状态：本轮正文已读取。
+
+### D05 LangGraph概览
+
+- 主入口：[LangGraph概览](https://docs.langchain.com/oss/python/langgraph/overview)
+- 形式：英文文档。
+- 选学范围：State/Node/Edge、持久化和受控循环。
+- 核对状态：本轮正文已读取。
+
+### D06 Qdrant Server快速入门
+
+- 主入口：[Qdrant Server快速入门](https://qdrant.tech/documentation/quickstart/)
+- 形式：英文文档＋代码。
+- 选学范围：本机绑定、持久卷、upsert/query/filter；手工向量示例不替代真实embedding。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D07 pytest入门
+
+- 主入口：[pytest入门](https://docs.pytest.org/en/stable/getting-started.html)
+- 形式：英文文档＋示例。
+- 选学范围：assert/失败/fixture/参数化，AI执行，本人核对独立预期。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D08 LangGraph持久化
+
+- 主入口：[LangGraph持久化](https://docs.langchain.com/oss/python/langgraph/persistence)
+- 形式：英文文档。
+- 选学范围：checkpoint/store、SQLite恢复、当前权限/依赖；thread_id不是身份。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D09 Retrieve & Re-Rank
+
+- 主入口：[Retrieve & Re-Rank](https://sbert.net/examples/sentence_transformer/applications/retrieve_rerank/README.html)
+- 形式：英文文档。
+- 选学范围：bi-encoder召回与cross-encoder重排职责，不预定新模型。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D10 OWASP提示注入
+
+- 主入口：[OWASP提示注入](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)
+- 形式：英文文档。
+- 选学范围：外部资料不改高优先级规则，服务器授权不可被Prompt覆盖。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D11 MCP架构
+
+- 主入口：[MCP架构](https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture)
+- 形式：英文文档。
+- 选学范围：host/client/server与Function Calling区别，先画图，不强加完整协议工程。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D12 Docker官方跟练
+
+- 主入口：[Docker官方跟练](https://docs.docker.com/get-started/tutorials/run-an-app/)
+- 形式：英文文档＋示例。
+- 选学范围：镜像/容器/端口/卷；官方示例不是当前项目启动命令。
+- 核对状态：本轮入口正文已读取。
+
+### D13 Chrome Network
+
+- 主入口：[Chrome Network](https://developer.chrome.com/docs/devtools/network?hl=zh-cn)
+- 形式：中文文档。
+- 选学范围：请求/响应/状态/耗时，演示只用合成数据。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D14 React中文数据流
+
+- 主入口：[React中文数据流](https://zh-hans.react.dev/learn/thinking-in-react)
+- 形式：中文文档。
+- 选学范围：组件/props/state与API，理解协作即可，不要求全栈手写。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D15 Git diff
+
+- 主入口：[Git diff](https://git-scm.com/docs/git-diff)
+- 形式：英文参考。
+- 选学范围：核对改动范围，让AI解释diff；不以提交次数衡量学习。
+- 核对状态：同日v12已核对；本轮沿用该记录。
+
+### D16 Happy-LLM
+
+- 主入口：[Happy-LLM](https://github.com/datawhalechina/happy-llm)
+- 形式：中文教材＋训练代码。
+- 选学范围：2/3/4只选注意力/模型结构/训练与推理概念；5/6/8训练实作暂缓。
+- 核对状态：本轮章节目录已读取。
+
+## 4. 跟学环境与链接变化
+
+每门课程和正式产品使用隔离环境，先核实解释器/依赖/凭据，不把不同requirements直接装入同一环境。Windows命令由AI解释适配；不为教程先下载巨大模型或安装所有训练依赖。课程当前目录、播放限制或版本发生变化时，从同一作者官方入口找同名主题；未获取内容就标未核对，不用转载付费课填空。
+
+已读取正文/目录≠完整视频播放≠代码已在本机运行。本清单不承诺地区网络、账号权益、API价格、学习期限或就业结果。视频看不通时，使用同主题正文＋代码继续，保留“视频未看”的真实状态。

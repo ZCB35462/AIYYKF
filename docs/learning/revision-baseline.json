@@ -1,0 +1,32 @@
+{
+  "date": "2026-10-17",
+  "protected_hashes": {
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\00-实施总计划.md": "a46e7cc351032ff3fab7b9ee55104bc2bcc3910ca754f8c53c663c38ff1c7a22",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\01-共享底座与数据实施计划.md": "a5665fca975ac7d57cf2acbf2d3941464b030f7141a469576e3aecc3ba58281a",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\02-ChatBI经营分析实施计划.md": "7fb95d63ce1a71cdc2a7598ceffbd71b3d689f2f2ad740b3e5f43c6a5186d8d1",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\03-企业制度RAG实施计划.md": "5ed8bf839e8df2fa7fcec210e97a20560eb92297a7192abdbf0d9b29440cb03a",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\04-界面与交互实施计划.md": "9ce215de3acb641ea749b7cce5f4e1d881c3a431a61ffaca22cc7ce164dfd729",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\05-验收与学习证据计划.md": "457a7e66384e9487884749ed3d6e6d372c00eec42bd7921e0d22571323a5ec8f",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\06-影刀数据来源扩展计划.md": "5c1b5969a211df31e0a81d0fd27217d46bc72330cba4c25fd64d10d9fbae7db4",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\plan-validation.json": "7014c337e2ebe000d06f0d7d77ff7aee801c6102f8032d9c79ca1af13f650237",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\source-baseline.json": "9897d0ba3a8f69bc0f98c9be992fc5c885f1c074f4214208f339f8da8e94b48a",
+    "docs\\superpowers\\plans\\2026-10-17-aiyykf\\verify_plan.py": "0a37c91e7a3b980a44c8ee4ad872d933167d5c0d3f810a9f91495500dac77863",
+    "求职材料\\AI-Demo推荐清单.md": "45fd55718b5c3319ef66223a3c308916a1189aad76a8f9af70c2306af76ee837",
+    "求职材料\\Demo1-ChatBI智能取数-实施计划.md": "e2854ed7456d72118c1a3941159e39334f4fb7ec6ebe5469129b0b88b889a70d",
+    "求职材料\\Demo2-企业文档RAG-实施计划.md": "69748052a26b82fa7b00c3bdf2dd597eea88dc63e884775bc26412da37ad7cfb",
+    "求职材料\\大数据工程师简历-原始.md": "b9cd55c878063e1af563c6d97e4f23ffd3f59aa1d424a559b569227e2d7d029c",
+    "求职材料\\简历-10-16K投递版.md": "63b213f3b4cf66ee1083ceb4b8f3d8307b2f77eac110593653152ee1fec6a574",
+    "求职材料\\营销数据Agent-实施计划.md": "3953edd73e25647adf8b5e0c0d81bb8b2f238d23ff7c3127c9fa01a62a899c21",
+    "artifacts\\ui-concepts-v1\\01-analysis.png": "3c988e67c94620386afad5b7cb98cf1d4f600b772431048b4f3c498fdce1182f",
+    "artifacts\\ui-concepts-v1\\02-knowledge.png": "ddf40bf5f348d5fb3daf31e9d1c08afb5532059283e19f46bb9679e3f9bd23c6",
+    "artifacts\\ui-concepts-v1\\03-admin-v2.png": "e883a3b568cecd740b714e8c34bd9c1614a702e588ac8cf941a561f12dc050e4",
+    "artifacts\\ui-concepts-v1\\03-admin.png": "3663d943127b7232f9870eee3077b9f8cad452da4a4cb7b88b5507dbdd8e8950",
+    "artifacts\\aiyykf-learning-resources-council-20261017-v12\\codex-round1.md": "7b419faba58ebd2817b25352178c7838471ea6f452d6bb2003a15fa2275e1a69",
+    "artifacts\\aiyykf-learning-resources-council-20261017-v12\\codex-round2.md": "aece9bd640488c4264567e3da152171d8e886124499e70ee690ac6dbe4695ebc",
+    "artifacts\\aiyykf-learning-resources-council-20261017-v12\\codex-round3.md": "cefcefe2dc0f9a5b735e1c41634d7a07d693f99c3385a7d92d7f049f5ac37185",
+    "artifacts\\aiyykf-learning-resources-council-20261017-v12\\mimo-round1.md": "678a554d7ea728496c1643cf8882e6976f01bef47ca21c6a81b60b47edb5e27c",
+    "artifacts\\aiyykf-learning-resources-council-20261017-v12\\mimo-round2.md": "23368766c4125a20d02e979d5f9d8bc2d8cdf4b10c915cf61bb89d436fc79bd5",
+    "artifacts\\aiyykf-learning-resources-council-20261017-v12\\mimo-round3.md": "5ed6971d843155ef18fd6442b7ef86607a254afd3eeb26953c057e21deb861e3"
+  },
+  "product_files": []
+}

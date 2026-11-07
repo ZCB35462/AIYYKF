@@ -1,0 +1,3 @@
+第4轮：retrieval/RRF/rerank的实际对照设计。下附Codex原稿。请给E0 BM25、E1 dense、E2 hybrid RRF、E3 hybrid+rerank的具体数据流/配置/日志与学习实验，明确中文token、scope/as_of、score/rank、候选预算与最终context预算、rerank接口不可用时的真实标记。
+
+必须纠正：A分块故障不是必失败；固定标注题能测关键事实缺失不等于线上通用检测；预算不足不是任意needs_clarification。说明召回/重排/context各阶段可能损失什么，给至少3个具体失败题和面试追问。真实向量库与至少一条Agent仍是面试目标，别把全部高频项又推后；也不要求多库或调模型训练。约1500–2000中文字，纯文本，无工具。

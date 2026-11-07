@@ -1,0 +1,75 @@
+{
+  "session_id": "ses_eb6bd8ebfffepwginp7dZ3vwoY",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_14942726c0013gKxhpb6z2zW3Q",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 7686,
+        "input": 5875,
+        "output": 1541,
+        "reasoning": 270,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_149464798001DQ0jQlWHnB4Qx8",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 31188,
+        "input": 28336,
+        "output": 1903,
+        "reasoning": 949,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_1494bc3dd001GpNBHjvb5d1Nfa",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 33930,
+        "input": 7788,
+        "output": 1532,
+        "reasoning": 34,
+        "cache": {
+          "write": 0,
+          "read": 24576
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_1494271570014CVRSzhKSFHpcK",
+      "files": [
+        "AI应用Demo学习与面试最终路线.md"
+      ]
+    },
+    {
+      "id": "msg_1494646f2001QUnv28967YSOCJ",
+      "files": [
+        "00-实施总计划.md",
+        "02-ChatBI经营分析实施计划.md",
+        "03-企业制度RAG实施计划.md",
+        "05-验收与学习证据计划.md"
+      ]
+    },
+    {
+      "id": "msg_1494bc36a001eUpnx7FGmQkfiS",
+      "files": []
+    }
+  ]
+}

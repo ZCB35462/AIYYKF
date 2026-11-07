@@ -1,0 +1,23 @@
+{
+  "plans": [
+    {
+      "name": "AI-Demo推荐清单.md",
+      "source": "D:\\Program Files\\AI\\AIYYKF\\求职材料\\AI-Demo推荐清单.md",
+      "sha256": "45fd55718b5c3319ef66223a3c308916a1189aad76a8f9af70c2306af76ee837",
+      "bytes": 15348
+    },
+    {
+      "name": "Demo1-ChatBI智能取数-实施计划.md",
+      "source": "D:\\Program Files\\AI\\AIYYKF\\求职材料\\Demo1-ChatBI智能取数-实施计划.md",
+      "sha256": "e2854ed7456d72118c1a3941159e39334f4fb7ec6ebe5469129b0b88b889a70d",
+      "bytes": 25271
+    },
+    {
+      "name": "Demo2-企业文档RAG-实施计划.md",
+      "source": "D:\\Program Files\\AI\\AIYYKF\\求职材料\\Demo2-企业文档RAG-实施计划.md",
+      "sha256": "69748052a26b82fa7b00c3bdf2dd597eea88dc63e884775bc26412da37ad7cfb",
+      "bytes": 28029
+    }
+  ],
+  "demo_files": {}
+}

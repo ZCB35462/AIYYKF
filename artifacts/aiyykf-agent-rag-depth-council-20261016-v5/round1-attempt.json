@@ -1,0 +1,22 @@
+{
+  "round": 1,
+  "started_epoch": 1792136183.2680192,
+  "prompt_sha256": "5c2b5812c9445bd7055dee6bebefe61d1171fd7b733e9b7a4526075621ffd8d3",
+  "attachments": [
+    {
+      "name": "AI-Demo推荐清单.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-agent-rag-depth-council-20261016-v5\\inputs\\AI-Demo推荐清单.md",
+      "sha256": "45fd55718b5c3319ef66223a3c308916a1189aad76a8f9af70c2306af76ee837"
+    },
+    {
+      "name": "Demo1-ChatBI智能取数-实施计划.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-agent-rag-depth-council-20261016-v5\\inputs\\Demo1-ChatBI智能取数-实施计划.md",
+      "sha256": "e2854ed7456d72118c1a3941159e39334f4fb7ec6ebe5469129b0b88b889a70d"
+    },
+    {
+      "name": "Demo2-企业文档RAG-实施计划.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-agent-rag-depth-council-20261016-v5\\inputs\\Demo2-企业文档RAG-实施计划.md",
+      "sha256": "69748052a26b82fa7b00c3bdf2dd597eea88dc63e884775bc26412da37ad7cfb"
+    }
+  ]
+}

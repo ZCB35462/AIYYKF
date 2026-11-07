@@ -1,0 +1,7 @@
+Performing one time database migration, may take a few minutes...
+sqlite-migration:done
+Database migration complete.
+[91m[1mError: [0mConfiguration is invalid at C:\Users\admin\AppData\Local\Temp\aiyykf-mimo-council-n_la5er6\config\mimocode.json
+↳ Too small: expected number to be >0 checkpoint.push_caps.global
+↳ Too small: expected number to be >0 checkpoint.push_caps.memory
+↳ Too small: expected number to be >0 checkpoint.push_caps.notes

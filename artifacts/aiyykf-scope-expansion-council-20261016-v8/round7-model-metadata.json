@@ -1,0 +1,153 @@
+{
+  "session_id": "ses_ebbc50812ffeA0Qu3tjH8TQ1Y8",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_1443af8bc0012Fgqp4BuXS07aJ",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 31698,
+        "input": 29164,
+        "output": 1855,
+        "reasoning": 679,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_1443ebab1001c52VfhuJ1lIDMR",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 35318,
+        "input": 33589,
+        "output": 1626,
+        "reasoning": 103,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_144413ee6001P1TsnFk9hGGm6o",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 38259,
+        "input": 3077,
+        "output": 1692,
+        "reasoning": 82,
+        "cache": {
+          "write": 0,
+          "read": 33408
+        }
+      }
+    },
+    {
+      "id": "msg_144440dff0016GgRk4cPTDfMly",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 41250,
+        "input": 6030,
+        "output": 1722,
+        "reasoning": 90,
+        "cache": {
+          "write": 0,
+          "read": 33408
+        }
+      }
+    },
+    {
+      "id": "msg_144467fbb001EI39MI2qQwArIQ",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 46425,
+        "input": 5632,
+        "output": 1721,
+        "reasoning": 2208,
+        "cache": {
+          "write": 0,
+          "read": 36864
+        }
+      }
+    },
+    {
+      "id": "msg_14449a28b001I4fysDiQORe625",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 49497,
+        "input": 6641,
+        "output": 1808,
+        "reasoning": 88,
+        "cache": {
+          "write": 0,
+          "read": 40960
+        }
+      }
+    },
+    {
+      "id": "msg_1444c0474001sbcEZVlzhwczSY",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 52702,
+        "input": 9782,
+        "output": 1875,
+        "reasoning": 85,
+        "cache": {
+          "write": 0,
+          "read": 40960
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_1443af804001LDjbAmZAG3iSdn",
+      "files": [
+        "AI-Demo推荐清单.md",
+        "Demo1-ChatBI智能取数-实施计划.md",
+        "Demo2-企业文档RAG-实施计划.md",
+        "最终界面与成长设计建议.md"
+      ]
+    },
+    {
+      "id": "msg_1443eba2c001Zaje9fC5fWDVa3",
+      "files": []
+    },
+    {
+      "id": "msg_144413e76001sObjvrvHyMogGR",
+      "files": []
+    },
+    {
+      "id": "msg_144440d8f001spqkRz133OzDRr",
+      "files": []
+    },
+    {
+      "id": "msg_144467f51001XKrlwvgU7ZRE04",
+      "files": []
+    },
+    {
+      "id": "msg_14449a21b001BsycCFAt63g5MX",
+      "files": []
+    },
+    {
+      "id": "msg_1444c0405001y7BDxHyvvSZUEq",
+      "files": []
+    }
+  ]
+}

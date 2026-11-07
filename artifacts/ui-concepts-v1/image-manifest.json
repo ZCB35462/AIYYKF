@@ -1,0 +1,29 @@
+{
+  "generation": "built-in image_gen",
+  "selected_images": [
+    {
+      "file": "01-analysis.png",
+      "width": 1547,
+      "height": 1016,
+      "bytes": 1274633,
+      "sha256": "3c988e67c94620386afad5b7cb98cf1d4f600b772431048b4f3c498fdce1182f"
+    },
+    {
+      "file": "02-knowledge.png",
+      "width": 1547,
+      "height": 1017,
+      "bytes": 1513516,
+      "sha256": "ddf40bf5f348d5fb3daf31e9d1c08afb5532059283e19f46bb9679e3f9bd23c6"
+    },
+    {
+      "file": "03-admin-v2.png",
+      "width": 1546,
+      "height": 1017,
+      "bytes": 1651043,
+      "sha256": "e883a3b568cecd740b714e8c34bd9c1614a702e588ac8cf941a561f12dc050e4"
+    }
+  ],
+  "source_files_unchanged": true,
+  "product_tests_executed": false,
+  "review": "Visually inspected three mockups and made one targeted two-cell admin text correction"
+}

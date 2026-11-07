@@ -1,0 +1,35 @@
+{
+  "deliverables": [
+    {
+      "name": "最终产品设计与分歧记录.md",
+      "valid_local_links": 24,
+      "balanced_fences": true
+    },
+    {
+      "name": "业务交互故事板.md",
+      "valid_local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "实现与学习验收路线.md",
+      "valid_local_links": 0,
+      "balanced_fences": true
+    },
+    {
+      "name": "GitHub研究摘要.md",
+      "valid_local_links": 0,
+      "balanced_fences": true
+    }
+  ],
+  "source_verification": {
+    "source_files_unchanged": true,
+    "tracked_source_files": 6,
+    "discussion_rounds": 8,
+    "request_attempts": 8,
+    "temporary_credential_removed": true,
+    "all_attachments_unchanged": true
+  },
+  "repository_snapshots": 6,
+  "fictional_story_arithmetic_consistent": true,
+  "product_tests_executed": false
+}

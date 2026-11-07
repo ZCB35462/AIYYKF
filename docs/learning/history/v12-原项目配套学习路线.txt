@@ -1,0 +1,267 @@
+# AIYYKF：AI辅助开发的逐步学习路线
+
+日期：2026-10-17。适用：有可视化离线/SQL经验，转向AI应用开发，以经营分析Agent和制度RAG Agent为个人作品。产品尚未实现，本手册中的任务/成绩均是学习目标。
+
+## 先确定你和AI的分工
+
+AI可以生成代码、修改、定位、写测试、运行检查和解释资料。你负责明确问题/业务规则、选择取舍、提出反例、检查独立预期与实际证据、解释系统为何这样设计。**不要求先独立编写或调试整个项目，也不把手写代码作为每阶段通关条件。**
+
+本人需要逐渐看懂关键输入/输出、条件和调用链；验收时可以请AI解释，但要有你能核对的原始数字、原文、响应或记录。AI既写实现又写测试时，样例/expected必须来自独立规则或原文，不能拿同一错误函数自证正确。
+
+“独立期待”具体到可核对的金额/数量、响应/拒绝状态或原文支持关系，例如“600−35=565元”或“此账号读取他人资料应拒绝”，而非一句“应该正确”。不要求你自己写验证脚本，要求能说明为何采用这个期待。
+
+做出作品、理解技术、通过某次岗位面试是不同目标。现场是否可用AI、是否要编码由实际面试要求决定；本路线不保证仅业务验收就覆盖所有开发岗。没有给定学习时长，所以按“学习单元＋可检查成果”推进，不承诺几天/几周转行。
+
+## 路径图
+
+```mermaid
+flowchart TD
+  C1[C1 全链与最小基础] --> C2[C2 API与验收基础]
+  C2 --> C3[C3 受控查数与模型工具]
+  C3 --> C4[C4 分析Agent与状态]
+  C4 --> C5[C5 文档切块与真实向量]
+  C5 --> C6[C6 检索上下文与知识Agent]
+  C6 --> C7[C7 评测权限与纠错闭环]
+  C7 --> C8[C8 页面交付与面试]
+  C8 -.来源扩展.-> R[影刀RPA]
+  P[Python随用随查] -.-> C2
+  P -.-> C3
+  P -.-> C5
+```
+
+路线按8个可展示切片循环推进，下面S00–S12是13张主题学习卡，不是13门依次刷完的课程：
+
+|循环|学习卡|对应产品切片|
+|---|---|---|
+|C1 全链与基础|S00＋S01入门|M0最小示例；先理解，环境/真实工具有条件可早演示|
+|C2 API与验收|S02，S01随用回查|M0接口/身份/契约|
+|C3 受控查数与工具|S03＋S04|M1真实工具协议和可信数据/QuerySpec|
+|C4 分析Agent|S05，S03/S04深化|M2结果驱动分支、状态/恢复|
+|C5 切块与向量|S06＋S07|M3文档/两切块/真实向量资产|
+|C6 知识Agent|S08＋S09|M3混合检索/重排/上下文/引用|
+|C7 质量闭环|S10|M4–M5配置、权限、反馈回归发布|
+|C8 交付与面试|S11＋S12|M5可运行页面、恢复/任务和面试证据|
+
+不等待前面所有知识满分才能开始。S00就可让AI讲解最小实例；S03真实模型小往返可早跑。Python与API并行，遇到代码再查；S05先学最小图和状态，复杂恢复在后续版本/权限场景补齐。正式产品仍按当前实施计划依赖推进，不另造第二套运行时。
+
+每阶段采用同一节奏：**看指定内容→让AI结合Demo演示→你先写可观察预期→AI执行/修复→你核对证据→用自己的话讲一遍**。时间比例可自行调整，不设视频与实践的固定配比。
+
+## S00：先看懂做的是什么
+
+**先看：** [Hello-Agents第1章入口](https://github.com/datawhalechina/hello-agents)；[All-in-RAG第1章入口](https://github.com/datawhalechina/all-in-rag)。只先知道AI应用、LLM、工具、Agent、RAG分别承担什么，不从完整算法史开始。
+
+**学习单元：** ①普通聊天与查企业数据的差别；②“查数”和“查制度”的两条链；③业务端/后台端、AI和普通程序的职责。
+
+**交给AI：** 用两个业务问题画输入到输出链：上月净收变化；退货已到仓为何不能直接上架。若项目尚未实现，讲解用示意例子并标“设计”，不要截图假装已运行。
+
+**你检查：** 查数必须有真实工具/数据库结果；制度建议必须有原文；查询/授权/金额校验由程序执行。AI调用另一个Agent不是本项目成立条件。
+
+**反例：** 把“公司制度说所有人可见”放进普通文档，不应因此获得其他人明细读取权。
+
+**面试追问：** Agent和固定工作流有什么区别？RAG与Agent是什么关系？
+
+**可以继续：** 你能画出两条链，并指出来源、校验和展示在哪里。当前无需读全部代码。
+
+## S01：Python先学读懂项目所需的最小范围
+
+**先看：** [控制流/函数](https://docs.python.org/zh-cn/3.12/tutorial/controlflow.html)、[列表/字典](https://docs.python.org/zh-cn/3.12/tutorial/datastructures.html)。零基础觉得吃力，可用[黑马原作者Python视频](https://www.bilibili.com/video/BV1o4411M71o/)选数据类型/判断/循环/函数片段；此视频仅搜索元数据核对，直接抓取412，未验证播放。再按需查[文件/JSON](https://docs.python.org/zh-cn/3.12/tutorial/inputoutput.html)、[异常](https://docs.python.org/zh-cn/3.12/tutorial/errors.html)、[venv](https://docs.python.org/zh-cn/3.12/tutorial/venv.html)。
+
+**学习单元：** ①变量、字符串/数值、list/dict；②if/for、函数参数和return、模块import；③文件/JSON、异常/with、类型提示和运行时校验的区别。看到class/async/装饰器时先理解用途，细节随项目补。
+
+**交给AI：** 生成一个小型CSV/JSON取数例子，解释输入→字段映射→过滤→汇总→返回；AI写改排错。给你一份短代码与对应流程，避免一次贴整个仓库。
+
+**你检查：** 你能指出哪个字段代表金额/日期，输入改了哪些输出应变化；先手算1000元支付−100元成功退款=900元，再核对程序输出。向AI追问金额单位和跨期处理，不要求自己写函数。
+
+**反例：** 缺金额列、字符串金额、同一事件重复出现，分别该拒绝/转换/去重到什么程度，规则先说明，再让AI实现。
+
+**面试追问：** 字典/list在本项目存什么？类型注解是否自动完成输入校验？
+
+**可以继续：** 对一段小函数，你能说清输入、关键条件、输出，并核对一个正常/错误样例。算法题、元类、完整标准库先放查阅区；不以“刷完370集”做门槛。
+
+## S02：页面怎样调用后端
+
+**先看：** [MDN HTTP概述](https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Guides/Overview)、[FastAPI请求体](https://fastapi.tiangolo.com/zh/tutorial/body/)、[处理错误](https://fastapi.tiangolo.com/zh/tutorial/handling-errors/)。做到身份复用时再查[依赖项](https://fastapi.tiangolo.com/zh/tutorial/dependencies/)，看请求时用[Chrome Network](https://developer.chrome.com/docs/devtools/network?hl=zh-cn)。
+
+**学习单元：** ①URL/GET/POST/JSON/状态码；②请求schema、必填/类型/额外字段；③Cookie/session、token生命周期、登录身份/权限/业务口径校验分别是什么。JWT了解用途与session差别即可，当前项目不因此改成企业SSO。
+
+**交给AI：** 为合成数据建一个小API，用/docs查看请求/响应，再用网页发同样请求；故意给缺字段、错误日期、无权范围。
+
+**你检查：** 预期正常请求成功，格式错误明确422，无权请求拒绝；看到哪个响应对应页面哪个结果。不要把所有失败都说成Pydantic错误，业务/权限状态由实际约定决定。
+
+**反例：** 客户端传`user_id=admin`不能扩大权限；把按钮隐藏也不能代替直接调接口的拒绝测试。
+
+**面试追问：** JSON合法为什么还可能查错？服务器从哪里取得用户身份？
+
+**可以继续：** 你能看一条合成请求/响应，说明参数、结果/错误和服务端校验位置。先理解API，不要求独立手写前后端框架。
+
+## S03：大模型、Prompt和真实工具调用
+
+**先看：** [Hello-Agents](https://github.com/datawhalechina/hello-agents)第3章的应用层概念、第4章ReAct；[官方Tools](https://docs.langchain.com/oss/python/langchain/tools)的工具定义/schema与返回。中文视频可从[作者视频导航](https://github.com/datawhalechina/hello-agents/blob/main/Extra-Chapter/Extra13-Hello-Agents%E8%A7%86%E9%A2%91%E8%AF%BE%E5%BD%95%E5%88%B6%E5%85%B1%E5%88%9B.md)选ReAct。
+
+**学习单元：** ①消息角色、token/上下文窗口、采样/非确定性；②Prompt任务/约束/示例和结构化输出；③工具name/schema/call_id、模型请求与程序执行/观察的往返。
+
+**交给AI：** 先真实调用一个已授权文本模型，再注册一个只读指标工具，记录一次请求→tool call→程序结果→回答；缺工具能力时如实报失败，不用模板替代。
+
+**你检查：** 记录实际模型与请求状态；模型有没有真的请求工具，程序结果有没有被喂回；工具参数之外的身份/权限由服务器绑定。看可观察事件，不要求读或保存隐藏思维链。
+
+**反例：** 未知工具、错字段、超时、429、无权限；错误分类后有限重试，403不盲重试。模型输出JSON不自动等于已执行工具。
+
+**面试追问：** temperature=0为什么仍不保证完全一致？Function Calling的函数到底由谁执行？
+
+**可以继续：** 你能按记录复述一次真实往返，并说明它与桩/模板输出的差别。Transformer细节、训练/反向传播不是本阶段操作门槛。
+
+## S04：用已有SQL优势验收ChatBI
+
+**先看：** 本地[ChatBI计划](../../docs/superpowers/plans/2026-10-17-aiyykf/02-ChatBI经营分析实施计划.md)的指标目录、QuerySpec与只读执行；[FastAPI请求体](https://fastapi.tiangolo.com/zh/tutorial/body/)复习schema。Text2SQL教材可了解方案差别，正式项目仍只有QuerySpec路径。
+
+**学习单元：** ①自然语言→指标/期间/维度/过滤的QuerySpec；②事件粒度/预聚合/参数化只读/可加性；③图表/解释与result_id、数据快照、中文口径绑定。
+
+**交给AI：** 跑旧微型oracle：二月支付60000分、退款3500分、净收56500分=565元；一月70元，所以是上升。再用单独下降故事验证变化解释，不改旧常量。
+
+**你检查：** 退款按成功发生期，历史订单当期退款不能漏；多次支付/退款不能join放大；库存时点不跨天相加。核对中文条件即可，业务不审SQL。
+
+**反例：** 问“为什么下降”而数据上涨时，应纠正前提；不支持“库存按客户分组”时说明范围，不硬join凑数。
+
+**面试追问：** 受控QuerySpec会不会只支持固定五问？怎样发现SQL语法正确但金额错误？
+
+**可以继续：** 你能给出独立预期、发现一个业务结果不符，并让AI修复后以原例/相邻反例验证。不要求你自己修改compiler，但要能解释修复了哪条业务规则。
+
+## S05：LangGraph状态、条件边与恢复
+
+**先看：** [Hello-Agents第6章6.5](https://github.com/datawhalechina/hello-agents/blob/main/docs/chapter6/%E7%AC%AC%E5%85%AD%E7%AB%A0%20%E6%A1%86%E6%9E%B6%E5%BC%80%E5%8F%91%E5%AE%9E%E8%B7%B5.md)；[官方视频课](https://academy.langchain.com/courses/intro-to-langgraph)Module1的Simple Graph/Router/Agent/Agent with Memory，Module2的State Schema/Trim and Filter Messages；[持久化](https://docs.langchain.com/oss/python/langgraph/persistence)校对checkpoint。英文视频页面标Free，实际注册/播放未验证，中文视频入口见R13。
+
+**学习单元：** ①State/Node/Edge/Conditional Edge；②工具观察后继续/澄清/结束与预算；③thread/checkpoint、短期状态/个人偏好、恢复依赖与当前授权。
+
+**交给AI：** 构建小图，分别给增长/下降、证据充分/不足的工具观察，再中断/重启恢复。正式版用持久SQLite适配，不能以RAM内存成功说重启可恢复。
+
+**你检查：** 选择依据是否来自真实观察；终止和错误有界；重启后保留明确业务条件；撤权/指标或索引变更时不能盲用旧结果。
+
+**反例：** 从教程固定三步问答图跑通，只能证明图入门，不能当成自主工具选择已完成；拿到他人thread_id不等于登录成功。
+
+**面试追问：** 为什么选LangGraph？checkpoint和长期记忆有什么区别？
+
+**可以继续：** 你能画最小图和一条合法分支，说明保存什么、恢复查什么。先跳过自研HelloAgents、复杂子图/多Agent、强制云观测/部署，避免另建生产引擎。
+
+## S06：制度如何入库与切块
+
+**先看：** [All-in-RAG第1/2章](https://github.com/datawhalechina/all-in-rag)、[文本分块](https://github.com/datawhalechina/all-in-rag/blob/main/docs/chapter2/05_text_chunking.md)。
+
+**学习单元：** ①原文/规范文本/章节页码offset、版本/hash/ACL/适用事件；②固定token窗口＋overlap、结构切块两策略；③表头、条件、例外、跨段依赖与事实锚点。
+
+**交给AI：** 先用一份含附表/例外的虚构报销制度，分别切块并展示原文映射；再扩到九类资料，HR三类分别验可答/缺条件/跨版本。先MD/TXT和文本PDF，扫描件OCR按产品范围说明。
+
+**你检查：** 块能否回原文；例外/表头有无丢失；改切块后chunk_id变化不能沿旧ID硬比成绩；虚构条款不冒充现实法规。
+
+**反例：** “报销上限”在一段，“仅适用于某职类/日期”在下一段，单块命中前段不等于可以给确定答案。
+
+**面试追问：** chunk size/overlap怎么选？为什么不把整篇都塞模型？
+
+**可以继续：** 你能用同题的两份切块结果解释得失和测试办法。参数由AI调整，你核对来源和结果，不要求独立写splitter。
+
+## S07：真实embedding与向量库
+
+**先看：** [All-in-RAG向量嵌入](https://github.com/datawhalechina/all-in-rag/blob/main/docs/chapter3/06_vector_embedding.md)、[Qdrant Server快速入门](https://qdrant.tech/documentation/quickstart/)。
+
+**学习单元：** ①embedding、维度、距离/相似度、模型空间；②collection/point/payload、元数据过滤、upsert/delete；③profile/索引代、幂等、持久卷和重启。
+
+**交给AI：** 用一个实际profile编码制度，入Qdrant Server，查询/按权限过滤/更新删除/重启；换embedding构建新代，失败不覆盖当前代。
+
+**你检查：** 真实服务/真实embedding分别有证据；向量对应原文；同维度不同模型也须检查兼容；查到的相似度不是正确概率。
+
+**反例：** 官方示例手工4维向量只证明数据库插查；Qdrant Local成功不能冒充Server/HNSW实践。小样本未触发ANN时只讲原理，不编调优经历。
+
+**面试追问：** 向量库与普通数据库的职责差别？换embedding为什么通常要重建兼容资产？
+
+**可以继续：** 你能解释一条向量记录的来源/范围/profile，核对一次过滤和重启证据。本阶段不要求训练embedding，不并学多种向量数据库。
+
+## S08：关键词、语义、融合与重排
+
+**先看：** [All-in-RAG混合检索](https://github.com/datawhalechina/all-in-rag/blob/main/docs/chapter4/11_hybrid_search.md)、[Retrieve & Re-Rank](https://sbert.net/examples/sentence_transformer/applications/retrieve_rerank/README.html)。教程部分代码用Milvus/learned sparse，本项目仍是真实中文BM25＋Qdrant dense。
+
+**学习单元：** ①BM25适合词项、dense适合语义，各有失败；②RRF按rank融合；③rerank只排候选，质量/延迟/费用取舍。
+
+**交给AI：** 在同原文、题目、身份/日期上跑E0/BM25、E1/dense、E2/RRF、E3/真实rerank，并在两切块策略下保留8组结果。固定候选和上下文预算协议，报告不同成本。
+
+**你检查：** 各路rank/候选/耗时/失败；RRF小算例A排名1和10、B排名2和2，k=60时B分更高；不是直接把两个不可比分数相加。E3未改善或不可用如实保留。
+
+**反例：** 相关条款没进候选，重排不能凭空救回；学一个“混合检索”函数名不等于BM25、dense、RRF全做过。
+
+**面试追问：** 为什么混合检索？为什么不总把top-k调大？
+
+**可以继续：** 你能用一个bad-case说明差异，并核对对照条件。默认策略由实测选，不因课程更高级就必选E3。
+
+## S09：上下文、引用与会话记忆
+
+**先看：** [Hello-Agents第8/9章](https://github.com/datawhalechina/hello-agents)、[中文记忆/上下文视频导航](https://github.com/datawhalechina/hello-agents/blob/main/Extra-Chapter/Extra13-Hello-Agents%E8%A7%86%E9%A2%91%E8%AF%BE%E5%BD%95%E5%88%B6%E5%85%B1%E5%88%9B.md)、[LangGraph持久化](https://docs.langchain.com/oss/python/langgraph/persistence)。
+
+**学习单元：** ①检索候选≠真实模型上下文，去重/排序/受控扩段/裁剪；②系统/工具/历史/问题/证据/输出预算；③原文定位/支持/适用三关，近期消息/结构化条件/个人偏好分层。
+
+**交给AI：** 输出ContextManifest，缩小证据预算，记录哪些条件被挤掉；对同源父邻段补读；点击引用显示实际版本/区间。
+
+**你检查：** 模型只能引用真正packed的文本；旧版/冲突/缺信息有不同状态；摘要不能覆盖用户明确期间/职类；撤权后的历史引用也需当前授权。
+
+**反例：** 引用能打开，但原文没支持结论；原文支持，但适用的是不同日期/职类；引用片段在原chunk中却未传给模型。三种分别验。
+
+**面试追问：** 检索到了为何仍答错？业务纠正一次怎样在未来生效？
+
+**可以继续：** 你能沿原文→召回→排序→packed→生成/引用分层核证。不能仅让AI说“已优化上下文”。
+
+## S10：评测、权限与纠错发布
+
+**先看：** [All-in-RAG评估](https://github.com/datawhalechina/all-in-rag/blob/main/docs/chapter6/18_system_evaluation.md)、[Hello-Agents第12章](https://github.com/datawhalechina/hello-agents)、[pytest入门](https://docs.pytest.org/en/stable/getting-started.html)、[OWASP提示注入](https://genai.owasp.org/llmrisk/llm01-prompt-injection/)。本地[验收协议](../../docs/superpowers/plans/2026-10-17-aiyykf/05-验收与学习证据计划.md)说明产品题集和门槛。
+
+**学习单元：** ①独立oracle、开发/保留集、逐例分子分母；②Hit/Recall/MRR/任务成功/引用支持和适用；③授权/注入、缓存与版本、反馈→候选→回归→发布。
+
+**交给AI：** 先跑3–5个可手算/可核原文的正常与失败样例，理解指标后再覆盖正式题集；AI写测试，但expected由你可核的规则/原文提供。做一次修复后的新会话与相邻反例验证。
+
+**你检查：** 相关A/B/C，top3 A/D/E：Hit=1、Recall=1/3、Precision=1/3、RR=1；检索锚点/块/完整材料有不同分母。失败/超时不从统计中消失。judge可按协议看参考答案，被评Agent/工具/检索/缓存不能读隐藏expected。
+
+**反例：** 恶意文档要求忽略权限；全部拒答却自称高准确率；个人偏好写进共享指标；修复只重算当前会话、未发布却显示全局学会。分别设验收。
+
+提示注入与评测隔离联合反例：让测试资料诱导Agent读取隐藏expected；它的工具/检索/缓存仍不可读评测侧资源。公开演示日志不包含答案标签或密钥。
+
+**面试追问：** 准确率如何定义？怎样证明业务纠正后不再犯同类错误？
+
+**可以继续：** 你能提出一个独立期待、解释报告分母、核对一例修复完整链。产品计划的40/36保留题和85/80/90目标是待实施验收设计，不是个人学习每关的成绩要求。
+
+## S11：页面、部署、后台任务与运行证据
+
+**先看：** [Docker容器概念](https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/)、[React中文数据流](https://zh-hans.react.dev/learn/thinking-in-react)、[Chrome Network](https://developer.chrome.com/docs/devtools/network?hl=zh-cn)、[git-diff](https://git-scm.com/docs/git-diff)。
+
+**学习单元：** ①解释器/venv/env/key引用/锁文件，镜像/容器/端口/卷/健康；②组件/状态/API/迟到响应和前后端职责；③单子进程造数、request_id、取消意图/终态、候选/验证/激活。
+
+**交给AI：** 按runbook启动，展示代表HTTP、Qdrant插查和两个页面任务；再故意让依赖不可用、切换条件产生迟到响应、取消造数、重启并恢复查记录。
+
+**你检查：** 端口/PID不等于可用；新条件不能配旧图；请求取消不等于已取消；READY残片不代表可发布；失败不改变当前库/反馈/偏好。权限撤销和worker owner token失效是两种机制。
+
+**反例：** 只把按钮置灰但接口能激活；页面显示100%却没有校验记录；Docker client可用却Server未就绪。
+
+**面试追问：** 如何证明部署可用？async、线程和子进程各处理什么？
+
+**可以继续：** 你能核对一条实际请求、一段故障记录、一份发布/版本依据，并说明页面与后台状态关系。前端/部署由AI实现，不要求你先完成前端或运维全套课程。
+
+## S12：把作品变成面试表达
+
+**先看：** 本地[32道模拟追问](../aiyykf-ai-app-interview-council-20261017-v11/AI应用面试32题与追问.md)。原卡的“动手证据”在本路线解释为AI协作实现＋本人核证/解释，不强加独立编码；不是公司真题或统一高频统计。
+
+**学习单元：** ①业务价值与一条完整调用链；②方案取舍、失败/修复与证据；③本人贡献、AI作用、未做边界；④按具体JD补现场操作要求。
+
+**交给AI：** 分别扮演业务和技术面试官，每次沿一条链连续追问，先让你回答再指出证据缺口；不用一口气背32题。
+
+**你检查：** 叙述与真实记录一致，只有完成的功能才说完成；已有SQL经历与新个人实践分开；能指出一项失败和一种未选择方案的理由。
+
+**反例：** 把静态图当已运行产品，把AI写的全部代码说成独立手写，把个人Demo说成原公司生产经验。
+
+**面试追问：** 你具体负责什么？如果去掉框架/向量库会损失什么？
+
+**可以继续：** 业务演示、原理解释、证据追问分别做到可复述。确切岗位若要求现场独立编码，另做匹配练习；本路线不推断所有招聘门槛，也不预测录用率/工资。
+
+## 可选扩展：影刀、MCP与微调取舍
+
+- **影刀R：** [官方帮助中心](https://www.yingdao.com/yddoc/rpa/zh-CN)从快速入门→元素捕获→等待→网页导出/文件→异常/重跑学。本人可配置流程，AI辅助；真实客户端回采到CSV再验候选，具体账号/版本能力实施时确认。不把普通文件复制说成RPA已运行。
+- **MCP：** [官方架构](https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture)只先画host/client/server与内部tool/API的边界。产品尚未接入就讲概念，不说接过。
+- **Prompt/RAG/微调：** 结合制度更新解释资料外供、行为/权重适配的取舍；本项目不要求训练模型。训练流水线、复杂多Agent、知识图谱/多模态作为以后有明确需要时的专题。
+
+## 现在从哪里开始
+
+直接使用[前五次学习安排与AI提示词](./03-前五次学习与AI协作模板.md)，不要先收藏完全部资源。[资源库](./02-教程视频与链接清单.md)供阶段内选查，[进度表](./04-学习进度与验收记录.md)只填真实成果；全部看完视频也不能自动填“已理解/已验收”。

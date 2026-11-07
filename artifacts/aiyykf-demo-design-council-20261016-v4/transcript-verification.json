@@ -1,0 +1,9 @@
+{
+  "successful_assistant_messages": 6,
+  "all_actual_models_match": true,
+  "all_twelve_original_drafts_present": true,
+  "codex_drafts_precede_requests": true,
+  "all_prompt_hashes_unchanged": true,
+  "only_text_events": true,
+  "all_mimo_drafts_match_raw_responses": true
+}

@@ -1,0 +1,56 @@
+{
+  "deliverables": [
+    {
+      "document": "00-本轮结论与讨论过程.md",
+      "local_links": 16,
+      "catalogued_external_links": 0,
+      "sha256": "0d780761b4e905a4536b3ed86bcb80badd8288aa5adf46f5b532f8eabd539734"
+    },
+    {
+      "document": "01-一步步学习路径与内容.md",
+      "local_links": 6,
+      "catalogued_external_links": 39,
+      "sha256": "2313e02a9f885bf2d7989f2334ee8dd84e230b3fd90cf50fdf1794f8ef8b01e7"
+    },
+    {
+      "document": "02-教程视频与链接清单.md",
+      "local_links": 0,
+      "catalogued_external_links": 31,
+      "sha256": "e509d18aef17a756e560b411d11cecb16201da3f177fb61061310d0b6a13bff0"
+    },
+    {
+      "document": "03-前五次学习与AI协作模板.md",
+      "local_links": 1,
+      "catalogued_external_links": 10,
+      "sha256": "3a271e6b6ce8d60d376af48d55e381fba83d7621a1bb7179a1405cf036b62f3c"
+    },
+    {
+      "document": "04-学习进度与验收记录.md",
+      "local_links": 0,
+      "catalogued_external_links": 0,
+      "sha256": "5d1abf23d8321b5e439d7acc98f79fe3715148332c6b9ff6a9f92aa9dce7b257"
+    }
+  ],
+  "resource_count": 31,
+  "topic_cards": 13,
+  "project_cycles": 8,
+  "first_learning_sessions": 5,
+  "source_verification": {
+    "source_files_unchanged": true,
+    "tracked_source_files": 20,
+    "discussion_rounds": 3,
+    "request_attempts": 3,
+    "temporary_credential_removed": true,
+    "all_attachments_unchanged": true
+  },
+  "attachment_counts_by_round": [
+    1,
+    4,
+    0
+  ],
+  "external_links_checked_to_stated_depth_only": true,
+  "video_playback_verified": false,
+  "product_tests_executed": false,
+  "learning_completed_for_user": false,
+  "product_or_implementation_plan_modified": false
+}

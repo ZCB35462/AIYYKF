@@ -1,0 +1,74 @@
+{
+  "session_id": "ses_ebc5bfe17ffeUrtxCKCVq7Jy0I",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_143a40371001G4uS5Wzcs2NAuZ",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 26175,
+        "input": 23593,
+        "output": 1673,
+        "reasoning": 909,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_143a8461b001RDpKQ8KzONHa5E",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 34678,
+        "input": 32805,
+        "output": 1700,
+        "reasoning": 173,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_143ab82b4001D47VCs6ULfiF0a",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 37924,
+        "input": 7387,
+        "output": 1822,
+        "reasoning": 43,
+        "cache": {
+          "write": 0,
+          "read": 28672
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_143a401fd0016CL3ZfF3xV8u8n",
+      "files": [
+        "AI-Demo推荐清单.md",
+        "Demo1-ChatBI智能取数-实施计划.md",
+        "Demo2-企业文档RAG-实施计划.md"
+      ]
+    },
+    {
+      "id": "msg_143a84588001lcu0ZQ2TKy9WYG",
+      "files": [
+        "最终设计建议与分歧记录.md"
+      ]
+    },
+    {
+      "id": "msg_143ab8244001uhgSUhkyPqGKD9",
+      "files": []
+    }
+  ]
+}

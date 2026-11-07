@@ -1,0 +1,12 @@
+{
+  "round": 2,
+  "started_epoch": 1792139712.7594159,
+  "prompt_sha256": "38948e974a342e428dfaa87e64c35e96099dd95872c05d5006c7fe6c8ae0e736",
+  "attachments": [
+    {
+      "name": "最终设计建议与分歧记录.md",
+      "path": "D:\\Program Files\\AI\\AIYYKF\\artifacts\\aiyykf-agent-rag-depth-council-20261016-v5\\最终设计建议与分歧记录.md",
+      "sha256": "405aadcb1d549dcc09981d5af18cd4a9e975a57d5e160b213d34ea26589e695e"
+    }
+  ]
+}

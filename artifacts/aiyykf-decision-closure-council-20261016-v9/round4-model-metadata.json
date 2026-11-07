@@ -1,0 +1,95 @@
+{
+  "session_id": "ses_ebadf5fb0ffeAQd53E873IWtuP",
+  "connection_verified": true,
+  "assistant_messages": [
+    {
+      "id": "msg_14520a123001mF0r6WKQEHZbPw",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 35605,
+        "input": 32250,
+        "output": 2272,
+        "reasoning": 1083,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_14524e4f9001sNdCTtvoBwwobR",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 40602,
+        "input": 37590,
+        "output": 1650,
+        "reasoning": 1362,
+        "cache": {
+          "write": 0,
+          "read": 0
+        }
+      }
+    },
+    {
+      "id": "msg_14528473d001luFtW0pAHn0Im0",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 45660,
+        "input": 4624,
+        "output": 1935,
+        "reasoning": 1725,
+        "cache": {
+          "write": 0,
+          "read": 37376
+        }
+      }
+    },
+    {
+      "id": "msg_1452d36290012Ip4JcnwAL6I7N",
+      "providerID": "xiaomi-token-plan-cn",
+      "modelID": "mimo-v2.6-pro",
+      "finish": "stop",
+      "tokens": {
+        "total": 48553,
+        "input": 5173,
+        "output": 1517,
+        "reasoning": 135,
+        "cache": {
+          "write": 0,
+          "read": 41728
+        }
+      }
+    }
+  ],
+  "user_attachments": [
+    {
+      "id": "msg_14520a0650014PWG91uBk8Xsfj",
+      "files": [
+        "AI-Demo推荐清单.md",
+        "Demo1-ChatBI智能取数-实施计划.md",
+        "Demo2-企业文档RAG-实施计划.md",
+        "最终扩展蓝图与分歧记录.md",
+        "codex-round8.md",
+        "mimo-round8.md"
+      ]
+    },
+    {
+      "id": "msg_14524e42c001kZMp2C67tJvEn5",
+      "files": []
+    },
+    {
+      "id": "msg_1452846cd001y3Sh0g1LcbxWzQ",
+      "files": []
+    },
+    {
+      "id": "msg_1452d35b9001h1wgMCus5evNLT",
+      "files": []
+    }
+  ]
+}
