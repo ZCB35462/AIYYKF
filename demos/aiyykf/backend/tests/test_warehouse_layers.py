@@ -361,7 +361,11 @@ def test_changing_the_caliber_only_moves_the_ads_layer(retail_db: Path) -> None:
 
 
 def test_ads_records_the_caliber_version(retail_db: Path) -> None:
-    """每行 ADS 都带口径版本号 —— T32 的版本链挂载点。"""
+    """每行 ADS 都带口径版本号 —— T32 的版本链挂载点。
+
+    T32 之后这一列不再是全局占位符，而是**该指标在该业务日期实际生效的
+    那一版**：M02 在 2026-02-01 换了口径，所以 ADS 里真的会同时存在两版。
+    """
     conn = sqlite3.connect(retail_db)
     try:
         versions = {
@@ -369,4 +373,28 @@ def test_ads_records_the_caliber_version(retail_db: Path) -> None:
         }
     finally:
         conn.close()
-    assert versions == {"caliber-v1"}
+    # 不再是 "caliber-v1" 这个全局占位符 —— 现在是真实的语义化版本号。
+    assert "caliber-v1" not in versions
+    assert versions == {"1.0.0", "2.0.0"}
+
+
+def test_ads_splits_the_caliber_version_at_the_change_point(retail_db: Path) -> None:
+    """口径变更的物理痕迹落在数据里：变更点之前是旧版，之后是新版。
+
+    这是 T32 最有说服力的证据 —— 不是文档里写"口径变过"，
+    而是数仓的每一行自己记着自己是用哪一版算出来的。
+    """
+    conn = sqlite3.connect(retail_db)
+    try:
+        rows = conn.execute(
+            f"SELECT MIN(business_date), MAX(business_date), caliber_version "
+            f"FROM {ADS_CASH_TABLE} WHERE metric_id = 'M02' "
+            f"GROUP BY caliber_version"
+        ).fetchall()
+    finally:
+        conn.close()
+    by_version = {r[2]: (r[0], r[1]) for r in rows}
+    assert set(by_version) == {"1.0.0", "2.0.0"}
+    # 旧版覆盖变更点之前，新版覆盖变更点之后 —— 没有交叉。
+    assert by_version["1.0.0"][1] < "2026-02-01"
+    assert by_version["2.0.0"][0] >= "2026-02-01"

@@ -64,6 +64,24 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "inputSchema": {"type": "object", "properties": {}},
             },
             {
+                "name": "list_caliber_versions",
+                "description": (
+                    "列出指标口径版本链（口径是业务决策，有版本、有生效日、有人审批）。"
+                    "每条含：semver、valid_from/valid_to、status、口径定义、"
+                    "变更原因 reason 与审批人 approved_by。"
+                    "调用方据此判断：这个数字是哪一版口径算的、变了为什么、谁拍板。"
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "metric_id": {
+                            "type": "string",
+                            "description": "可选。只返回指定指标的口径版本链。",
+                        },
+                    },
+                },
+            },
+            {
                 "name": "list_data_products",
                 "description": (
                     "列出数据产品卡（AI 应用消费数仓的契约）。每张卡含："
@@ -105,6 +123,45 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             ]
             return {
                 "content": [{"type": "text", "text": json.dumps(metrics, ensure_ascii=False)}]
+            }
+        if name == "list_caliber_versions":
+            from ..core.assets import catalog_path
+
+            # load_catalog 用模块顶部那次 import —— 在函数里再 import 一次
+            # 会让它成为局部变量，把 list_metrics 分支的同名引用也变成未绑定。
+            cat = load_catalog(catalog_path())
+            wanted = str(args.get("metric_id") or "").strip()
+            if wanted:
+                metric = cat.metrics.get(wanted)
+                if metric is None:
+                    return {
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": json.dumps(
+                                    {"error": f"指标不存在: {wanted}"}, ensure_ascii=False
+                                ),
+                            }
+                        ],
+                        "isError": True,
+                    }
+                payload = {
+                    "metric_id": wanted,
+                    "name": metric.name,
+                    "versions": [v.summary() for v in metric.versions],
+                }
+            else:
+                payload = [
+                    {
+                        "metric_id": m.metric_id,
+                        "name": m.name,
+                        "version_count": len(m.versions),
+                        "versions": [v.summary() for v in m.versions],
+                    }
+                    for m in cat.metrics.values()
+                ]
+            return {
+                "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]
             }
         if name == "list_data_products":
             from ..core.assets import catalog_path

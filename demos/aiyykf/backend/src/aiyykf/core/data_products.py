@@ -166,11 +166,14 @@ def load_data_products(
     *,
     known_metrics: set[str] | None = None,
     known_rules: set[str] | None = None,
+    known_versions: set[str] | None = None,
     strict: bool = True,
 ) -> DataProductRegistry:
     """Load the data product cards.
 
     `known_metrics` / `known_rules` turn on the dangling-reference check.
+    `known_versions` does the same for the caliber version the card promises —
+    a contract that names a caliber version nobody ever published is a lying contract.
     When `strict` is True a dangling reference raises :class:`ContractViolation`;
     otherwise the offending card is dropped and the rest still load.
     """
@@ -213,6 +216,11 @@ def load_data_products(
             for code in product.contract.quality_gate:
                 if code not in known_rules:
                     violations.append(ContractViolation(pid, "质量规则", code))
+        if known_versions is not None and product.contract.caliber_version:
+            if product.contract.caliber_version not in known_versions:
+                violations.append(
+                    ContractViolation(pid, "口径版本", product.contract.caliber_version)
+                )
         if violations:
             if strict:
                 raise violations[0]

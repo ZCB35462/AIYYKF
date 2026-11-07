@@ -16,6 +16,9 @@ class Comparability:
     same_snapshot: bool
     complete_periods: bool
     quality_ok: bool
+    # T32: 第 6 门 —— 两期是不是同一版口径。
+    # 跨版本对比默认 not_applicable，并附 DriftWarning。
+    same_metric_version: bool = True
 
     @property
     def ready(self) -> bool:
@@ -25,6 +28,19 @@ class Comparability:
             and self.same_snapshot
             and self.complete_periods
             and self.quality_ok
+            and self.same_metric_version
+        )
+
+    @property
+    def gates(self) -> tuple[str, ...]:
+        """The six comparability gates — handy for the answer card."""
+        return (
+            "same_scope",
+            "same_metric",
+            "same_snapshot",
+            "complete_periods",
+            "quality_ok",
+            "same_metric_version",
         )
 
 

@@ -194,6 +194,46 @@ def make_query_metrics_tool(
     store: dict[str, AnalysisResult] = results if results is not None else {}
     result_cache: dict[str, str] = cache if cache is not None else {}
 
+    def _resolve_metric_versions(
+        catalog,
+        spec_dict: dict[str, Any],
+    ) -> list[str]:
+        """Which caliber version each metric resolves to for this query.
+
+        Best-effort: a metric whose version cannot be resolved (invalid date,
+        overlapping ranges) contributes a marker rather than breaking the
+        cache-key computation — the real validation happens downstream and
+        will reject the query properly.
+        """
+        from .caliber import CaliberError, resolve_version
+        from .query_spec import _caliber_as_of
+        from datetime import date
+
+        as_of_text = spec_dict.get("as_of")
+        if not as_of_text:
+            period = spec_dict.get("period") or {}
+            as_of_text = period.get("start")
+        try:
+            as_of = (
+                date.fromisoformat(str(as_of_text)[:10])
+                if as_of_text
+                else date.today()
+            )
+        except ValueError:
+            as_of = date.today()
+        out: list[str] = []
+        for mid in spec_dict.get("metric_ids") or []:
+            metric = catalog.metrics.get(mid)
+            if metric is None or not metric.versions:
+                out.append(f"{mid}@unknown")
+                continue
+            try:
+                version = resolve_version(metric.versions, as_of, mid)
+                out.append(f"{mid}@{version.semver}")
+            except CaliberError:
+                out.append(f"{mid}@unresolved")
+        return out
+
     def query_metrics_tool(
         metric_ids: list[str],
         period: dict[str, Any] | None = None,
@@ -222,12 +262,16 @@ def make_query_metrics_tool(
             # stable marker so the graph can classify this as a denial.
             raise RuntimeError(f"ACCESS_DENIED: {exc}") from exc
 
+        # T32: the cache key binds the caliber versions actually in effect.
+        # A per-metric caliber change does not bump the global catalog_version,
+        # so without this the old number would still be served from cache.
         key = cache_key(
             spec=spec_dict,
             scope=sorted(ctx.identity.data_scopes),
             catalog_version=catalog.version,
             dataset_id=dataset_id,
             tool_version=QUERY_METRICS_TOOL_VERSION,
+            metric_versions=_resolve_metric_versions(catalog, spec_dict),
         )
         started = time.perf_counter()
         if key in result_cache:

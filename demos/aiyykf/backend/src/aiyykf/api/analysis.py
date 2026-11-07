@@ -287,6 +287,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "data_products": _products_for(payload.metric_ids),
                 # T43：答案挂上需求追溯 —— 这次查询满足了哪条业务需求。
                 "requirements": _trace_requirements(payload.metric_ids),
+                # T32：答案挂上本次实际生效的口径版本 ——
+                # "这个数是哪一版口径算的"必须有据可查。
+                "metric_versions": _resolve_metric_versions(payload),
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()
@@ -615,6 +618,53 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         cat = load_catalog(catalog_path())
         return load_requirements(known_metrics=set(cat.metrics), strict=True)
 
+    def _resolve_metric_versions(payload) -> list[dict]:
+        """本次查询实际生效的口径版本（metric_id -> semver + 变更说明）。
+
+        解析失败时返回空列表 —— 版本信息缺失不应该让查询挂掉。
+        """
+        try:
+            from ..analysis.catalog import load_catalog
+            from ..core.assets import catalog_path
+
+            cat = load_catalog(catalog_path())
+        except Exception:  # noqa: BLE001
+            return []
+        from datetime import date
+
+        period = getattr(payload, "period", None)
+        as_of_text = getattr(payload, "as_of", None)
+        if not as_of_text and period is not None:
+            as_of_text = period.start
+        try:
+            as_of = date.fromisoformat(str(as_of_text)[:10]) if as_of_text else date.today()
+        except ValueError:
+            as_of = date.today()
+        out: list[dict] = []
+        for mid in payload.metric_ids:
+            metric = cat.metrics.get(mid)
+            if metric is None or not metric.versions:
+                continue
+            try:
+                version = cat.version_at(mid, as_of)
+            except Exception:  # noqa: BLE001
+                continue
+            change = version.change_log[-1] if version.change_log else None
+            out.append(
+                {
+                    "metric_id": mid,
+                    "metric_name": metric.name,
+                    "semver": version.semver,
+                    "status": version.status,
+                    "valid_from": version.valid_from.isoformat(),
+                    "valid_to": version.valid_to.isoformat() if version.valid_to else None,
+                    "definition": version.definition,
+                    "change_reason": change.reason if change else "",
+                    "approved_by": change.approved_by if change else "",
+                }
+            )
+        return out
+
     def _trace_requirements(metric_ids: list[str]) -> list[dict]:
         """查出这次查询满足哪些需求（含覆盖率）。
 
@@ -639,10 +689,132 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
 
         cat = load_catalog(catalog_path())
         rules = load_quality_rules()
+        # T32: 契约里写的口径版本必须是真实发布过的某一版 ——
+        # 一张承诺了不存在版本的卡，比没有卡更糟。
+        known_versions = {
+            v.semver for m in cat.metrics.values() for v in m.versions
+        }
         return load_data_products(
             known_metrics=set(cat.metrics),
             known_rules=set(rules.rules),
+            known_versions=known_versions,
             strict=True,
+        )
+
+    @router.post("/caliber/drift-check")
+    def caliber_drift_check(
+        payload: dict[str, Any],
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """跨期口径漂移检查（T32）。
+
+        两期对比跨越口径变更点时，必须先给警告与三选一处理方式，
+        **不允许直接给出两个裸数字** —— 那是最贵的一种错。
+        """
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        from ..analysis.catalog import load_catalog
+        from ..analysis.drift import check_drift
+
+        metric_id = str(payload.get("metric_id") or "").strip()
+        periods = payload.get("periods") or []
+        if not metric_id:
+            return _err("BAD_REQUEST", "缺少 metric_id", 400)
+        if not isinstance(periods, list) or not periods:
+            return _err("BAD_REQUEST", "periods 至少要有一项 {start, end}", 400)
+        try:
+            cat = load_catalog(_default_catalog_path())
+        except Exception as exc:  # noqa: BLE001
+            return _err("CATALOG_UNAVAILABLE", f"指标目录不可用: {exc}", 503)
+        if metric_id not in cat.metrics:
+            return _err("UNSUPPORTED_METRIC", f"未知指标: {metric_id}", 404)
+        m = cat.get(metric_id)
+
+        from datetime import date
+
+        resolved: list[tuple[Any, date, date]] = []
+        spans: list[tuple[date, date]] = []
+        try:
+            for period in periods:
+                start = date.fromisoformat(str(period.get("start")))
+                end = date.fromisoformat(str(period.get("end")))
+                version = cat.version_at(metric_id, start)
+                resolved.append((version, start, end))
+                spans.append((start, end))
+        except ValueError as exc:
+            return _err("BAD_REQUEST", f"期间日期不合法: {exc}", 400)
+        except Exception as exc:  # noqa: BLE001
+            code = getattr(exc, "code", "CALIBER_INVALID")
+            return _err(code, str(exc), 400)
+
+        warning = check_drift(metric_id, spans, resolved, metric_name=m.name)
+        if warning is None:
+            return JSONResponse(
+                status_code=200,
+                content=
+                {
+                    "metric_id": metric_id,
+                    "drift": False,
+                    "versions": [
+                        {"semver": v.semver, "period_start": s.isoformat(), "period_end": e.isoformat()}
+                        for v, s, e in resolved
+                    ],
+                    "comparable": True,
+                },
+            )
+        return JSONResponse(
+            status_code=200,
+            content=
+            {
+                "metric_id": metric_id,
+                "drift": True,
+                "comparable": False,
+                "warning": warning.summary(),
+            },
+        )
+
+    @router.get("/semantic/versions")
+    def semantic_versions(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """指标口径版本链（T32）：每个指标有哪几版口径、什么时候生效、谁批的。
+
+        这条端点回答的是「这个数是哪一版口径算的、变了为什么、谁拍板」。
+        """
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        from ..analysis.catalog import load_catalog
+
+        try:
+            cat = load_catalog(_default_catalog_path())
+        except Exception as exc:  # noqa: BLE001
+            return _err("CATALOG_UNAVAILABLE", f"指标目录不可用: {exc}", 503)
+        metrics = []
+        for mid, m in cat.metrics.items():
+            versions = [v.summary() for v in m.versions]
+            metrics.append(
+                {
+                    "metric_id": mid,
+                    "name": m.name,
+                    "version_count": len(versions),
+                    "versions": versions,
+                }
+            )
+        return JSONResponse(
+            status_code=200,
+            content=
+            {
+                "version": cat.version,
+                "metric_count": len(cat.metrics),
+                "versioned_metrics": sum(1 for m in cat.metrics.values() if len(m.versions) > 1),
+                "metrics": metrics,
+            },
         )
 
     @router.get("/semantic/requirements")

@@ -78,6 +78,57 @@ metrics:
       serving_table: ads_cash_metric
     upstream_systems: [收银系统, 线上商城, 售后工单系统]
     refresh: "每日 T+1 07:30"
+    # —— 口径版本链（T32）——
+    # M02 是"成功退款金额"，退款归属期从"原支付期"改到"退款发生期"。
+    # 这次变更在 ADS 层是**物理存在**的：DWD→ADS 加工链里的退款归属规则
+    # 就是这个口径点，换规则只重算 ADS，明细行数不变。
+    # 变更点 2026-02-01 落在 demo 数据集内，所以 ADS 里会真的出现两版数据。
+    versions:
+      - semver: "1.0.0"
+        valid_from: 1970-01-01
+        valid_to: 2026-01-31
+        status: superseded
+        caliber:
+          definition: 退款事件成功金额合计，退款按原支付期归属
+          includes:
+            - 已退款成功事件
+            - 含整单退款与部分退款
+            - 含第三方渠道退款
+          excludes:
+            - 退款申请未通过
+            - 退款失败
+            - 测试订单退款
+            - 内部员工订单退款
+          grain_note: transaction，按退款发生期归属
+        change_log:
+          - type: major
+            reason: 初始定义。退款按原支付期归属，与财务对账口径一致
+            author: 数据团队 - 营销数据组
+            approved_by: 业务负责人 - 营销总监
+            date: 2026-01-01
+      - semver: "2.0.0"
+        valid_from: 2026-02-01
+        valid_to: null
+        status: active
+        caliber:
+          definition: 退款事件成功金额合计，退款按退款发生期归属
+          includes:
+            - 已退款成功事件
+            - 含整单退款与部分退款
+            - 含第三方渠道退款
+          excludes:
+            - 退款申请未通过
+            - 退款失败
+            - 测试订单退款
+            - 内部员工订单退款
+          grain_note: transaction，按退款发生期归属
+        change_log:
+          - type: major
+            reason: 退款归属口径由原支付期调整为退款发生期
+            author: 数据团队 - 营销数据组
+            approved_by: 业务负责人 - 营销总监
+            date: 2026-02-01
+            migration_note: 切换后需按新口径重算历史期；直接对比两期数字会失真
   M03:
     name: 期间净收款
     grain: transaction
@@ -113,6 +164,51 @@ metrics:
       serving_table: ads_cash_metric
     upstream_systems: [收银系统, 线上商城]
     refresh: "每日 T+1 07:30"
+    # —— 口径版本链（T32）——
+    # M03 是"期间净收款"：退款归属期从"原支付期"改到"退款发生期"。
+    # 这是一次真实的口径变更 —— 业务决策，有理由、有审批人、有迁移说明。
+    # 变更点 2026-02-01 落在 demo 数据集内，所以 2026-01 与 2026-02 的
+    # 同比对比会真的跨过版本边界 —— 漂移拦截有真实场景可演示。
+    versions:
+      - semver: "1.0.0"
+        valid_from: 1970-01-01
+        valid_to: 2026-01-31
+        status: superseded
+        caliber:
+          definition: 同范围 M01 - M02，退款按原支付期归属
+          includes:
+            - 与 M01/M02 同范围同期间的支付与退款
+            - 退款按其原支付所属期冲减
+          excludes:
+            - 跨期退款不冲抵历史支付期
+            - 未支付与支付失败订单
+          grain_note: transaction，按支付发生期归属
+        change_log:
+          - type: major
+            reason: 初始定义。退款按原支付期归属，与财务对账口径一致
+            author: 数据团队 - 营销数据组
+            approved_by: 业务负责人 - 营销总监
+            date: 2026-01-01
+      - semver: "2.0.0"
+        valid_from: 2026-02-01
+        valid_to: null
+        status: active
+        caliber:
+          definition: 同范围 M01 - M02，退款按退款发生期归属
+          includes:
+            - 与 M01/M02 同范围同期间的支付与退款
+            - 退款按退款发生期冲减当期
+          excludes:
+            - 跨期退款不冲抵历史支付期
+            - 未支付与支付失败订单
+          grain_note: transaction，按支付发生期归属
+        change_log:
+          - type: major
+            reason: 退款归属口径由原支付期调整为退款发生期
+            author: 数据团队 - 营销数据组
+            approved_by: 业务负责人 - 营销总监
+            date: 2026-02-01
+            migration_note: 切换后需按新口径重算历史期；直接对比两期数字会失真
   M04:
     name: 支付订单数
     grain: transaction

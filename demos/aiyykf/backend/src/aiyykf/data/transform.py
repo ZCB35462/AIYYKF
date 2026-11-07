@@ -26,6 +26,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass, field
 from datetime import date
+from typing import Any
 
 # --- 口径版本 -------------------------------------------------------------
 
@@ -46,6 +47,14 @@ class CaliberRules:
 
     version: str = CALIBER_VERSION
     refund_attribution: str = "own_period"
+    # T32：按指标 + 业务日期解析口径版本。
+    # ADS 每一行都带 caliber_version —— 这一列必须是**该指标在该业务日期
+    # 实际生效的那一版**，而不是一个全局占位符。
+    # 形如 {"M03": {"2026-01-15": "1.0.0", "2026-02-15": "2.0.0"}} 的
+    # 「指标 × 日期 -> 版本」映射；缺省时回落到 rules.version。
+    version_by_metric_date: dict[str, dict[str, str]] = field(default_factory=dict)
+    # 口径版本链本体（指标 -> 版本列表）。T32 从指标目录加载。
+    version_chain: tuple[Any, ...] = ()
 
 
 @dataclass
@@ -219,6 +228,106 @@ def _sql(template: str, agg: str) -> str:
     return template.replace("@@AGG@@", agg)
 
 
+def caliber_rules_from_catalog(
+    catalog=None,
+    *,
+    refund_attribution: str = "own_period",
+) -> CaliberRules:
+    """Build CaliberRules from the metric catalog's version chain (T32).
+
+    The catalog is the single source of truth for which caliber version was
+    in effect when. This function turns it into the "metric + date -> version"
+    map that the ADS layer stamps onto every row.
+
+    A missing or unreadable catalog degrades to the pipeline-level version —
+    it never silently invents a version chain.
+    """
+    if catalog is None:
+        try:
+            from ..analysis.catalog import load_catalog
+            from ..core.assets import catalog_path
+
+            catalog = load_catalog(catalog_path())
+        except Exception:  # noqa: BLE001 — degrade, never invent
+            return CaliberRules(refund_attribution=refund_attribution)
+
+    version_by_metric_date: dict[str, dict[str, str]] = {}
+    for metric_id, metric in catalog.metrics.items():
+        if not metric.versions:
+            continue
+        mapping: dict[str, str] = {}
+        for version in metric.versions:
+            mapping[version.valid_from.isoformat()] = version.semver
+        # The earliest version is in effect from the beginning of time.
+        first = metric.versions[0]
+        mapping.setdefault("0000-01-01", first.semver)
+        version_by_metric_date[metric_id] = mapping
+
+    return CaliberRules(
+        refund_attribution=refund_attribution,
+        version_by_metric_date=version_by_metric_date,
+    )
+
+
+def _version_expression(
+    metric_id: str,
+    rules: "CaliberRules",
+    fallback: str,
+    date_column: str = "business_date",
+) -> str:
+    """Build the SQL expression that yields each row`s caliber version.
+
+    T32: the `caliber_version` column of the ADS layer must be the version
+    that was actually in effect for *that metric on that business date* --
+    not one global placeholder. When the metric has no version chain, the
+    fallback (the pipeline-level caliber version) is used.
+
+    The expression is a CASE over the metric`s change points:
+
+        CASE WHEN business_date < C1 THEN V0
+             WHEN business_date < C2 THEN V1
+             ELSE V2 END
+
+    The boundary dates and version strings are literals from the catalog
+    (not user input), so inlining them is safe.
+    """
+    changes = rules.version_by_metric_date.get(metric_id) or {}
+    if not changes:
+        return _sql_literal(fallback)
+    # boundaries 是 (生效日, 版本号) 的升序列表：
+    #   boundaries[0] 从有数据起生效，一直到 boundaries[1] 的生效日为止；
+    #   boundaries[-1] 一直生效到今天。
+    boundaries: list[tuple[str, str]] = []
+    for point_date, semver in sorted((str(d), str(v)) for d, v in changes.items()):
+        # 同一版本号的多个生效日只保留最早的 —— 它们是同一个版本的不同别名。
+        if boundaries and boundaries[-1][1] == semver:
+            continue
+        boundaries.append((point_date, semver))
+    if len(boundaries) == 1:
+        return _sql_literal(boundaries[0][1])
+    parts: list[str] = []
+    for idx in range(len(boundaries) - 1):
+        next_date = boundaries[idx + 1][0]
+        semver = boundaries[idx][1]
+        parts.append(
+            f"WHEN {date_column} < {_sql_literal(next_date)} "
+            f"THEN {_sql_literal(semver)}"
+        )
+    parts.append(f"ELSE {_sql_literal(boundaries[-1][1])}")
+    return "CASE " + " ".join(parts) + " END"
+
+
+def _sql_literal(value: str) -> str:
+    """Quote a string literal for inline use in a generated SQL statement.
+
+    Only single quotes would break the literal, and those are rejected rather
+    than escaped — the values come from the metric catalog, never from a user.
+    """
+    text = str(value)
+    if "'" in text or "\\" in text or ";" in text:
+        raise ValueError(f"口径版本字面量含非法字符: {value!r}")
+    return "'" + text + "'"
+
 _DWS_CASH_SQL = """
             INSERT INTO dws_cash_daily_dim(
                 business_date, region_code, channel, branch_code, store_code, sku_code,
@@ -251,18 +360,11 @@ _ADS_CASH_SQL = """
                 sku_code, metric_value, event_count, caliber_version
             )
             SELECT ?,
-       CASE WHEN ? = 'payment_period'
-            THEN COALESCE((
-                 SELECT MIN(f2.attributed_date) FROM dwd_cash_fact f2
-                 WHERE f2.event_type = 'payment'
-                   AND f2.source_ref = f.source_ref
-            ), f.attributed_date)
-            ELSE f.attributed_date
-       END,
+       @@ATTRIB@@,
        f.region_code, f.channel, f.branch_code, f.store_code, f.sku_code,
        COALESCE(@@AGG@@, 0),
        COUNT(*),
-       ?
+       @@VERSION@@
             FROM dwd_cash_fact f
             GROUP BY 1, 2, f.region_code, f.channel, f.branch_code, f.store_code, f.sku_code
 """
@@ -273,7 +375,7 @@ _ADS_INVENTORY_SQL = """
                 metric_value, event_count, caliber_version
             )
             SELECT ?, business_date, region_code, sku_id, location_id,
-                   COALESCE(@@AGG@@, 0), COUNT(*), ?
+                   COALESCE(@@AGG@@, 0), COUNT(*), @@VERSION@@
             FROM dwd_inventory_fact
             GROUP BY 2, region_code, sku_id, location_id
 """
@@ -305,30 +407,58 @@ def build_dws(conn: sqlite3.Connection) -> LayerCounts:
 # --- ADS ------------------------------------------------------------------
 
 
+def _attribution_expression(refund_attribution: str) -> str:
+    """The attributed-date expression, given the refund attribution rule.
+
+    The rule is passed as a bound parameter, not inlined — the SQL shape is
+    therefore identical for every rule, which keeps the binding count fixed
+    and lets the rule be switched without rewriting the statement.
+    """
+    return (
+        "CASE WHEN ? = 'payment_period' "
+        "THEN COALESCE(("
+        "SELECT MIN(f2.attributed_date) FROM dwd_cash_fact f2 "
+        "WHERE f2.event_type = 'payment' "
+        "AND f2.source_ref = f.source_ref), f.attributed_date) "
+        "ELSE f.attributed_date END"
+    )
+
+
 def build_ads(conn: sqlite3.Connection, rules: CaliberRules) -> LayerCounts:
     """应用指标层：口径唯一出口。
 
-    ADS 与 DWS 的关系：ADS 按**归属期**（attributed_period）落数，
-    这是口径真正生效的地方；DWS 按**发生期**（business_date）预聚合。
+    ADS 与 DWS 的关系：ADS 按归属期（attributed_period）落数，
+    这是口径真正生效的地方；DWS 按发生期（business_date）预聚合。
 
     当归属期规则是"按自身发生期"（默认）时两者同值，
     改口径时（例如退款改按支付期归属）差异只体现在 ADS ——
     这正是"口径变更只发生在 DWD→ADS 之间"的物理证据。
+
+    T32: caliber_version 这一列不再是全局占位符，而是按
+    该指标在该业务日期实际生效的那一版写入 ——
+    口径变更的物理痕迹落在数据里，而不只是写在文档里。
     """
     conn.execute("DELETE FROM ads_cash_metric")
     conn.execute("DELETE FROM ads_inventory_metric")
 
+    attrib = _attribution_expression(rules.refund_attribution)
+
     for metric_id, agg in _CASH_DWS_METRICS:
-        conn.execute(
-            _sql(_ADS_CASH_SQL, agg),
-            (metric_id, rules.refund_attribution, rules.version),
+        # 现金侧的 ADS 业务日期是**归属期**（退款改按支付期归属时，
+        # 这一列的值会变），所以版本判定必须跟归属期走，而不是跟发生期走。
+        version_expr = _version_expression(
+            metric_id, rules, rules.version, date_column="f.attributed_date"
         )
+        sql = _sql(_ADS_CASH_SQL, agg)
+        sql = sql.replace("@@ATTRIB@@", attrib)
+        sql = sql.replace("@@VERSION@@", version_expr)
+        conn.execute(sql, (metric_id, rules.refund_attribution))
 
     for metric_id, agg in _INVENTORY_DWS_METRICS:
-        conn.execute(
-            _sql(_ADS_INVENTORY_SQL, agg),
-            (metric_id, rules.version),
-        )
+        version_expr = _version_expression(metric_id, rules, rules.version)
+        sql = _sql(_ADS_INVENTORY_SQL, agg)
+        sql = sql.replace("@@VERSION@@", version_expr)
+        conn.execute(sql, (metric_id,))
 
     counts = LayerCounts()
     counts.ads_cash = conn.execute(

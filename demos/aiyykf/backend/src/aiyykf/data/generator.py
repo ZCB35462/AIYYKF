@@ -648,9 +648,11 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
         )
         # T40: 分层造数 —— 先产 ODS 原始事件，再跑清洗落 DWD，最后落 ADS。
         # 这样"口径"在数据里是真的，不是文字描述。
-        from .transform import CaliberRules, build_all
+        from .transform import build_all, caliber_rules_from_catalog
 
-        layer_counts = build_all(conn, CaliberRules())
+        # T32: 口径版本链来自指标目录（唯一真源）—— ADS 每一行的
+        # caliber_version 是"该指标在该业务日期实际生效的那一版"。
+        layer_counts = build_all(conn, caliber_rules_from_catalog())
         meta["layers"] = {
             "ods_cash": layer_counts.ods_cash,
             "ods_inventory": layer_counts.ods_inventory,

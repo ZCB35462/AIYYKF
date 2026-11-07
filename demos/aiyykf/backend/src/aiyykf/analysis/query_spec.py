@@ -10,6 +10,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..core.contracts import RequestContext
+from .caliber import CaliberError, resolve_version
 from .catalog import MetricCatalog, load_catalog
 
 # LLM 常见的 SQL 风格操作符别名 -> 内部规范操作符
@@ -129,6 +130,29 @@ class ValidatedSpec:
     catalog_version: str
     grain: str
     time_axis: str
+    # T32: 本次查询实际生效的口径版本（metric_id -> semver）。
+    # 缓存键必须绑它 —— 只绑全局 catalog_version 会在单指标口径变更后命中脏数据。
+    metric_versions: tuple[tuple[str, str], ...] = ()
+
+
+def _caliber_as_of(spec: QuerySpec) -> date:
+    """The date at which the caliber version is resolved.
+
+    A period query resolves at its **start**: asking for 2026-01 means
+    "the caliber that was in effect when 2026-01 happened". An as-of query
+    resolves at that exact date.
+    """
+    if spec.as_of:
+        try:
+            return date.fromisoformat(str(spec.as_of)[:10])
+        except ValueError:
+            return date.today()
+    if spec.period:
+        try:
+            return date.fromisoformat(spec.period.start)
+        except ValueError:
+            return date.today()
+    return date.today()
 
 
 def _default_catalog() -> MetricCatalog:
@@ -237,6 +261,26 @@ def validate_spec(
 
     scope = tuple(sorted(ctx.identity.data_scopes))
     period_dict = spec.period.model_dump() if spec.period else None
+
+    # —— T32：解析本次查询实际生效的口径版本 ——
+    # 用期间起点（period）或 as_of 作为口径生效时点：
+    # 查 2026-01 的数就用 1.0.0 的口径，查 2026-02 就用 2.0.0 的口径。
+    # 查不到对应版本 -> CALIBER_NOT_YET_EFFECTIVE（越界拒绝，不静默用最新版）。
+    metric_versions: list[tuple[str, str]] = []
+    for mid in spec.metric_ids:
+        m = catalog.get(mid)
+        as_of = _caliber_as_of(spec)
+        try:
+            if m.versions:
+                version = resolve_version(m.versions, as_of, mid)
+            else:
+                # 手工构造的 MetricDef 可能没有版本链 —— 不阻断查询，
+                # 记一个占位版本号（缓存键仍然绑得住）。
+                version = None
+        except CaliberError as exc:
+            raise ValidationException(getattr(exc, "code", "CALIBER_INVALID"), str(exc)) from exc
+        metric_versions.append((mid, version.semver if version else "1.0.0"))
+
     return ValidatedSpec(
         metric_ids=tuple(spec.metric_ids),
         period=period_dict,
@@ -249,4 +293,5 @@ def validate_spec(
         catalog_version=catalog.version,
         grain=next(iter(grains)) if grains else "transaction",
         time_axis=next(iter(axes)) if axes else "payment",
+        metric_versions=tuple(metric_versions),
     )

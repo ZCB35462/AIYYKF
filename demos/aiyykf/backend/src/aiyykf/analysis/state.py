@@ -62,17 +62,30 @@ def cache_key(
     catalog_version: str,
     dataset_id: str,
     tool_version: str = QUERY_METRICS_TOOL_VERSION,
+    metric_versions: list[str] | tuple[str, ...] | dict[str, str] | None = None,
 ) -> str:
     """Cache key binds spec/scope/catalog/dataset/tool version.
 
     Reading a cached result still re-authorizes — see tools.query_metrics_tool.
+
+    T32: the key also binds ``metric_versions`` — the caliber versions that
+    were actually in effect for this query. Without it, a per-metric caliber
+    change (which does **not** bump the global ``catalog_version``) would still
+    hit the old cached number — a real stale-data bug, not a theoretical one.
     """
+    if isinstance(metric_versions, dict):
+        versions = sorted(f"{k}@{v}" for k, v in metric_versions.items())
+    elif metric_versions is None:
+        versions = []
+    else:
+        versions = sorted(str(v) for v in metric_versions)
     payload = {
         "spec": spec,
         "scope": sorted(scope),
         "catalog_version": catalog_version,
         "dataset_id": dataset_id,
         "tool_version": tool_version,
+        "metric_versions": versions,
     }
     blob = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()

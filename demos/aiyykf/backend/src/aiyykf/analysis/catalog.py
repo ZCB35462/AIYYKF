@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 from typing import Any
+
+from .caliber import CaliberError, MetricVersion, parse_version
 
 import yaml
 
@@ -65,6 +68,8 @@ class MetricDef:
     lineage: Lineage | None = None
     upstream_systems: tuple[str, ...] = ()
     refresh: str = ""
+    # 口径版本链（T32）。旧 YAML（无 versions 段）自动包装为单版本 1.0.0。
+    versions: tuple[MetricVersion, ...] = ()
 
     @property
     def domains(self) -> tuple[str, ...]:
@@ -116,6 +121,18 @@ class MetricCatalog:
         return None
 
     # —— T41 主题域视图 ——
+
+    def version_at(self, metric_id: str, as_of: date) -> MetricVersion:
+        """Resolve the caliber version in effect for a metric at a date.
+
+        Raises :class:`aiyykf.analysis.caliber.CaliberOverlap` when two
+        versions claim the same date, and ``CaliberNotYetEffective`` when the
+        date predates every version.
+        """
+        from .caliber import resolve_version
+
+        m = self.get(metric_id)
+        return resolve_version(m.versions, as_of, metric_id)
 
     def domains(self) -> dict[str, list[str]]:
         """主题域 -> 指标 id 列表（按指标 id 排序）。
@@ -183,6 +200,67 @@ def _load_lineage(raw: dict[str, Any]) -> Lineage | None:
     )
 
 
+# 旧 YAML 没有 versions 段时的兜底：包装成单版本 1.0.0。
+# 生效日取 1970-01-01 —— 早于任何数据集的业务日期，
+# 这样"按 as_of 查历史"不会因为没有版本段而被拒。
+_LEGACY_VALID_FROM = date(1970, 1, 1)
+
+
+def _load_versions(raw: dict[str, Any], metric_id: str) -> tuple[MetricVersion, ...]:
+    """Parse the version chain of a metric.
+
+    Old catalogs without a ``versions`` section are wrapped into a single
+    1.0.0 version — backward compatibility with every existing YAML.
+    """
+    raw_versions = raw.get("versions")
+    if not raw_versions:
+        card = raw.get("caliber")
+        return (
+            MetricVersion(
+                semver="1.0.0",
+                valid_from=_LEGACY_VALID_FROM,
+                valid_to=None,
+                status="active",
+                definition=(
+                    str(card.get("definition") or raw.get("formula") or "")
+                    if isinstance(card, dict)
+                    else str(raw.get("formula") or "")
+                ),
+                includes=(
+                    tuple(str(x) for x in (card.get("includes") or ()))
+                    if isinstance(card, dict)
+                    else ()
+                ),
+                excludes=(
+                    tuple(str(x) for x in (card.get("excludes") or ()))
+                    if isinstance(card, dict)
+                    else ()
+                ),
+                grain_note=(
+                    str(card.get("grain_note") or "") if isinstance(card, dict) else ""
+                ),
+            ),
+        )
+    versions: list[MetricVersion] = []
+    for entry in raw_versions:
+        try:
+            versions.append(parse_version(entry))
+        except CaliberError as exc:
+            raise CaliberError(f"指标 {metric_id} 的版本定义无效: {exc}") from exc
+    # 区间重叠在加载期就拒 —— 静默取一个赢家正是这套机制要防的事。
+    # 区间是闭区间，valid_to 为 None 表示至今。
+    ordered = sorted(versions, key=lambda v: v.valid_from)
+    for earlier, later in zip(ordered, ordered[1:]):
+        earlier_end = earlier.valid_to
+        if earlier_end is None or later.valid_from <= earlier_end:
+            raise CaliberError(
+                f"指标 {metric_id} 的口径版本区间重叠: "
+                f"{earlier.semver} ({earlier.range_text}) 与 "
+                f"{later.semver} ({later.range_text})"
+            )
+    return tuple(ordered)
+
+
 def load_catalog(path: Path | str) -> MetricCatalog:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     metrics: dict[str, MetricDef] = {}
@@ -209,6 +287,8 @@ def load_catalog(path: Path | str) -> MetricCatalog:
             lineage=_load_lineage(raw),
             upstream_systems=tuple(str(x) for x in (raw.get("upstream_systems") or ())),
             refresh=str(raw.get("refresh") or ""),
+            # —— T32 口径版本链 ——
+            versions=_load_versions(raw, mid),
         )
     domain_gov: dict[str, dict[str, str]] = {}
     for domain, gov in (data.get("domain_gov") or {}).items():

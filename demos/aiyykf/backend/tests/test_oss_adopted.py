@@ -306,7 +306,13 @@ def test_mcp_initialize_list_call(tmp_path: Path) -> None:
     r = client.post("/mcp", headers=headers, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tools = {t["name"] for t in r.json()["result"]["tools"]}
     # T42b: 新增 list_data_products —— MCP 从"协议演示"变成"数据产品出口"
-    assert tools == {"query_metrics", "list_metrics", "list_data_products"}
+    # T32: 新增 list_caliber_versions —— MCP 能回答"这个数是哪一版口径算的"
+    assert tools == {
+        "query_metrics",
+        "list_metrics",
+        "list_data_products",
+        "list_caliber_versions",
+    }
 
     # tools/call list_metrics
     r = client.post(
