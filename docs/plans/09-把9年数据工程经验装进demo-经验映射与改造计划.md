@@ -322,7 +322,7 @@ M11 的主域是履约域，若按指标推导，售后域会显示成"数据团
 
 ---
 
-### T42：数据标准与质量规则库（把校验器做成体系）
+### T42：数据标准与质量规则库（把校验器做成体系）  ✅ 已完成
 
 **现状**：`backend/src/aiyykf/data/validators.py` 只有一个 `validate_dataset()` 函数，内含 6 条不变量校验（孤儿退款/超额退款/重复事件等）。**质量规则没有编号、没有归类、没有标准、没有分数、没有"质量门禁"**。
 
@@ -371,6 +371,48 @@ quality_rules:
 - **规则严重级别 + 阻断语义** —— `blocker` 级不通过就**拒绝激活数据集**（当前 `admin_datasets.py` 已有"校验通过才可激活"机制，把规则库接进去即可）
 - **规则被 Agent 引用** —— 回答里能说"本结果基于已通过 QR-AMT-002 等 6 条 blocker 级规则的数据集"
 
+**✅ 交付现状（实测）**：
+
+| 交付项 | 文件 | 状态 |
+|---|---|---|
+| 数据标准 7 条 + 质量规则 12 条双字典（每条带 category/severity/expression/rationale/on_fail） | `assets/standards/data-standards-v1.yaml`（新建，202 行） | ✅ |
+| `QualityRule` / `DataStandard` / `QualityRuleLibrary` 三个 dataclass + `load_quality_rules()` + `severity_weight()` | `backend/src/aiyykf/data/quality.py`（新建，167 行） | ✅ |
+| 校验器改规则驱动：`RuleFinding` / `QualityReport.findings` / `by_code()` / `severity_counts()` / `blocking_codes()` / `score()` | `backend/src/aiyykf/data/validators.py`（+462/-82） | ✅ |
+| 报告按规则编号分组写出（`validation.json` 带 rules/severity_counts/score/blocking_codes） | `backend/src/aiyykf/api/admin_datasets.py` | ✅ |
+| 激活被拒时返回 `blocking_codes` + `blocking_rules`（含 rationale） | 同上 | ✅ |
+| 规则库测试 | `backend/tests/test_quality_rules.py`（新建，23 tests） | ✅ |
+
+**验收现状（全部由测试断言）**：
+
+| 验收标准 | 断言方式 | 实测结果 |
+|---|---|---|
+| 规则库可加载，每条规则有 code/category/severity/rationale/expression | `test_every_rule_has_the_full_governance_metadata`（12 条规则逐条查） | ✅ |
+| 编号唯一 | `test_the_rule_codes_are_unique` | ✅ |
+| 编号符合命名规范（`QR-XXX-NNN` / `STD-XXX-NNN`） | `test_the_rule_codes_follow_the_naming_convention` | ✅ |
+| 构造违反 QR-REF-001 的数据集 → **激活被拒**，且报告指出规则编号 | `test_activation_is_rejected_with_the_rule_code`（走真实 API，400 + `blocking_codes` + `rationale`） | ✅ |
+| 质量报告含分级统计与总分 | `test_the_report_carries_severity_counts_and_a_score` / `test_the_validation_report_file_is_grouped_by_rule` | ✅ |
+| 既有校验行为不回归（6 条不变量仍全部生效） | QR-REF-001 / QR-AMT-002 / QR-DUP-003 / QR-DUP-004 / QR-TRF-006 各自独立注入违规并断言命中 | ✅ |
+
+**实测数字**：
+
+| 场景 | 结果 |
+|---|---|
+| 干净零售数据集 | `ok=True`，blocker 0 条，质量分 **99**（1 条 info 级观察项：store_code 占位率 74%） |
+| 注入孤儿退款 + 重复库存事件 | `ok=False`，`blocking_codes=[QR-REF-001, QR-AMT-002, QR-DUP-003]`，质量分 **70** |
+| 激活门禁 | 400 `VALIDATION_FAILED`，响应带 `blocking_codes` 与每条的 `rationale` |
+
+**两个刻意的设计决定**：
+
+1. **规则元数据在 YAML、检查函数在代码里** —— 改一条规则的理由不用改代码，
+   改一个检查的实现不用改规则库。两者分离是这套东西能长期维护的前提。
+2. **"通过"不等于"没话说"** —— info 级发现（维度占位率）不阻断激活，但照样进报告。
+   线上订单天然没有门店，占位率高是正常的；但"正常"和"没人注意"是两回事。
+
+**回归**：`pytest` **690 passed**（原 667 + 新增 23）；`vitest` 52 passed。
+
+**⚠️ 注意**：QR-TRF-006（调拨配平）最初被我写成 `warning`，但旧行为是**阻断** ——
+降级会造成回归。已改回 `blocker`，并加 `test_the_transfer_balance_rule_still_blocks` 守住。
+规则分级不是"我觉得哪个更严重"，而是**不能改变既有门禁语义**。
 **Files**：
 - 新建 `assets/standards/data-standards-v1.yaml`（标准 + 质量规则双字典）
 - 改 `backend/src/aiyykf/data/validators.py` —— 从硬编码 if 改为**规则驱动**（规则从 YAML 读）
