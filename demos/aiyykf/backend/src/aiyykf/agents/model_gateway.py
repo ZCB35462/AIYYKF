@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
@@ -17,10 +18,40 @@ class ModelReply:
     model: str = "stub"
     usage: dict[str, int] = field(default_factory=dict)
     error: str | None = None
+    # T31: measured call latency (ms) and time-to-first-token (ms).
+    # latency_ms is None when the call never reached the network.
+    latency_ms: float | None = None
+    ttfb_ms: float | None = None
 
     @property
     def ok(self) -> bool:
         return self.error is None
+
+
+# Token usage keys we persist. Providers may return extra keys
+# (e.g. reasoning_tokens); they are kept when present so the cost report
+# can reason about them, but never invented.
+_USAGE_KEYS = ("prompt_tokens", "completion_tokens", "total_tokens")
+
+
+def _normalize_usage(raw: dict[str, Any] | None) -> dict[str, int]:
+    """Normalize a provider usage payload into flat int counters.
+
+    Missing keys become 0. total_tokens is derived when the provider omits it.
+    Non-numeric values are ignored rather than raising — a malformed usage
+    block must not fail the call that produced it.
+    """
+    raw = raw or {}
+    out: dict[str, int] = {}
+    for key in _USAGE_KEYS:
+        value = raw.get(key)
+        try:
+            out[key] = int(value) if value is not None else 0
+        except (TypeError, ValueError):
+            out[key] = 0
+    if not out.get("total_tokens"):
+        out["total_tokens"] = out.get("prompt_tokens", 0) + out.get("completion_tokens", 0)
+    return out
 
 
 class ModelGateway:
@@ -33,6 +64,9 @@ class ModelGateway:
         base_url: str | None = None,
         model: str | None = None,
         timeout: float = 30.0,
+        metrics: Any = None,
+        trace_id: str | None = None,
+        stream: bool = False,
     ) -> None:
         self.api_key = api_key or os.environ.get("AIYYKF_MODEL_API_KEY")
         self.base_url = (base_url or os.environ.get("AIYYKF_MODEL_BASE_URL") or "").rstrip(
@@ -40,6 +74,34 @@ class ModelGateway:
         )
         self.model = model or os.environ.get("AIYYKF_MODEL_NAME") or "stub"
         self.timeout = timeout
+        # T31: optional latency/usage collector. When present, every model
+        # round trip reports its measured duration, token usage and (for the
+        # first call of a turn) time-to-first-token. Instrumentation is
+        # best-effort: a collector failure must never break a model call.
+        self._metrics = metrics
+        self._trace_id = trace_id
+        # T31: opt-in streaming. Only the measurement harness turns this on —
+        # the product path stays on plain requests so behaviour is unchanged.
+        self.stream = stream
+
+    def _record_call(
+        self,
+        reply: "ModelReply",
+        *,
+        duration_ms: float,
+        ttfb_ms: float | None = None,
+    ) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.record_model_call(
+                duration_ms=duration_ms,
+                usage=reply.usage,
+                ttfb_ms=ttfb_ms,
+                trace_id=self._trace_id,
+            )
+        except Exception:  # noqa: BLE001 — instrumentation must never break a call
+            pass
 
     @property
     def is_stub(self) -> bool:
@@ -53,8 +115,25 @@ class ModelGateway:
         deadline: float | None = None,
     ) -> ModelReply:
         if self.is_stub:
-            return self._stub_reply(messages, tool_schemas or [])
-        return self._openai_reply(messages, tool_schemas or [])
+            started = time.perf_counter()
+            reply = self._stub_reply(messages, tool_schemas or [])
+            reply.latency_ms = (time.perf_counter() - started) * 1000.0
+            self._record_call(reply, duration_ms=reply.latency_ms)
+            return reply
+        started = time.perf_counter()
+        reply: ModelReply | None = None
+        if self.stream:
+            reply = self._openai_reply_stream(messages, tool_schemas or [])
+            if not reply.ok:
+                # Provider refused streaming (HTTP 4xx). Retry once with the
+                # plain request so a missing stream feature never breaks the
+                # turn; the fallback reply simply has no first-token figure.
+                reply = self._openai_reply(messages, tool_schemas or [])
+        else:
+            reply = self._openai_reply(messages, tool_schemas or [])
+        reply.latency_ms = (time.perf_counter() - started) * 1000.0
+        self._record_call(reply, duration_ms=reply.latency_ms, ttfb_ms=reply.ttfb_ms)
+        return reply
 
     def _stub_reply(
         self, messages: list[dict[str, Any]], tool_schemas: list[dict[str, Any]]
@@ -69,6 +148,113 @@ class ModelGateway:
             tool_calls=[],
             model="stub",
             usage={"prompt_tokens": 0, "completion_tokens": 0},
+        )
+
+    def _openai_reply_stream(
+        self,
+        messages: list[dict[str, Any]],
+        tool_schemas: list[dict[str, Any]],
+    ) -> ModelReply:
+        """Streamed chat completion — the only way to measure a true TTFB.
+
+        The non-streaming path returns one JSON blob, so its "first token" is
+        indistinguishable from the full response. Streaming lets us timestamp
+        the first content/tool-call delta, which is what a latency report
+        must report if it claims a first-token number.
+
+        Falls back to the non-streaming path when the provider rejects the
+        stream option, so behaviour never regresses on providers without it.
+        """
+        if not self.base_url:
+            self.base_url = "https://api.openai.com/v1"
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": messages,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
+        if tool_schemas:
+            payload["tools"] = [{"type": "function", "function": s} for s in tool_schemas]
+        data = json.dumps(payload).encode("utf-8")
+        req = urllib.request.Request(
+            f"{self.base_url}/chat/completions",
+            data=data,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {self.api_key}",
+            },
+        )
+        started = time.perf_counter()
+        ttfb_ms: float | None = None
+        content_parts: list[str] = []
+        tool_acc: dict[int, dict[str, Any]] = {}
+        usage: dict[str, Any] = {}
+        model_name = self.model
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as resp:
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    chunk = line[5:].strip()
+                    if chunk == "[DONE]":
+                        break
+                    try:
+                        obj = json.loads(chunk)
+                    except json.JSONDecodeError:
+                        continue
+                    if obj.get("model"):
+                        model_name = obj["model"]
+                    if obj.get("usage"):
+                        usage = obj["usage"]
+                    for choice in obj.get("choices") or []:
+                        delta = choice.get("delta") or {}
+                        piece = delta.get("content")
+                        if piece:
+                            if ttfb_ms is None:
+                                ttfb_ms = (time.perf_counter() - started) * 1000.0
+                            content_parts.append(piece)
+                        for tc in delta.get("tool_calls") or []:
+                            if ttfb_ms is None:
+                                ttfb_ms = (time.perf_counter() - started) * 1000.0
+                            slot = tool_acc.setdefault(
+                                int(tc.get("index") or 0),
+                                {"id": None, "type": "function", "name": "", "arguments": ""},
+                            )
+                            if tc.get("id"):
+                                slot["id"] = tc["id"]
+                            if tc.get("type"):
+                                slot["type"] = tc["type"]
+                            fn = tc.get("function") or {}
+                            if fn.get("name"):
+                                slot["name"] += fn["name"]
+                            if fn.get("arguments"):
+                                slot["arguments"] += fn["arguments"]
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace")[:300]
+            return ModelReply(error=f"HTTP {exc.code}: {detail}", model=self.model)
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            return ModelReply(error=f"network: {exc}", model=self.model)
+
+        tool_calls = [
+            {
+                "id": slot["id"] or f"call_{idx}",
+                "type": slot["type"],
+                "function": {
+                    "name": slot["name"],
+                    "arguments": slot["arguments"] or "{}",
+                },
+            }
+            for idx, slot in sorted(tool_acc.items())
+            if slot["name"]
+        ]
+        return ModelReply(
+            content="".join(content_parts) or None,
+            tool_calls=tool_calls,
+            model=model_name,
+            usage=_normalize_usage(usage),
+            ttfb_ms=ttfb_ms,
         )
 
     def _openai_reply(
@@ -111,8 +297,5 @@ class ModelGateway:
             content=message.get("content"),
             tool_calls=tool_calls,
             model=body.get("model") or self.model,
-            usage={
-                "prompt_tokens": int(usage.get("prompt_tokens") or 0),
-                "completion_tokens": int(usage.get("completion_tokens") or 0),
-            },
+            usage=_normalize_usage(usage),
         )

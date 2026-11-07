@@ -1,8 +1,9 @@
 # 验收矩阵 — AIYYKF 交付诚实验收（T18-acceptance）
 
 > 原则：**能自动的写清怎么复跑；不能自动的写清谁来验；没做的写清缺口。**  
-> 测试基线：**548/548 passed**（2026-11-07 实测，`scripts/acceptance-smoke.ps1` RESULT: OK，92.7s）。  
-> 历史基线：300→314→324→343→347→360→367→412→427→430（2026-10-24 收尾轮）→**548**（2026-11-07）。  
+> 测试基线：**589/589 passed**（2026-11-08 实测，T31 新增 41 项：埋点 27 + 性能报告渲染 14）。  
+> **干净环境复现**：仅用 `backend/requirements.lock` 新建 venv 安装后全量 **575 passed**（2026-11-08 实测，83.1s）——证明 CI 不是靠开发机热环境蒙对的。  
+> 历史基线：300→314→324→343→347→360→367→412→427→430（2026-10-24 收尾轮）→**548**（2026-11-07）→**589**（2026-11-08）。  
 > 前端：**52 vitest passed**（9 文件）；**Playwright 49 passed / 1 failed / 2 skipped**（2026-11-07 实测，失败项见「已知缺口」§A）。  
 > 关联：`evidence-index.md`（证据路径索引）、`manual-ui.md`（人工勾选模板）、`interview-demo.md`（演示路径）。
 
@@ -31,6 +32,7 @@
 | admin UI 管理后台 | ⚠️ 无组件/E2E 自动化，但纯函数层有 vitest（markdown/chartSpec/conversations/feedbackMeta **20 tests**，2026-10-23）；**多会话工作台（会话按首问自动命名、localStorage 持久化、历史回填）与反馈复核对比视图（状态时间线+原始vs复核对照+accepted_fix 修复前后对照）已上线**；**知识页三栏化（左咨询上下文含材料核对进度/中问答与办理方案/右原文依据+检索片段折叠，P4）与管理后台演示身份切换（管理员/复核员）**；`tsc -b && vite build` ✅；ChangeHint 卡片已接通；非法 QuerySpec 400 修复；**UI 收敛 P1+P2（2026-10-23，用户批准）**：ECharts 真渲染替换 JSON 倾倒、MarkdownText 消除片段语法残留、Badge 状态徽章、Agent tool_summaries 前端渲染（D-01 后半）、分析页三栏工作台（左上下文/历史回填、中查询+对话、右 KPI/图表/明细看板，<1200px 塌单列，1280/1440 无溢出） | 截图 **10/10 + 1**（01-07 + 08-knowledge-markdown/08a-analysis-p1/09-analysis-workbench，2026-10-23 新增 3 张）；**代理签核 2026-10-23 完成**（`manual-ui-2026-10-23.md`：有条件通过；D-01/D-02 已修；D-07 样式层已收敛 5/10→7.5/10，剩余 polish 项见附录 A 后记）；本人实操签核待做 | n/a | `frontend/src/features/`；`frontend/src/app/{Badge,MarkdownText,ChartCard}.tsx`、`markdown.ts`、`chartSpec.ts`；`frontend/dist/` | 仍差效果图的功能区块（制度页结构化输出、反馈复核对比、会话列表）=范围差距，P3 另立计划；KPI 数字层级/图例/空态为已知 polish 项；本人实操未做 |
 | eval 评测 runner | ✅ skip≠pass、全拒不高分、hash 绑定、judge 隔离；题库 schema/hash/无明文测试；`--suite {holdout,dev,rag}` 三套可跑 | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §9 全过 ✅；`interview-demo.md` 陈旧表述同日订正)；本人待做） | ✅ 三套真模型全量（2026-10-24 修订+评审修复后）：dev **40/40**、rag E0 **36/36**（E2 bge-m3 35/36 并列）、holdout **19/20**；报告含 embedding_profile + provenance + policy_gate 标签（总分须拆读：如 holdout 19=直查8+模型1+检索5+harness6） | `improvement/evaluation_runner.py`；`eval/dev_cases.json`（40）、`holdout_cases.json`（20）+`holdout_hashes.json`（14 hash）、`rag_dev_cases.json`（36）；`tests/test_eval_runner.py`、`test_eval_bank.py`；`scripts/run_holdout_eval.py` | holdout hash=防篡改证据**非保密**（答案空间可求逆，见 revisions.md §F）；报告带 provenance/policy_gate 标注，总分须拆读；holdout-002 失败=Agent 反向查询预算耗尽（已知缺口） |
 | trajectories 真模型轨迹 | ✅ `probe_trajectories.py` 检查项全过（run-summary **4/4** ok） | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §4.5 引用核验 ✅；逐篇人工阅读仍归本人） | ✅ growth / decline / refund / **change-hint（程序化规则出事实+真模型解读）** 四份，DeepSeek deepseek-flash，非 ScriptedGateway | `reports/trajectories/*.md`、`run-summary.json` | 仅分析域问句；decline 为期间选择式（无独立 fixture，轨迹内注明）；API key 已脱敏但仍属演示数据 |
+| **perf 性能与成本基线** | ✅ 分段埋点（model/TTFB/SQL 编译/SQL 执行）+ usage 归一化 + JSONL sink，**41 tests**（埋点 27 + 渲染 14） | n/a（全部可自动复跑） | ✅ **N=20 真实模型实测**（`Anthropic-flash`，20/20 completed）；端到端 p50 **8299 ms** / p95 **14174 ms**，TTFB p50 1080 ms，SQL 编译 p50 0.08 ms，SQL 执行 p50 0.57 ms | `backend/src/aiyykf/core/metrics.py`；`scripts/perf_baseline.py`、`scripts/perf_report.py`；`reports/performance-baseline.md`；`reports/eval/perf-baseline.json`；`tests/test_t31_metrics.py`、`tests/test_t31_perf_report.py` | 单机单进程、无并发压测、无 QPS 宣称；数据集仅 233+5 条演示级；未接价格表故只报 token 不报金额；重跑一致性见报告 §5.1（p50 差异 0.2%，p95 受单个离群点影响偏大） |
 
 ## 分域摘要
 
@@ -113,6 +115,17 @@ cd demos/aiyykf/frontend
 npx playwright test --reporter=line
 ```
 
+```powershell
+# T31 一键全链路（装依赖→起 Qdrant→生成数据集→全量测试→前端构建→起服务→冒烟问一句）
+powershell -ExecutionPolicy Bypass -File demos/aiyykf/scripts/verify-all.ps1
+# Linux / CI 用同一套逻辑：
+bash demos/aiyykf/scripts/verify-all.sh
+
+# T31 性能与成本基线（N=20 真实模型实测；--stream 用于测首 token 延迟）
+cd demos/aiyykf
+python scripts/perf_baseline.py --runs 20 --stream
+```
+
 ## 已知缺口（诚实清单）
 
 > 本节是 08 计划 T30 要求的「缺口」列：只记**当前确实没做到**的事，不记推测、不记将来时。
@@ -123,7 +136,7 @@ npx playwright test --reporter=line
 | # | 缺口 | 证据 | 核对方式 |
 |---|------|------|----------|
 | A1 | **Playwright 有 1 个真实失败**：`human-journey.spec.ts:88`「全流程：运营人员使用旅程」在第 8b 步「渠道下钻」等不到 `columnheader=渠道` | `frontend/test-results/human-journey-全流程：运营人员使用旅程/error-context.md` | `cd frontend && npx playwright test tests/human-journey.spec.ts` |
-| A2 | **无 CI**：`.github/` 不存在，测试只靠本地手跑 | 仓库根无 `.github/` 目录 | `ls .github` → 不存在 |
+| A2 | **CI 已建但未在本机跑过 GitHub Actions**：`.github/workflows/ci-backend.yml` + `ci-frontend.yml` 已提交，门禁逻辑（干净 venv + 全量 pytest + Qdrant service + vitest + build）已在本地等价验证（干净 venv **575 passed**、vitest **52 passed**、build 成功），但 **Actions 托管 runner 上的首次绿灯尚未取得** | `.github/workflows/ci-backend.yml`、`ci-frontend.yml`；`backend/requirements.lock`（T31 补全了 langgraph 等 14 个缺失依赖，原 lock 装出来的环境 `import langgraph` 直接失败） | 推分支后看 Actions 页签首跑结果 |
 | A3 | **无检索层指标**：只有端到端 `doc_id` 命中，没有 Recall@k / MRR / nDCG | 全库 grep `ndcg` / `mrr` / `recall@` → 0 命中 | `grep -rni "ndcg\|mrr\|recall@" backend/src/` |
 | A4 | **无数仓分层**：`schema.sql` 只有 2 张事实表 + 4 张维表 + manifest，无 ODS/DWD/DWS/ADS | `backend/src/aiyykf/data/schema.sql` 全文 | 读 schema.sql |
 | A5 | **无指标口径版本链**：口径硬编码在 compiler，`metric_version` / `caliber` 全库 0 命中 | `grep -rn "metric_version\|caliber" backend/src/` → 0 | 同上 |

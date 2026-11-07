@@ -1,0 +1,55 @@
+# AIYYKF frontend CI (T31)
+#
+# Gates: unit tests (vitest) + a production build (tsc -b && vite build).
+#
+# The Playwright E2E suite is deliberately NOT in this gate: it needs a live
+# backend on 127.0.0.1:8765 and a Vite dev server on 127.0.0.1:5173, and its
+# real result is recorded in demos/aiyykf/reports/acceptance-matrix.md.
+# A suite that cannot run here is reported as not-run, not as a pass.
+name: frontend-ci
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+  workflow_dispatch:
+
+concurrency:
+  group: frontend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vitest:
+    name: frontend unit tests + build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: demos/aiyykf/frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: demos/aiyykf/frontend/package-lock.json
+
+      - name: Install dependencies from the lock file
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Build (type-check + bundle)
+        run: npm run build
+
+      - name: Upload the built bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-dist
+          path: demos/aiyykf/frontend/dist
+          if-no-files-found: warn
+          retention-days: 7

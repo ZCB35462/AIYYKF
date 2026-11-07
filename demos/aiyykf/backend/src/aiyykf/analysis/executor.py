@@ -7,6 +7,7 @@ Database path comes from the dataset manifest, never from model/user input.
 from __future__ import annotations
 
 import sqlite3
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -154,6 +155,8 @@ def execute_queries(
     row_budget = ctx.budget.max_sql_rows
     conn = _open_readonly(database_path)
     plan_warnings: list[str] = []
+    # T31: wall clock for guard + EXPLAIN dry-plan + the actual SELECTs.
+    exec_started = time.perf_counter()
     try:
         # dry-plan 预检（P0-2）：EXPLAIN 先行，计划失败/风险在执行前暴露
         for query in queries:
@@ -257,6 +260,7 @@ def execute_queries(
         )
     finally:
         conn.close()
+        _record_sql_exec(ctx, (time.perf_counter() - exec_started) * 1000.0)
 
 
 def query_metrics(
@@ -305,9 +309,11 @@ def query_metrics(
             fact_columns[table] = frozenset(cols)
     finally:
         conn_probe.close()
+    compile_started = time.perf_counter()
     queries = compile_query(
         validated, dim_tables=dim_tables, fact_columns=fact_columns
     )
+    _record_sql_compile(ctx, (time.perf_counter() - compile_started) * 1000.0)
 
     metric_names = {
         mid: catalog.get(mid).name
@@ -332,6 +338,28 @@ def query_metrics(
         metric_names=metric_names,
         requested_metric_ids=validated.metric_ids,
     )
+
+
+def _record_sql_compile(ctx: RequestContext, milliseconds: float) -> None:
+    """Report SQL compilation latency to the turn collector (if any)."""
+    collector = getattr(ctx, "metrics", None)
+    if collector is None:
+        return
+    try:
+        collector.record_sql_compile(duration_ms=milliseconds, trace_id=ctx.trace_id)
+    except Exception:  # noqa: BLE001 — instrumentation must never break a query
+        pass
+
+
+def _record_sql_exec(ctx: RequestContext, milliseconds: float) -> None:
+    """Report SQL execution latency to the turn collector (if any)."""
+    collector = getattr(ctx, "metrics", None)
+    if collector is None:
+        return
+    try:
+        collector.record_sql_exec(duration_ms=milliseconds, trace_id=ctx.trace_id)
+    except Exception:  # noqa: BLE001 — instrumentation must never break a query
+        pass
 
 
 __all__ = [

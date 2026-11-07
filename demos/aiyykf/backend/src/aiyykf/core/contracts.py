@@ -33,6 +33,10 @@ class RequestContext(BaseModel):
     trace_id: str
     deadline: float | None = None
     budget: Budget = Field(default_factory=Budget)
+    # T31: per-turn latency/usage collector. Typed as Any so this contract
+    # stays importable without the metrics module, and excluded from
+    # serialization so it never leaks into API payloads or logs.
+    metrics: Any = Field(default=None, exclude=True)
 
 
 class ErrorBody(BaseModel):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -24,6 +25,7 @@ from ..analysis.render import (
 )
 from ..core.audit import AuditLog
 from ..core.identity import AccessDenied, AccountStore
+from ..core.metrics import MetricsCollector
 
 SESSION_COOKIE = "session"
 
@@ -183,12 +185,18 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             from ..core.contracts import RequestContext
             from ..core.settings import Budget
 
+            # T31: one collector per request; /query runs no model call, so
+            # only the SQL stages are populated.
+            trace_id = secrets.token_hex(8)
+            collector = MetricsCollector(trace_id)
             ctx = RequestContext(
                 identity=identity,
                 release_id=None,
-                trace_id=secrets.token_hex(8),
+                trace_id=trace_id,
                 budget=Budget(),
+                metrics=collector,
             )
+            turn_started = time.perf_counter()
             spec: dict[str, Any] = {
                 "metric_ids": payload.metric_ids,
                 "group_by": payload.group_by,
@@ -273,12 +281,16 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 # contains_sql=False 语义不变——模型回答正文仍禁止出现 SQL
                 "sql": result.compiled_sql,
             }
+            collector.record_total((time.perf_counter() - turn_started) * 1000.0)
+            turn_metrics = collector.snapshot()
             audit.record(
                 action="analysis.query",
                 user_id=identity.user_id,
                 trace_id=ctx.trace_id,
                 outcome=result.status,
                 safe_details={"metrics": payload.metric_ids},
+                latency_ms=turn_metrics.total_ms,
+                usage=turn_metrics.usage,
             )
             return JSONResponse(status_code=200, content=body)
         except AccessDenied as exc:
@@ -318,12 +330,18 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             from ..core.contracts import RequestContext
             from ..core.settings import Budget
 
+            # T31: one collector per turn. Bound to the RequestContext so
+            # the gateway and the tools report into the same record.
+            trace_id = secrets.token_hex(8)
+            collector = MetricsCollector(trace_id)
             ctx = RequestContext(
                 identity=identity,
                 release_id=None,
-                trace_id=secrets.token_hex(8),
+                trace_id=trace_id,
                 budget=Budget(),
+                metrics=collector,
             )
+            turn_started = time.perf_counter()
             db_path = _db_path(request)
             catalog = None
             try:
@@ -345,12 +363,14 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
 
             if payload.use_real_model is False:
                 # Explicit offline/demo request — stub gateway regardless of config
-                gateway = ModelGateway()
+                gateway = ModelGateway(metrics=collector, trace_id=ctx.trace_id)
             else:
                 gateway = ModelGateway(
+                    metrics=collector,
+                    trace_id=ctx.trace_id,
                     **resolve_model_settings(
                         getattr(request.app.state, "runtime_config", None)
-                    ).as_gateway_kwargs()
+                    ).as_gateway_kwargs(),
                 )
             # 交付包 V1.1 规则7 + 灰度建议：个人偏好关闭业务推演 → prompt 整块移除推演指令；
             # 未显式设置时按角色取默认（运营/门店岗默认开，分析师/风控类默认关——
@@ -428,12 +448,16 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "contains_sql": False,
                 "used_stub_model": gateway.is_stub,
             }
+            collector.record_total((time.perf_counter() - turn_started) * 1000.0)
+            turn_metrics = collector.snapshot()
             audit.record(
                 action="analysis.ask",
                 user_id=identity.user_id,
                 trace_id=ctx.trace_id,
                 outcome=body["state"],
                 safe_details={"q_len": len(payload.question)},
+                latency_ms=turn_metrics.total_ms,
+                usage=turn_metrics.usage,
             )
             # 本人历史（/api/threads）：记录失败不影响问答主流程
             try:

@@ -20,7 +20,26 @@ class AuditLog:
         trace_id: str,
         outcome: str,
         safe_details: dict[str, Any] | None = None,
+        latency_ms: float | None = None,
+        usage: dict[str, int] | None = None,
     ) -> None:
+        """Append one audit entry.
+
+        T31: optional latency_ms / usage let an audit row carry the measured
+        cost of the action it describes. They are recorded as numbers only —
+        no prompts, no SQL, no token values.
+        """
+        details = _sanitize(safe_details or {})
+        if latency_ms is not None:
+            details["latency_ms"] = round(float(latency_ms), 3)
+        if usage:
+            safe_usage = {
+                k: int(v)
+                for k, v in usage.items()
+                if isinstance(v, (int, float)) and v >= 0
+            }
+            if safe_usage:
+                details["usage"] = safe_usage
         self._entries.append(
             {
                 "ts": time.time(),
@@ -28,7 +47,7 @@ class AuditLog:
                 "user_id": user_id,
                 "trace_id": trace_id,
                 "outcome": outcome,
-                "safe_details": _sanitize(safe_details or {}),
+                "safe_details": details,
             }
         )
 

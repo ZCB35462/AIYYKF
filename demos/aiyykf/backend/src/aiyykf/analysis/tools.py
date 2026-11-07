@@ -7,6 +7,7 @@ invocation re-authorizes (including cache hits).
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -167,6 +168,17 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
     return list_metrics
 
 
+def _record_tool(ctx: RequestContext, milliseconds: float) -> None:
+    """Report a tool invocation's latency to the turn collector (if any)."""
+    collector = getattr(ctx, "metrics", None)
+    if collector is None:
+        return
+    try:
+        collector.record_tool_call(duration_ms=milliseconds, trace_id=ctx.trace_id)
+    except Exception:  # noqa: BLE001 — instrumentation must never break a tool call
+        pass
+
+
 def make_query_metrics_tool(
     *,
     ctx: RequestContext,
@@ -221,11 +233,14 @@ def make_query_metrics_tool(
             dataset_id=dataset_id,
             tool_version=QUERY_METRICS_TOOL_VERSION,
         )
+        started = time.perf_counter()
         if key in result_cache:
             cached_id = result_cache[key]
             if cached_id in store:
                 result = store[cached_id]
-                return _compact_result(result, cached=True, spec=spec_dict)
+                compact = _compact_result(result, cached=True, spec=spec_dict)
+                _record_tool(ctx, (time.perf_counter() - started) * 1000.0)
+                return compact
 
         try:
             result = query_metrics(
@@ -236,10 +251,13 @@ def make_query_metrics_tool(
                 catalog=catalog,
             )
         except AccessDenied as exc:
+            _record_tool(ctx, (time.perf_counter() - started) * 1000.0)
             raise RuntimeError(f"ACCESS_DENIED: {exc}") from exc
         store[result.result_id] = result
         result_cache[key] = result.result_id
-        return _compact_result(result, cached=False, spec=spec_dict)
+        compact = _compact_result(result, cached=False, spec=spec_dict)
+        _record_tool(ctx, (time.perf_counter() - started) * 1000.0)
+        return compact
 
     return query_metrics_tool
 
