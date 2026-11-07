@@ -80,7 +80,7 @@ metrics:
     grain: transaction
     time_axis: receipt
     unit: 件
-    formula: 验收事件合格/待检量分状态合计
+    formula: 验收收货数量合计（事件 qty 求和；当前 demo 无质检状态维度，不分状态）
     dimensions: [supplier, sku, location]
     aliases: [收货量, 入库量]
     state: required
@@ -89,7 +89,7 @@ metrics:
     grain: transaction
     time_axis: fulfillment
     unit: 件
-    formula: 有效履约事件数量合计（分批不重复）
+    formula: 履约发出数量合计（事件 qty 求和；当前 demo 不做分批去重）
     dimensions: [sku, location, channel]
     aliases: [发货量, 履约量]
     state: required
@@ -116,7 +116,7 @@ metrics:
     grain: transaction
     time_axis: return_receipt
     unit: 件
-    formula: 已收退回事件数量合计
+    formula: 退回收货数量合计（事件 qty 求和）
     dimensions: [sku, location]
     aliases: [退回量]
     state: required
@@ -189,7 +189,7 @@ metrics:
     grain: transaction
     time_axis: supplier_return
     unit: 件
-    formula: 已出库退供事件量合计
+    formula: 退供出库数量合计（事件 qty 求和）
     dimensions: [supplier, sku, location]
     aliases: [退供量]
     state: required
@@ -198,7 +198,7 @@ metrics:
     grain: transaction
     time_axis: damage
     unit: 件
-    formula: 已确认报损事件数量合计
+    formula: 报损数量合计（事件 qty 求和）
     dimensions: [sku, location, reason]
     aliases: [损耗, 报损]
     state: required

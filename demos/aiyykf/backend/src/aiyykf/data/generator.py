@@ -646,6 +646,26 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
             "INSERT INTO dataset_manifest(key,value) VALUES ('meta',?)",
             (json.dumps(meta, sort_keys=True),),
         )
+        # T40: 分层造数 —— 先产 ODS 原始事件，再跑清洗落 DWD，最后落 ADS。
+        # 这样"口径"在数据里是真的，不是文字描述。
+        from .transform import CaliberRules, build_all
+
+        layer_counts = build_all(conn, CaliberRules())
+        meta["layers"] = {
+            "ods_cash": layer_counts.ods_cash,
+            "ods_inventory": layer_counts.ods_inventory,
+            "dwd_cash": layer_counts.dwd_cash,
+            "dwd_inventory": layer_counts.dwd_inventory,
+            "dws_cash": layer_counts.dws_cash,
+            "dws_inventory": layer_counts.dws_inventory,
+            "ads_cash": layer_counts.ads_cash,
+            "ads_inventory": layer_counts.ads_inventory,
+        }
+        conn.execute(
+            "INSERT INTO dataset_manifest(key,value) VALUES ('meta',?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (json.dumps(meta, sort_keys=True),),
+        )
         conn.commit()
     finally:
         conn.close()

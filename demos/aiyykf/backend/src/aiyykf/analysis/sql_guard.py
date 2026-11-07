@@ -18,7 +18,15 @@ from typing import Any, Iterable
 import sqlglot
 from sqlglot import exp
 
-from .compiler import CASH_TABLE, INVENTORY_TABLE, CompileError
+from .compiler import (
+    ADS_CASH_TABLE,
+    ADS_INVENTORY_TABLE,
+    CASH_TABLE,
+    DWD_CASH_TABLE,
+    DWD_INVENTORY_TABLE,
+    INVENTORY_TABLE,
+    CompileError,
+)
 
 # 维度表（2026-10-24）：编译器 LEFT JOIN 取中文名；只读查找表，
 # 与事实表一同固定在模块级白名单（调用方 allowed_tables 只能收窄不能扩）
@@ -26,6 +34,11 @@ DEFAULT_ALLOWED_TABLES: frozenset[str] = frozenset(
     {
         CASH_TABLE,
         INVENTORY_TABLE,
+        # T40 四层：Agent 只读 ADS，DWD 供快照类指标，ODS/DWS 不进查询路径。
+        ADS_CASH_TABLE,
+        ADS_INVENTORY_TABLE,
+        DWD_CASH_TABLE,
+        DWD_INVENTORY_TABLE,
         "dim_region",
         "dim_branch",
         "dim_store",

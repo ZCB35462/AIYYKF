@@ -10,4 +10,5 @@ frontend/test-results/
 frontend/tsconfig.tsbuildinfo
 test-results/
 *.log
+reports/eval/perf-baseline-previous.json
 .DS_Store

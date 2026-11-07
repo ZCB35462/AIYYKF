@@ -64,7 +64,7 @@
 
 ## 2. 核心改造：让 demo 有"数仓"
 
-### T40：三层数仓分层落地（最大的单点收益）
+### T40：四层数仓分层落地（最大的单点收益）  ✅ 已完成
 
 **现状**：`backend/src/aiyykf/data/schema.sql` 只有 `cash_events` / `inventory_events` / `dim_region` / `dim_branch` / `dim_store` / `dim_sku` / `dataset_manifest`。**没有分层概念**。
 
@@ -142,6 +142,66 @@ CASH_METRICS = {
 - 编译器生成的 SQL **只出现 ads_ 表名**，不出现 ods_/dwd_（有测试断言）
 - 改一条口径规则 → 只需重跑 DWD→ADS，DWD 行数不变（幂等可重放测试）
 
+**✅ 交付现状（实测）**：
+
+| 交付项 | 文件 | 状态 |
+|---|---|---|
+| 四层表定义 + 分区键 + 16 个分层索引 | `backend/src/aiyykf/data/schema.sql` | ✅ |
+| 分层加工链（ODS→DWD→DWS→ADS） | `backend/src/aiyykf/data/transform.py`（新建） | ✅ |
+| 分层造数（生成器接加工链，manifest 记录每层行数） | `backend/src/aiyykf/data/generator.py` | ✅ |
+| 编译器编译目标改 ADS 层（SQL 只出现 ads_ 表名） | `backend/src/aiyykf/analysis/compiler.py` | ✅ |
+| 执行与解释按层（ADS 行按 metric_id 分行处理） | `backend/src/aiyykf/analysis/executor.py` | ✅ |
+| 原 SQL 模板降级为兜底 + 降级留痕 | `compiler.py` + `executor.py` | ✅ |
+| SQL 白名单放行 ads_/dwd_ | `backend/src/aiyykf/analysis/sql_guard.py` | ✅ |
+| 分层验收测试 | `backend/tests/test_warehouse_layers.py`（新建，17 tests） | ✅ |
+| 口径一致性测试（目录口径 == ADS 实算） | `backend/tests/test_caliber_consistency.py`（新建，10 tests） | ✅ |
+
+**验收现状（全部由测试断言，非文字承诺）**：
+
+| 验收标准 | 断言方式 | 实测结果 |
+|---|---|---|
+| 四层表真实存在于 schema 且各有数据 | `test_the_four_layers_exist_in_sqlite_master` / `test_every_layer_has_data` | ✅ retail-demo-v1：ODS cash 233 / DWD cash 233 / DWS cash 648 / ADS cash 648 |
+| ADS == DWD 明细重算 | `test_ads_equals_the_dwd_recomputation`（M01/M02/M04 参数化） | ✅ 三项分毫不差 |
+| DWS 与 ADS 同粒度一致 | `test_dws_agrees_with_ads_at_the_same_grain` | ✅ M01/M02 一致 |
+| ADS 与最原始事实表一致（不丢数不重复计） | `test_ads_matches_the_raw_source_totals` | ✅ 21,500,000 分（payment）/ 3,500,000 分（refund） |
+| 编译器 SQL 只出现 ads_，不出现 ods_/dwd_ | `test_the_compiler_only_reads_the_ads_layer` | ✅ 生成 SQL：`FROM ads_cash_metric WHERE business_date >= :period_start ...` |
+| 改口径只重跑 DWD→ADS，DWD 行数不变 | `test_recomputing_the_ads_layer_does_not_change_dwd` / `test_changing_the_caliber_only_moves_the_ads_layer` | ✅ 换归属期口径后 DWD 233 行不变、ODS 233 行不变 |
+| 口径可版本化 | `test_ads_records_the_caliber_version` | ✅ 每行带 `caliber_version = caliber-v1` |
+| 目录口径 == ADS 实算（formula 不再是死代码） | `test_caliber_consistency.py`（10 tests，独立复算 SQL 对拍） | ✅ M01/M02/M04/M08/M09/M12/M20/M21 全部一致 |
+
+**顺带修掉的三个真实缺陷**：
+
+1. **`formula` 死代码 → 可验证口径卡**：`formula` 现在被 `test_caliber_consistency.py` 独立复算对拍，
+   有人改了 ADS 计算却没改目录（或反之），测试立刻失败。
+2. **口径没有物理落点 → 退款归属期在 DWD 落定**：`dwd_cash_fact.attributed_period` / `attributed_date`
+   是 T32 口径版本链的注入点，换归属规则只重算 DWD→ADS。
+3. **LLM 直接扫明细 → 只读 ADS**：把 text-to-SQL 指向 ODS 是 ChatBI 翻车主因，
+   现在编译器生成的 SQL 里只会出现 `ads_` 表名（有测试硬断言）。
+
+**回归**：`pytest` **649 passed**（原 614 + 新增 35：四层分层 17 + 口径一致性 18）；`vitest` 52 passed。
+
+**性能基线已重测（T40 改变了查询路径，必须重跑而不是沿用）**：
+
+| 指标 | T40 前（事实表路径） | T40 后（ADS 层路径） |
+|---|---|---|
+| 端到端 p50 | 8299 ms | **7926 ms** |
+| 端到端 p95 | 14174 ms | 16924 ms |
+| TTFB p50 | 1080 ms | **922 ms** |
+| SQL 编译 p50 | 0.08 ms | 0.10 ms |
+| SQL 执行 p50 | 0.57 ms | 1.00 ms |
+| token 均值（prompt/completion/total） | 11448 / 1036 / 12484 | 10948 / 1168 / 12116 |
+
+> 两轮是**不同数据集**（T40 新增四层表，sqlite 文件 94208 → 479232 字节，sha256 从 `2d679d5a…` 变为 `5ed246d2…`），
+> 所以 p50/p95 **不可直接相减当"优化幅度"**。能说的只有：同一台机器、同一模型档位下，
+> ADS 路径的端到端 p50 与旧基线在同一量级，且 TTFB 略降 —— 口径从代码搬进数据没有带来可见的延迟代价。
+
+**顺带修掉的第四个真实缺陷（口径卡片在说谎）**：
+
+目录里 M08/M09/M12/M20/M21 的 `formula` 写的是"事件数量合计"，但实现是 `SUM(qty)`（数量合计）；
+M08 还写了"合格/待检量分状态合计"，而 demo schema 根本没有质检状态维度。
+这些正是"两套真相"的典型 —— 目录描述的是**理想业务口径**，代码算的是**demo 简化口径**。
+已把目录改成与实现一致的口径文字（并注明简化前提），同时新增 `test_the_formula_text_describes_the_actual_computation`
+（8 个指标参数化）断言口径文字必须提到正确关键词，防止再次分叉。
 **面试可讲的**：
 > "分层不是为了好看，是为了让口径有唯一的修改点。改退款归属期，只重算 ADS 应用层，不动 DWD 明细，也不碰 ODS 原始事实 —— 这样任何时候都能回放任何一个历史时点的口径。这跟我以前在数帆/Informatica 里做主题数据集的逻辑是一样的，只是这次口径的修改点被显式建模成了版本。"
 

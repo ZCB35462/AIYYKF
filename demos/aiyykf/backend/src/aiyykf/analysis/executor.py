@@ -17,7 +17,11 @@ from ..core.contracts import AnalysisResult, RequestContext
 from ..core.identity import authorize
 from .catalog import MetricCatalog, load_catalog
 from .compiler import (
+    ADS_CASH_TABLE,
+    ADS_INVENTORY_TABLE,
     CASH_TABLE,
+    DWD_CASH_TABLE,
+    DWD_INVENTORY_TABLE,
     INVENTORY_TABLE,
     DERIVED_METRICS,
     CompiledQuery,
@@ -176,6 +180,18 @@ def execute_queries(
             rows = _run_one(conn, query, row_budget)
             fact_results.append((query, rows))
             for row in rows:
+                if query.layer == "ads":
+                    # ADS 查询按 metric_id 分行：一个维度组合会有多行
+                    # （每个指标一行）。指标值从 metric_value 取，
+                    # 事件数只有一行计入（否则重复计数）。
+                    mid = str(row.get("metric_id") or "")
+                    value = row.get("metric_value")
+                    if mid:
+                        _merge_metric_value(totals, mid, value)
+                    event_count += int(row.get("event_count") or 0) if mid == (
+                        query.metric_ids[0] if query.metric_ids else ""
+                    ) else 0
+                    continue
                 event_count += int(row.get("event_count") or 0)
                 for mid in query.metric_ids:
                     alias = mid.lower()
@@ -207,6 +223,17 @@ def execute_queries(
                         slot["event_count"] = 0
                         aligned[key] = slot
                         key_order.append(key)
+                    if query.layer == "ads":
+                        # ADS 行按 metric_id 区分：值累加到对应指标，
+                        # 事件数只在首个指标行计一次（否则按指标数翻倍）。
+                        mid = str(row.get("metric_id") or "")
+                        if mid:
+                            _merge_metric_value(slot, mid, row.get("metric_value"))
+                        if mid == (query.metric_ids[0] if query.metric_ids else ""):
+                            slot["event_count"] = int(slot.get("event_count") or 0) + int(
+                                row.get("event_count") or 0
+                            )
+                        continue
                     for mid in query.metric_ids:
                         alias = mid.lower()
                         if alias in row:
@@ -238,6 +265,12 @@ def execute_queries(
         limitations: list[str] = []
         if status == "no_data":
             limitations.append("所选期间/时点无匹配事件（非实际零业务值）")
+        # T40: 降级留痕。数据集没有 ADS 表时口径退回明细表计算，
+        # 这必须让调用方知道 —— 不能悄悄换一套口径。
+        if any(q.layer != "ads" for q in queries):
+            limitations.append(
+                "该数据集无应用指标层（ads_）表，口径已回退到明细表计算（非标准口径路径）"
+            )
         # dry-plan 计划警告随结果透出（提示层，不作废查询）
         limitations.extend(plan_warnings[:2])
 
@@ -298,7 +331,14 @@ def query_metrics(
         )
         dim_tables = frozenset(r[0] for r in cur.fetchall())
         fact_columns: dict[str, frozenset[str]] = {}
-        for table in (CASH_TABLE, INVENTORY_TABLE):
+        for table in (
+            CASH_TABLE,
+            INVENTORY_TABLE,
+            ADS_CASH_TABLE,
+            ADS_INVENTORY_TABLE,
+            DWD_CASH_TABLE,
+            DWD_INVENTORY_TABLE,
+        ):
             cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
             fact_columns[table] = frozenset(cols)
     finally:
