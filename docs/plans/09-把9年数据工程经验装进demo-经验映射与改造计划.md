@@ -211,7 +211,7 @@ M08 还写了"合格/待检量分状态合计"，而 demo schema 根本没有质
 
 ---
 
-### T41：指标目录升级为"指标口径卡 + 主题域 + 归口"
+### T41：指标目录升级为"指标口径卡 + 主题域 + 归口"  ✅ 已完成
 
 **现状**：`assets/catalogs/metrics-v1.yaml` 每个指标只有 `name / grain / time_axis / unit / formula / dimensions / aliases / state`。**没有主题域、没有归口、没有口径卡、没有版本**。
 
@@ -269,6 +269,50 @@ M08 还写了"合格/待检量分状态合计"，而 demo schema 根本没有质
 - `/api/semantic/domains` 返回按主题域组织的目录，前端能渲染
 - **每个指标可回答"谁定的口径、什么时候生效、变了为什么"** —— T32 挂上版本链后自动满足
 
+**✅ 交付现状（实测）**：
+
+| 交付项 | 文件 | 状态 |
+|---|---|---|
+| 21 个指标各一张口径卡（主题域/归口/审批人/业务定义/纳入排除/单位/粒度/去重规则/血缘/上游/刷新） | `assets/catalogs/metrics-v1.yaml`（+517 行，纯新增） | ✅ |
+| `MetricDef` 加字段（**全部带默认值**）+ `CaliberCard` / `Lineage` 两个新 dataclass | `backend/src/aiyykf/analysis/catalog.py` | ✅ |
+| 主题域视图：`domains()` / `domain_owners()` | 同上 | ✅ |
+| 目录加载器解析新字段（缺失时返回 None，不报错） | 同上 | ✅ |
+| 新增 API `GET /api/analysis/semantic/domains` | `backend/src/aiyykf/api/analysis.py` | ✅ |
+| 原 `GET /api/analysis/semantic` 顺带带上 `domains` 字段 | 同上 | ✅ |
+| 口径卡测试 | `backend/tests/test_metric_cards.py`（新建，18 tests） | ✅ |
+
+**验收现状（全部由测试断言）**：
+
+| 验收标准 | 断言方式 | 实测结果 |
+|---|---|---|
+| 21 个指标全部有完整口径卡 | `test_every_metric_has_a_complete_caliber_card` | ✅ 21/21 `has_full_card=True` |
+| `caliber.includes/excludes` 非空 | `test_includes_and_excludes_are_both_non_empty` | ✅ 每项 ≥2 条纳入 + ≥2 条排除 |
+| 旧格式 YAML 仍能加载 | `test_a_legacy_catalog_without_cards_still_loads` | ✅ 新字段为空而非报错，`domains()` 返回 `{}` |
+| `/api/semantic/domains` 返回按主题域组织的目录 | `test_semantic_domains_endpoint_returns_the_domain_view` | ✅ 5 个域，每域带 owner/steward/指标卡 |
+| 每个指标能回答"谁定的口径" | `test_every_metric_declares_its_subject_domain` | ✅ 每个指标都有 owner + steward |
+| 血缘链终点是 ADS（T40 分层收口在目录层被断言） | `test_the_lineage_ends_at_the_ads_layer` | ✅ 21/21 `serving_table` 以 `ads_` 开头 |
+
+**主题域实测结构**（与计划表一致）：
+
+| 主题域 | 指标 | 归口 | 审批人 |
+|---|---|---|---|
+| 营销域/支付 | M01 M02 M03 M04 M05 M06 | 数据团队 - 营销数据组 | 业务负责人 - 营销总监 |
+| 供应链域/采购 | M07 M08 M12 M20 | 数据团队 - 供应链数据组 | 业务负责人 - 供应链总监 |
+| 履约域 | M09 M10 M11 | 数据团队 - 履约数据组 | 业务负责人 - 履约总监 |
+| 售后域 | M11 M12 M21 | 数据团队 - 售后数据组 | 业务负责人 - 客服总监 |
+| 库存域 | M13 M14 M15 M16 M17 M18 M19 | 数据团队 - 库存数据组 | 业务负责人 - 供应链总监 |
+
+> M11（售后申请数量）兼属履约域与售后域，M12（实物退回量）兼属供应链域与售后域。
+
+**一个容易做错、已修掉的点**：域级归口**必须显式声明**（`domain_gov`），不能从指标推导。
+M11 的主域是履约域，若按指标推导，售后域会显示成"数据团队 - 履约数据组" ——
+治理上是错的。已加 `test_a_cross_domain_metric_does_not_steal_the_domain_owner` 断言守住。
+
+**回归**：`pytest` **667 passed**（原 649 + 新增 18）；`vitest` 52 passed。
+
+**待做**：计划里列的「前端主题域导航」尚未做 —— `AnalysisPage.tsx` 加"先选业务域再问数"的
+交互层。本轮先把后端契约与目录做实（可编程消费是 T42b 数据产品的基础），
+前端导航留到与 T33 答案卡一起做，避免反复改分析页布局。
 **面试可讲的**：
 > "指标不是字段，是资产。我做的目录里每个指标都有归口责任人、审批人、口径原文、纳入排除项、血缘和刷新频率 —— 因为线上出现两个部门报表数字对不上时，最终要回答的是'这两个数谁的口径、按哪版算的'。AI 时代这件事只会更重要，因为现在任何人都能一句话触发一次查询，口径不一致的错误会被放大一百倍。"
 
