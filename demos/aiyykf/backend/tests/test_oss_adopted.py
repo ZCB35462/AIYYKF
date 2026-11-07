@@ -305,7 +305,8 @@ def test_mcp_initialize_list_call(tmp_path: Path) -> None:
     # tools/list
     r = client.post("/mcp", headers=headers, json={"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tools = {t["name"] for t in r.json()["result"]["tools"]}
-    assert tools == {"query_metrics", "list_metrics"}
+    # T42b: 新增 list_data_products —— MCP 从"协议演示"变成"数据产品出口"
+    assert tools == {"query_metrics", "list_metrics", "list_data_products"}
 
     # tools/call list_metrics
     r = client.post(

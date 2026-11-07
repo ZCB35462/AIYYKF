@@ -282,6 +282,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 # 2026-10-24 产品裁定：技术核对区展示真实执行 SQL（只读、过守卫）；
                 # contains_sql=False 语义不变——模型回答正文仍禁止出现 SQL
                 "sql": result.compiled_sql,
+                # T42b：答案挂上数据产品契约 —— 口径版本 / 质量门禁 / 新鲜度。
+                # 模型不会质疑数字，所以契约必须随数字一起给出去。
+                "data_products": _products_for(payload.metric_ids),
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()
@@ -586,6 +589,84 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 ],
             },
         )
+
+    def _products_for(metric_ids: list[str]) -> list[dict]:
+        """查出覆盖这些指标的数据产品契约（供 /query 响应挂载）。
+
+        加载失败时返回空列表 —— 数据产品目录不可用不应该让查询挂掉。
+        """
+        try:
+            registry = _data_product_registry()
+        except Exception:  # noqa: BLE001
+            return []
+        return [p.summary() for p in registry.for_metrics(metric_ids)]
+
+    def _data_product_registry():
+        """加载数据产品卡（T42b），并校验引用的指标与规则编号都真实存在。
+
+        悬空引用即拒 —— 一张引用了不存在的指标或规则的卡，是一张会骗人的契约，
+        比没有契约更糟。
+        """
+        from ..analysis.catalog import load_catalog
+        from ..core.assets import catalog_path
+        from ..core.data_products import load_data_products
+        from ..data.quality import load_quality_rules
+
+        cat = load_catalog(catalog_path())
+        rules = load_quality_rules()
+        return load_data_products(
+            known_metrics=set(cat.metrics),
+            known_rules=set(rules.rules),
+            strict=True,
+        )
+
+    @router.get("/semantic/products")
+    def semantic_products(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """数据产品列表（T42b）：AI 应用与数仓之间的契约清单。
+
+        每张卡回答三件事：口径哪一版、质量过了哪些门禁、数据多新鲜。
+        """
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        try:
+            registry = _data_product_registry()
+        except Exception as exc:  # noqa: BLE001
+            return _err("DATA_PRODUCTS_UNAVAILABLE", f"数据产品目录不可用: {exc}", 503)
+        return JSONResponse(
+            status_code=200,
+            content=
+            {
+                "version": registry.version,
+                "updated_at": registry.updated_at,
+                "count": len(registry.products),
+                "products": [p.summary() for p in registry.products.values()],
+            },
+        )
+
+    @router.get("/semantic/products/{product_id}")
+    def semantic_product_detail(
+        product_id: str,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """单张数据产品卡（含完整契约与 SLA）。"""
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        try:
+            registry = _data_product_registry()
+        except Exception as exc:  # noqa: BLE001
+            return _err("DATA_PRODUCTS_UNAVAILABLE", f"数据产品目录不可用: {exc}", 503)
+        product = registry.get(product_id)
+        if product is None:
+            return _err("NOT_FOUND", f"数据产品不存在: {product_id}", 404)
+        return JSONResponse(status_code=200, content=product.detail())
 
     @router.get("/semantic/domains")
     def semantic_domains(

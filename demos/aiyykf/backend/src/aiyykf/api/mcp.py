@@ -63,6 +63,24 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "description": "列出指标目录（指标中文名/单位/粒度/可用维度）。",
                 "inputSchema": {"type": "object", "properties": {}},
             },
+            {
+                "name": "list_data_products",
+                "description": (
+                    "列出数据产品卡（AI 应用消费数仓的契约）。每张卡含："
+                    "口径版本 caliber_version、质量门禁 quality_gate（规则编号）、"
+                    "数据新鲜度 freshness、覆盖指标、粒度、SLA。"
+                    "调用方据此判断：这些数字是哪一版口径、过了哪些校验、多久没更新。"
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "product_id": {
+                            "type": "string",
+                            "description": "可选。只返回指定数据产品的完整契约（含 SLA）。",
+                        },
+                    },
+                },
+            },
         ]
 
     def _dispatch(request: Request, name: str, args: dict[str, Any], identity: Identity) -> dict[str, Any]:
@@ -87,6 +105,41 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             ]
             return {
                 "content": [{"type": "text", "text": json.dumps(metrics, ensure_ascii=False)}]
+            }
+        if name == "list_data_products":
+            from ..core.assets import catalog_path
+            from ..core.data_products import load_data_products
+            from ..data.quality import load_quality_rules
+
+            # load_catalog 用模块顶部那次 import —— 在函数里再 import 一次
+            # 会让它成为局部变量，把 list_metrics 分支的同名引用也变成未绑定。
+            cat = load_catalog(catalog_path())
+            rules = load_quality_rules()
+            registry = load_data_products(
+                known_metrics=set(cat.metrics),
+                known_rules=set(rules.rules),
+                strict=True,
+            )
+            wanted = str(args.get("product_id") or "").strip()
+            if wanted:
+                product = registry.get(wanted)
+                payload = product.detail() if product else None
+                if payload is None:
+                    return {
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": json.dumps(
+                                    {"error": f"数据产品不存在: {wanted}"}, ensure_ascii=False
+                                ),
+                            }
+                        ],
+                        "isError": True,
+                    }
+            else:
+                payload = [p.summary() for p in registry.products.values()]
+            return {
+                "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]
             }
         if name == "query_metrics":
             from ..analysis.executor import query_metrics

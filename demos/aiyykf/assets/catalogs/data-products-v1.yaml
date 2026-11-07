@@ -1,0 +1,125 @@
+# data-products-v1.yaml —— 数据产品卡（T42b）
+#
+# 这份文件是"数仓交付物"的现代形态。
+#
+# 改造前：数据加工好之后只被 AIYYKF 自己消费。
+# 而真实场景里，一套加工好的数仓要供多个下游用 —— BI 报表、数据服务、
+# 算法特征，现在还包括 AI 应用。
+#
+# 数据产品卡就是 AI 应用与数仓之间的契约。
+# 它回答三个问题（缺一个，下游模型就可能把过期或未校验的数字当事实讲出去）：
+#   1. 口径是什么、哪一版      -> caliber_version
+#   2. 数据可不可信            -> quality_gate（引用 T42 规则编号）
+#   3. 数据够不够新            -> freshness
+#
+# 为什么不让 AI 应用直接连库：
+#   BI 报表的调用方是人，人会看口径说明、会质疑数字；
+#   AI 应用的调用方是模型，模型不会质疑，它只会把错数字讲得很有道理。
+#   所以契约必须显式带上版本、门禁、新鲜度。
+
+version: v1
+updated_at: "2026-11-08"
+
+data_products:
+  - id: dp-payment-daily
+    name: 支付域日粒度指标集
+    domain: 营销域/支付
+    layer: ads
+    serving_table: ads_cash_metric
+    grain: business_date × channel × region
+    description: 支付与退款金额的日粒度应用层指标集，供经营分析与 AI 应用消费。
+    metrics: [M01, M02, M03, M04, M05, M06]
+    contract:
+      freshness: 每日 T+1 07:30
+      quality_gate:
+        - QR-REF-001
+        - QR-AMT-002
+        - QR-DUP-004
+        - QR-CAL-008
+      caliber_version: "1.0.0"
+      access: 按 region_code 数据范围隔离
+      unit: 分（展示层 ÷100 为元）
+    consumers:
+      - ai-application:aiyykf-agent
+      - bi-dashboard:营销经营大屏
+      - mcp-client:外部 Agent
+    sla:
+      query_p95_ms: 200
+      availability: 0.99
+
+  - id: dp-supply-purchase
+    name: 采购履约指标集
+    domain: 供应链域/采购
+    layer: ads
+    serving_table: ads_inventory_metric
+    grain: business_date × supplier × sku
+    description: 采购、验收与退供的日粒度应用层指标集。
+    metrics: [M07, M08, M12, M20]
+    contract:
+      freshness: 每日 T+1 07:30
+      quality_gate:
+        - QR-DUP-003
+        - QR-QTY-005
+        - QR-TRF-006
+        - QR-CAL-008
+      caliber_version: "1.0.0"
+      access: 按 region_code 数据范围隔离
+      unit: 件
+    consumers:
+      - ai-application:aiyykf-agent
+      - bi-dashboard:供应链履约看板
+      - mcp-client:外部 Agent
+    sla:
+      query_p95_ms: 200
+      availability: 0.99
+
+  - id: dp-fulfillment
+    name: 履约与售后指标集
+    domain: 履约域
+    layer: ads
+    serving_table: ads_inventory_metric
+    grain: business_date × location
+    description: 履约发出、售后申请与报损的日粒度应用层指标集。
+    metrics: [M09, M10, M11, M21]
+    contract:
+      freshness: 每日 T+1 07:30
+      quality_gate:
+        - QR-DUP-003
+        - QR-QTY-005
+        - QR-CAL-008
+      caliber_version: "1.0.0"
+      access: 按 region_code 数据范围隔离
+      unit: 件
+    consumers:
+      - ai-application:aiyykf-agent
+      - bi-dashboard:售后运营看板
+    sla:
+      query_p95_ms: 200
+      availability: 0.99
+
+  - id: dp-inventory-stock
+    name: 库存健康指标集
+    domain: 库存域
+    layer: ads
+    serving_table: ads_inventory_metric
+    grain: business_date × sku × location
+    description: 可售、预留、可承诺、在途与盘点调整的日粒度应用层指标集。
+    metrics: [M13, M14, M15, M16, M17, M18, M19]
+    contract:
+      freshness: 每日 T+1 07:30
+      quality_gate:
+        - QR-DUP-003
+        - QR-QTY-005
+        - QR-TRF-006
+        - QR-PART-007
+        - QR-CAL-008
+      caliber_version: "1.0.0"
+      access: 按 region_code 数据范围隔离
+      unit: 件
+    consumers:
+      - ai-application:aiyykf-agent
+      - bi-dashboard:库存健康看板
+      - mcp-client:外部 Agent
+    sla:
+      query_p95_ms: 200
+      availability: 0.99
