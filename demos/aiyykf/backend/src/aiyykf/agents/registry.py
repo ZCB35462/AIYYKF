@@ -1,0 +1,192 @@
+"""Tool registry + ToolObservation (T04). Only explicitly registered tools run."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..core.contracts import RequestContext
+
+
+class ToolObservation(BaseModel):
+    """Observable tool result. Never contains hidden reasoning."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    call_id: str
+    tool: str
+    status: str  # ok | rejected | error
+    summary: str = ""
+    artifact_ids: list[str] = Field(default_factory=list)
+    error_code: str | None = None
+    retryable: bool = False
+    usage: dict[str, Any] = Field(default_factory=dict)
+
+
+@dataclass
+class _Tool:
+    name: str
+    fn: Callable[..., Any]
+    parameters: dict[str, Any]
+    description: str = ""
+
+
+class ToolRegistry:
+    def __init__(self) -> None:
+        self._tools: dict[str, _Tool] = {}
+        self._call_counts: dict[str, int] = {}
+
+    def register(
+        self,
+        name: str,
+        fn: Callable[..., Any],
+        parameters: dict[str, Any],
+        description: str = "",
+    ) -> None:
+        self._tools[name] = _Tool(
+            name=name, fn=fn, parameters=parameters, description=description
+        )
+
+    def schemas(self) -> list[dict[str, Any]]:
+        out = []
+        for t in self._tools.values():
+            out.append(
+                {
+                    "name": t.name,
+                    "description": t.description or t.name,
+                    "parameters": t.parameters,
+                }
+            )
+        return out
+
+    def invoke(
+        self,
+        name: str,
+        args: dict[str, Any],
+        ctx: RequestContext,
+        call_id: str,
+    ) -> ToolObservation:
+        key = ctx.trace_id
+        used = self._call_counts.get(key, 0)
+        if used >= ctx.budget.max_tool_calls_per_turn:
+            return ToolObservation(
+                call_id=call_id,
+                tool=name,
+                status="rejected",
+                error_code="BUDGET_EXCEEDED",
+                summary=f"tool budget exceeded ({ctx.budget.max_tool_calls_per_turn})",
+            )
+
+        if not call_id:
+            return ToolObservation(
+                call_id=call_id,
+                tool=name,
+                status="rejected",
+                error_code="BAD_TOOL_CALL_ID",
+                summary="tool_call_id missing",
+            )
+
+        tool = self._tools.get(name)
+        if tool is None:
+            return ToolObservation(
+                call_id=call_id,
+                tool=name,
+                status="rejected",
+                error_code="UNKNOWN_TOOL",
+                summary=f"tool not registered: {name}",
+            )
+
+        err = _validate_args(tool.parameters, args)
+        if err:
+            return ToolObservation(
+                call_id=call_id,
+                tool=name,
+                status="rejected",
+                error_code="INVALID_ARGS",
+                summary=err,
+            )
+
+        try:
+            result = tool.fn(**args)
+        except Exception as exc:  # noqa: BLE001 — surface as observable error
+            return ToolObservation(
+                call_id=call_id,
+                tool=name,
+                status="error",
+                error_code="TOOL_ERROR",
+                summary=_structured_error(str(exc)),
+                retryable=False,
+            )
+
+        self._call_counts[key] = used + 1
+        return ToolObservation(
+            call_id=call_id,
+            tool=name,
+            status="ok",
+            summary=_as_summary(result),
+            usage={"tool_calls": used + 1},
+        )
+
+
+def _structured_error(raw: str) -> str:
+    """结构化错误+修复提示（P0-3，WrenAI/DB-GPT 设计借鉴）。
+
+    模型可读的错误码 + 一句修复指引，让 graph 的自愈循环有明确方向，
+    而不是对着裸异常文本盲目重试。
+    """
+    text = raw[:400]
+    fixes = [
+        ("DIM_UNAVAILABLE", "该维度在当前数据集不可用；请改用 渠道/地区/分公司/门店/商品 或去掉该条件"),
+        ("PLAN_FAILED", "查询计划校验失败；请检查期间格式（YYYY-MM-DD）与筛选值"),
+        ("UNSUPPORTED_OP", "不支持该筛选操作符；可用 eq/gte/lte/gt/lt/in"),
+        ("MIXED_GRAIN", "transaction 与 snapshot 指标不能混查；请拆成多次 query_metrics"),
+        ("EMPTY_METRICS", "metric_ids 不能为空；可用 list_metrics 查看可用指标"),
+        ("BUDGET_EXCEEDED", "调用预算耗尽；请基于已返回的结果作答，不要再发起查询"),
+        ("ACCESS_DENIED", "当前身份无权访问；请说明权限限制，不要重试"),
+        ("SCOPE_NOT_ENFORCEABLE", "当前数据集无法按身份范围过滤；请拒绝执行以免越权"),
+    ]
+    for code, fix in fixes:
+        if code in text:
+            return f"[{code}] {text.split(chr(10))[0][:180]}；修复建议：{fix}"
+    return text
+
+
+def _validate_args(schema: dict[str, Any], args: dict[str, Any]) -> str | None:
+    if not isinstance(args, dict):
+        return "args must be object"
+    props = schema.get("properties") or {}
+    required = schema.get("required") or []
+    for r in required:
+        if r not in args:
+            return f"missing required field: {r}"
+    for k, v in args.items():
+        if k not in props:
+            return f"unexpected field: {k}"
+        expected = props[k].get("type")
+        if expected == "string" and not isinstance(v, str):
+            return f"field {k} must be string"
+        if expected == "integer" and not isinstance(v, int):
+            return f"field {k} must be integer"
+        if expected == "number" and not isinstance(v, (int, float)):
+            return f"field {k} must be number"
+        if expected == "boolean" and not isinstance(v, bool):
+            return f"field {k} must be boolean"
+        if expected == "array" and not isinstance(v, list):
+            return f"field {k} must be array"
+        if expected == "object" and not isinstance(v, dict):
+            return f"field {k} must be object"
+    return None
+
+
+def _as_summary(result: Any) -> str:
+    # 2000：query_metrics 投影含 rows 与末尾 sql（技术核对用），500 会把 JSON
+    # 截成非法串——graph 的 ground 校验与前端解析都依赖可解析的摘要
+    if isinstance(result, str):
+        return result[:2000]
+    if isinstance(result, dict):
+        import json
+
+        return json.dumps(result, ensure_ascii=False)[:2000]
+    return str(result)[:2000]

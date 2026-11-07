@@ -1,0 +1,232 @@
+"""FastAPI application factory (T01/T02)."""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import AsyncIterator
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from .core.audit import AuditLog
+from .core.identity import AccountStore
+from .core.settings import Settings
+
+
+def create_app(
+    settings: Settings,
+    account_store: AccountStore | None = None,
+    audit: AuditLog | None = None,
+) -> FastAPI:
+    """Create the app. Connections open in lifespan, not at import time."""
+    db_path = settings.root / "var" / "app_state.sqlite"
+    store = account_store or AccountStore(db_path=db_path)
+    if account_store is None:
+        store.seed_demo_accounts()
+    audit_log = audit or AuditLog()
+    from .core.runtime_config import RuntimeConfigStore
+
+    runtime_config = RuntimeConfigStore(db_path=db_path)
+    from .improvement.fewshot import FewShotStore
+
+    fewshot_store = FewShotStore(db_path=db_path)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        app.state.settings = settings
+        app.state.account_store = store
+        app.state.audit = audit_log
+        app.state.runtime_config = runtime_config
+        app.state.fewshot_store = fewshot_store
+        yield
+        store.close()
+        runtime_config.close()
+
+    app = FastAPI(title="AIYYKF", lifespan=lifespan)
+    # 挂在 lifespan 之外：TestClient 直用（不进 lifespan）时也可见
+    app.state.fewshot_store = fewshot_store
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_handler(
+        request: Request, exc: RequestValidationError
+    ) -> JSONResponse:
+        import secrets as _s
+
+        return JSONResponse(
+            status_code=422,
+            content={
+                "error": {
+                    "code": "VALIDATION_ERROR",
+                    "message": "请求字段不合法",
+                    "trace_id": _s.token_hex(8),
+                    "retryable": False,
+                    "safe_details": {"fields": [e.get("loc") for e in exc.errors()]},
+                }
+            },
+        )
+
+    @app.get("/health/live")
+    def live() -> dict[str, str]:
+        return {"status": "alive"}
+
+    @app.get("/health/ready")
+    def ready() -> JSONResponse:
+        from .core.runtime_config import resolve_model_settings
+
+        resolved = resolve_model_settings(runtime_config)
+        deps = settings.dependency_status(
+            model_api_key=resolved.api_key,
+            model_name=resolved.model,
+        )
+        missing = sorted(name for name, ok in deps.items() if not ok)
+        if missing:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "status": "not_ready",
+                    "missing": missing,
+                    "dependencies": deps,
+                },
+            )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "status": "ready",
+                "missing": [],
+                "dependencies": deps,
+            },
+        )
+
+    from .api.auth import build_auth_router
+    from .api.runs import build_runs_router
+    from .api.analysis import build_analysis_router
+    from .api.knowledge import build_knowledge_router
+    from .api.admin_config import build_admin_config_router
+    from .api.admin_settings import build_admin_settings_router
+    from .api.feedback import build_feedback_router
+    from .core.releases import ReleaseService
+    from .improvement.evaluation import EvaluationStore
+    from .improvement.feedback import FeedbackService
+    from .improvement.preferences import PreferenceService
+
+    evaluation_store = EvaluationStore()
+    from .improvement.evaluation import load_eval_evidence
+
+    # real on-disk eval runs become activatable evidence (restart-stable)
+    load_eval_evidence(
+        evaluation_store, settings.root / "reports" / "eval", settings.root / "eval"
+    )
+    release_service = ReleaseService(evaluation_store=evaluation_store)
+    feedback_service = FeedbackService()
+    preference_service = PreferenceService()
+    app.state.evaluation_store = evaluation_store
+    app.state.release_service = release_service
+    app.state.feedback_service = feedback_service
+    app.state.preference_service = preference_service
+
+    app.include_router(build_auth_router(store, audit_log))
+    app.include_router(build_runs_router(store, audit_log))
+    app.include_router(build_analysis_router(store, audit_log))
+    app.include_router(build_knowledge_router(store, audit_log))
+    # MCP 化问数（P1-7）：/mcp JSON-RPC，任意 MCP 客户端可调受控查询
+    from .api.mcp import build_mcp_router
+
+    app.include_router(build_mcp_router(store, audit_log))
+    app.include_router(build_admin_config_router(store, audit_log, release_service))
+    app.include_router(build_admin_settings_router(store, audit_log, runtime_config))
+    app.include_router(
+        build_feedback_router(store, audit_log, feedback_service, preference_service)
+    )
+    from .api.threads import build_threads_router
+    from .api.admin_datasets import build_admin_datasets_router
+    from .api.admin_evaluations import build_admin_evaluations_router
+    from .data.jobs import JobStore
+
+    def _current_dataset_tuple() -> tuple[Path, str]:
+        return (
+            getattr(app.state, "business_db_path", settings.root / "var"),
+            str(getattr(app.state, "dataset_id", "toy-lifecycle-v1")),
+        )
+
+    app.include_router(
+        build_threads_router(store, audit_log, settings.root, _current_dataset_tuple)
+    )
+
+    job_store = JobStore()
+
+    def _switch_dataset(db_path, dataset_id: str) -> None:
+        # 激活后新请求即读取新库（app.state 每请求解析）
+        app.state.business_db_path = db_path
+        app.state.dataset_id = dataset_id
+
+    app.include_router(
+        build_admin_datasets_router(
+            store, audit_log, job_store, runtime_config, settings.root, _switch_dataset
+        )
+    )
+
+    def _current_dataset() -> tuple[Path, str]:
+        return (
+            getattr(app.state, "business_db_path", settings.root / "var"),
+            str(getattr(app.state, "dataset_id", "toy-lifecycle-v1")),
+        )
+
+    app.include_router(
+        build_admin_evaluations_router(
+            store, audit_log, evaluation_store, runtime_config, settings.root, _current_dataset
+        )
+    )
+
+    return app
+
+
+def create_app_factory() -> FastAPI:
+    """Uvicorn --factory entry: build app from environment/root settings."""
+    import os
+
+    settings = _settings_from_env()
+    app = create_app(settings)
+    root = Path(os.environ.get("AIYYKF_ROOT") or Path.cwd())
+    # 激活指针优先（runtime_config），否则回退内置演示集
+    from .core.runtime_config import RuntimeConfigStore
+
+    rc = RuntimeConfigStore(root / "var" / "app_state.sqlite")
+    active = rc.get("active_dataset")
+    rc.close()
+    candidates = ([active] if active else []) + ["retail-demo-v1", "toy-lifecycle-v1"]
+    for dataset_id in candidates:
+        if not dataset_id:
+            continue
+        candidate = root / "var" / dataset_id / "business.sqlite"
+        if candidate.exists():
+            app.state.business_db_path = candidate
+            app.state.dataset_id = dataset_id
+            break
+    return app
+
+
+def _settings_from_env() -> Settings:
+    import os
+
+    root = Path(os.environ.get("AIYYKF_ROOT") or Path.cwd())
+    host = os.environ.get("AIYYKF_API_HOST") or "127.0.0.1"
+    port = int(os.environ.get("AIYYKF_API_PORT") or "8765")
+    return Settings(root=root, api_host=host, api_port=port)
+
+
+def run() -> None:
+    """CLI entry: bind 127.0.0.1 with configured port."""
+    import uvicorn
+
+    settings = _settings_from_env()
+    uvicorn.run(
+        create_app(settings),
+        host=settings.api_host,
+        port=settings.api_port,
+    )
+
+
+if __name__ == "__main__":
+    run()

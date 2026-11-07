@@ -1,0 +1,259 @@
+"""Runtime model/embedding config: admin overrides over env (T-settings).
+
+Precedence per field: admin DB override (app_state.sqlite ``runtime_config``)
+> environment variable > empty default. Consumers construct clients per
+request, so a saved override takes effect on the next call without restart.
+
+Secret values (``*.api_key``) never leave this module except when building
+clients; API views expose ``api_key_set`` + a short mask only.
+"""
+
+from __future__ import annotations
+
+import os
+import sqlite3
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS runtime_config (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    is_secret INTEGER NOT NULL DEFAULT 0,
+    updated_by TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL
+);
+"""
+
+MODEL_API_KEY = "model.api_key"
+MODEL_BASE_URL = "model.base_url"
+MODEL_NAME = "model.name"
+EMBEDDING_PROVIDER = "embedding.provider"
+EMBEDDING_BASE_URL = "embedding.base_url"
+EMBEDDING_API_KEY = "embedding.api_key"
+EMBEDDING_MODEL = "embedding.model"
+
+MODEL_KEYS = (MODEL_API_KEY, MODEL_BASE_URL, MODEL_NAME)
+EMBEDDING_KEYS = (
+    EMBEDDING_PROVIDER,
+    EMBEDDING_BASE_URL,
+    EMBEDDING_API_KEY,
+    EMBEDDING_MODEL,
+)
+
+_SECRET_KEYS = {MODEL_API_KEY, EMBEDDING_API_KEY}
+
+# admin key -> env var (env stays the bootstrap fallback, never overwritten)
+_ENV_MAP = {
+    MODEL_API_KEY: "AIYYKF_MODEL_API_KEY",
+    MODEL_BASE_URL: "AIYYKF_MODEL_BASE_URL",
+    MODEL_NAME: "AIYYKF_MODEL_NAME",
+    EMBEDDING_PROVIDER: "AIYYKF_EMBEDDING_PROVIDER",
+    EMBEDDING_BASE_URL: "AIYYKF_EMBEDDING_BASE_URL",
+    EMBEDDING_API_KEY: "AIYYKF_EMBEDDING_API_KEY",
+    EMBEDDING_MODEL: "AIYYKF_EMBEDDING_MODEL",
+}
+
+
+class RuntimeConfigError(ValueError):
+    """Invalid runtime config value (bad URL, inconsistent fields)."""
+
+
+def mask_secret(value: str) -> str:
+    """Short display mask; never reveal enough to reuse the key."""
+    if not value:
+        return ""
+    if len(value) <= 8:
+        return "***"
+    return f"{value[:3]}***{value[-4:]}"
+
+
+@dataclass(frozen=True)
+class ModelSettings:
+    """Resolved text-model connection settings."""
+
+    api_key: str = ""
+    base_url: str = ""
+    model: str = ""
+    sources: dict[str, str] = field(default_factory=dict)  # field -> db|env|default
+
+    @property
+    def mode(self) -> str:
+        return "real" if self.api_key else "stub"
+
+    def as_gateway_kwargs(self) -> dict[str, str | None]:
+        """Feed ModelGateway without bypassing its own env/default fallback."""
+        return {
+            "api_key": self.api_key or None,
+            "base_url": self.base_url or None,
+            "model": self.model or None,
+        }
+
+
+@dataclass(frozen=True)
+class EmbeddingSettings:
+    """Resolved embedding connection settings (provider '' = auto)."""
+
+    provider: str = ""
+    base_url: str = ""
+    api_key: str = ""
+    model: str = ""
+    sources: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def forced_hash(self) -> bool:
+        return self.provider.strip().lower() in {"hash", "hash-v1"}
+
+    @property
+    def effective_profile(self) -> str:
+        """Profile label without building the client (labels only, no calls)."""
+        if self.forced_hash or not (self.base_url and self.model):
+            return "hash-v1"
+        return f"openai-compatible/{self.model}"
+
+    @property
+    def production_quality(self) -> bool:
+        return self.effective_profile != "hash-v1"
+
+
+class RuntimeConfigStore:
+    """SQLite-backed admin overrides; additive table in app_state.sqlite."""
+
+    def __init__(self, db_path: Path | str | None = None) -> None:
+        self._db_path = Path(db_path) if db_path else None
+        self._conn: sqlite3.Connection | None = None
+        if self._db_path is not None:
+            self._open(self._db_path)
+
+    @classmethod
+    def from_root(cls, root: Path | str) -> "RuntimeConfigStore":
+        return cls(Path(root) / "var" / "app_state.sqlite")
+
+    def _open(self, db_path: Path) -> None:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.executescript(_SCHEMA)
+        self._conn.commit()
+
+    def _require_conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            raise RuntimeError("RuntimeConfigStore has no db_path")
+        return self._conn
+
+    def get(self, key: str) -> str | None:
+        row = self._require_conn().execute(
+            "SELECT value FROM runtime_config WHERE key = ?", (key,)
+        ).fetchone()
+        return None if row is None else row["value"]
+
+    def set(self, key: str, value: str, updated_by: str = "") -> None:
+        if not value:
+            raise RuntimeConfigError("empty value; use clear() to remove an override")
+        conn = self._require_conn()
+        conn.execute(
+            """
+            INSERT INTO runtime_config (key, value, is_secret, updated_by, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+                value = excluded.value,
+                is_secret = excluded.is_secret,
+                updated_by = excluded.updated_by,
+                updated_at = excluded.updated_at
+            """,
+            (
+                key,
+                value,
+                1 if key in _SECRET_KEYS else 0,
+                updated_by,
+                datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            ),
+        )
+        conn.commit()
+
+    def clear(self, key: str) -> bool:
+        """Remove one override (falls back to env). Returns True if it existed."""
+        conn = self._require_conn()
+        cur = conn.execute("DELETE FROM runtime_config WHERE key = ?", (key,))
+        conn.commit()
+        return cur.rowcount > 0
+
+    def snapshot(self) -> dict[str, str]:
+        rows = self._require_conn().execute(
+            "SELECT key, value FROM runtime_config"
+        ).fetchall()
+        return {r["key"]: r["value"] for r in rows}
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+
+
+def _resolve_field(key: str, db_value: str | None) -> tuple[str, str]:
+    if db_value:  # stored "" never happens (set() rejects, clear() deletes)
+        return db_value, "db"
+    env_value = os.environ.get(_ENV_MAP.get(key, ""), "").strip()
+    if env_value:
+        return env_value, "env"
+    return "", "default"
+
+
+def _resolve_many(
+    keys: tuple[str, ...], overrides: dict[str, str] | None
+) -> tuple[list[str], dict[str, str]]:
+    db = overrides if overrides is not None else {}
+    values: list[str] = []
+    sources: dict[str, str] = {}
+    for key in keys:
+        value, source = _resolve_field(key, db.get(key))
+        values.append(value)
+        sources[key] = source
+    return values, sources
+
+
+def resolve_model_settings(
+    store: RuntimeConfigStore | None,
+) -> ModelSettings:
+    """DB > env > empty. ``store=None`` degrades to env-only (scripts/tests)."""
+    overrides = store.snapshot() if store is not None else None
+    (api_key, base_url, model), sources = _resolve_many(
+        MODEL_KEYS, overrides
+    )
+    return ModelSettings(
+        api_key=api_key, base_url=base_url, model=model, sources=sources
+    )
+
+
+def resolve_embedding_settings(
+    store: RuntimeConfigStore | None,
+) -> EmbeddingSettings:
+    overrides = store.snapshot() if store is not None else None
+    (provider, base_url, api_key, model), sources = _resolve_many(
+        EMBEDDING_KEYS, overrides
+    )
+    return EmbeddingSettings(
+        provider=provider, base_url=base_url, api_key=api_key, model=model,
+        sources=sources,
+    )
+
+
+def validate_model_overrides(overrides: dict[str, str]) -> None:
+    """Save-time checks for the admin payload (absent fields not validated)."""
+    if "base_url" in overrides and overrides["base_url"]:
+        _check_url(overrides["base_url"])
+
+
+def validate_embedding_overrides(overrides: dict[str, str]) -> None:
+    if "base_url" in overrides and overrides["base_url"]:
+        _check_url(overrides["base_url"])
+    if "provider" in overrides and overrides["provider"] not in {"", "auto", "hash"}:
+        raise RuntimeConfigError(
+            'embedding.provider 仅支持 "auto" 或 "hash"（强制本地回退）'
+        )
+
+
+def _check_url(url: str) -> None:
+    if not (url.startswith("http://") or url.startswith("https://")):
+        raise RuntimeConfigError(f"base_url 必须以 http:// 或 https:// 开头: {url[:40]}")

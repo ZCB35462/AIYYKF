@@ -1,0 +1,112 @@
+"""Public contracts and business projection (T02)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from .identity import Identity
+from .settings import Budget
+
+
+RunStateLiteral = Literal[
+    "running",
+    "needs_clarification",
+    "completed",
+    "denied",
+    "budget_exceeded",
+    "failed",
+    "cancelled",
+    "interrupted",
+    "stale",
+]
+
+
+class RequestContext(BaseModel):
+    """Per-request authorization + budget. Snapshot does not grant rights."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    identity: Identity
+    release_id: str | None = None
+    trace_id: str
+    deadline: float | None = None
+    budget: Budget = Field(default_factory=Budget)
+
+
+class ErrorBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str
+    message: str
+    trace_id: str
+    retryable: bool = False
+    safe_details: dict[str, Any] = Field(default_factory=dict)
+
+
+class RunView(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    run_id: str
+    thread_id: str | None = None
+    workspace: Literal["analysis", "knowledge"]
+    state: RunStateLiteral
+    current_action: str | None = None
+    result_id: str | None = None
+    release_id: str | None = None
+    trace_id: str
+    revision: int = 1
+
+
+class AnalysisResult(BaseModel):
+    """Business analysis result. Technical fields live only server-side."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    result_id: str
+    run_id: str
+    query_hash: str
+    dataset_id: str
+    catalog_version: str
+    metric_definitions: dict[str, str]
+    rows: list[dict[str, Any]]
+    totals: dict[str, Any]
+    period_or_as_of: dict[str, Any]
+    scope_summary: str
+    data_cutoff: str
+    status: Literal["completed", "no_data", "insufficient_evidence", "conflict"]
+    limitations: list[str] = Field(default_factory=list)
+    record_refs: list[str] = Field(default_factory=list)
+    # internal technical fields — stripped before business projection
+    compiled_sql: str | None = None
+    sql_params: dict[str, Any] | None = None
+    system_prompt: str | None = None
+
+
+_BUSINESS_RESULT_FIELDS = (
+    "result_id",
+    "run_id",
+    "query_hash",
+    "dataset_id",
+    "catalog_version",
+    "metric_definitions",
+    "rows",
+    "totals",
+    "period_or_as_of",
+    "scope_summary",
+    "data_cutoff",
+    "status",
+    "limitations",
+    "record_refs",
+)
+
+
+def project_business_result(result: AnalysisResult, identity: Identity) -> dict[str, Any]:
+    """Strip technical fields for ordinary business readers."""
+    data = result.model_dump()
+    projected = {k: data[k] for k in _BUSINESS_RESULT_FIELDS if k in data}
+    # Technical roles may see a SQL hint only when explicitly granted.
+    if "view_technical_meta" in identity.capabilities:
+        projected["compiled_sql"] = data.get("compiled_sql")
+    return projected

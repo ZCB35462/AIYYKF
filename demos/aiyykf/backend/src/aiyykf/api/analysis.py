@@ -1,0 +1,606 @@
+"""Analysis HTTP API: controlled query + render (T08)."""
+
+from __future__ import annotations
+
+import json
+import secrets
+from pathlib import Path
+from typing import Any, Literal
+
+from fastapi import APIRouter, Cookie, Header, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..analysis.compiler import CompileError
+from ..analysis.comparison import Comparability, evaluate_change
+from ..analysis.executor import query_metrics
+from ..analysis.query_spec import ValidationException
+from ..analysis.render import (
+    ModelClaim,
+    RenderError,
+    ResultFact,
+    build_export_payload,
+    render_analysis,
+)
+from ..core.audit import AuditLog
+from ..core.identity import AccessDenied, AccountStore
+
+SESSION_COOKIE = "session"
+
+
+class PeriodModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    start: str
+    end: str
+    tz: str = "Asia/Shanghai"
+
+
+class ClaimIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["explain", "compare", "next_step", "caution"] = "explain"
+    text: str = ""
+    result_refs: list[str] = Field(default_factory=list)
+    metric_ids: list[str] = Field(default_factory=list)
+
+
+class AnalysisQueryIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    metric_ids: list[str]
+    period: PeriodModel | None = None
+    as_of: str | None = None
+    group_by: list[str] = Field(default_factory=list)
+    filters: list[dict[str, Any]] = Field(default_factory=list)
+    claims: list[ClaimIn] = Field(default_factory=list)
+    limit: int = 20
+
+
+class ComparabilityIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    same_scope: bool
+    same_metric: bool
+    same_snapshot: bool
+    complete_periods: bool
+    quality_ok: bool
+
+
+class ChangeHintIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # QA 回归（ISSUE-2）：缺 base/current 属业务输入，交给服务层判 not_applicable
+    base_cents: int | None = None
+    current_cents: int | None = None
+    comparability: ComparabilityIn
+
+
+def _default_catalog_path() -> Path:
+    # backend/src/aiyykf/api/analysis.py → demos/aiyykf/assets/catalogs/metrics-v1.yaml
+    return Path(__file__).resolve().parents[4] / "assets" / "catalogs" / "metrics-v1.yaml"
+
+
+def _err(code: str, message: str, status: int) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content={
+            "error": {
+                "code": code,
+                "message": message,
+                "trace_id": secrets.token_hex(8),
+                "retryable": False,
+                "safe_details": {},
+            }
+        },
+    )
+
+
+class HistoryTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class AskIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str
+    # 指代消解：最近问答（≤6 轮），注入模型上下文
+    history: list[HistoryTurn] = Field(default_factory=list)
+    # None (omitted) → follow resolved admin/env config; False → force stub;
+    # True → force real (falls back to stub with used_stub_model=true when no key).
+    use_real_model: bool | None = None
+
+
+def _tool_summaries(final: dict[str, Any]) -> list[dict[str, Any]]:
+    # The graph emits tool events under `observations` only — keep the legacy
+    # `tool_pairs` lookup as a tolerated alias but never gate on its presence.
+    events = final.get("observations") or final.get("tool_pairs") or []
+    return [
+        {
+            "tool": o.get("tool"),
+            "status": o.get("status"),
+            # query_metrics 摘要是业务投影（含期间/分组行，前端画布依赖），
+            # 200 截断会把期间与 rows 截掉 —— 放宽到 4000；其余工具同样对待
+            "summary": str(o.get("summary") or "")[:4000],
+        }
+        for o in events
+        if isinstance(o, dict)
+    ]
+
+
+def _harvest_spec(final: dict[str, Any]) -> dict[str, Any] | None:
+    """从成功 ask 的工具轨迹提取最后一次 query_metrics 的意图参数（few-shot 回收）。"""
+    for o in reversed(final.get("observations") or []):
+        if not isinstance(o, dict) or o.get("tool") != "query_metrics":
+            continue
+        if o.get("status") != "ok":
+            continue
+        try:
+            data = json.loads(str(o.get("summary") or ""))
+        except json.JSONDecodeError:
+            continue
+        spec = data.get("spec")
+        if isinstance(spec, dict) and spec.get("metric_ids"):
+            return spec
+    return None
+
+
+def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
+    router = APIRouter(prefix="/api/analysis", tags=["analysis"])
+
+    def _identity(session: str | None):
+        identity = store.identity_for_session(session)
+        if identity is None:
+            raise AccessDenied("UNAUTHORIZED", "未登录或会话已失效")
+        return identity
+
+    def _db_path(request: Request) -> Path:
+        path = getattr(request.app.state, "business_db_path", None)
+        if not path:
+            raise RenderError("DATASET_MISSING", "业务数据集未配置")
+        return Path(path)
+
+    @router.post("/query")
+    def analysis_query(
+        payload: AnalysisQueryIn,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _identity(session)
+            sess = store.get_session(session)
+            if (
+                not sess
+                or not x_csrf_token
+                or not secrets.compare_digest(x_csrf_token, sess.csrf_token)
+            ):
+                raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+            if "run_analysis" not in identity.capabilities:
+                raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
+
+            from ..core.contracts import RequestContext
+            from ..core.settings import Budget
+
+            ctx = RequestContext(
+                identity=identity,
+                release_id=None,
+                trace_id=secrets.token_hex(8),
+                budget=Budget(),
+            )
+            spec: dict[str, Any] = {
+                "metric_ids": payload.metric_ids,
+                "group_by": payload.group_by,
+                "filters": payload.filters,
+                "order_by": [],
+                "limit": payload.limit,
+            }
+            if payload.period:
+                spec["period"] = payload.period.model_dump()
+            if payload.as_of:
+                spec["as_of"] = payload.as_of
+
+            result = query_metrics(
+                spec,
+                ctx,
+                database_path=_db_path(request),
+                dataset_id=getattr(request.app.state, "dataset_id", "unknown"),
+            )
+            # Build facts from result totals (integer cents)
+            # grouped rows → one fact per (dim tuple, metric)，维度进入渲染
+            group_rows = getattr(result, "rows", None) or []
+            mids = [m for m, v in (result.totals or {}).items() if v is not None]
+            metric_alias = {m.lower(): m for m in mids}
+            facts = []
+            for row in group_rows:
+                dims = {
+                    k: v
+                    for k, v in row.items()
+                    if k != "event_count" and k not in metric_alias
+                }
+                for mid in mids:
+                    val = row.get(mid, row.get(mid.lower()))
+                    if val is None:
+                        continue
+                    facts.append(
+                        ResultFact(
+                            result_id=result.result_id,
+                            metric_id=mid,
+                            value_cents=int(val),
+                            label=result.metric_definitions.get(mid, mid),
+                            dims=dims,
+                        )
+                    )
+            if not facts:
+                facts = [
+                    ResultFact(
+                        result_id=result.result_id,
+                        metric_id=mid,
+                        value_cents=int(val or 0),
+                        label=result.metric_definitions.get(mid, mid),
+                    )
+                    for mid, val in result.totals.items()
+                    if val is not None
+                ]
+            # Claims: auto-bind to this result_id when placeholder "auto"
+            claims = [
+                ModelClaim(
+                    kind=c.kind,
+                    text=c.text,
+                    result_refs=tuple(
+                        result.result_id if r == "auto" else r for r in c.result_refs
+                    ),
+                    metric_ids=tuple(c.metric_ids),
+                )
+                for c in payload.claims
+            ]
+            view = render_analysis(facts, claims, ctx)
+            body = {
+                "result_id": result.result_id,
+                "status": result.status,
+                "kpis": view.kpis,
+                "table_rows": view.table_rows,
+                "chart": view.chart,
+                "change_hint": view.change_hint,
+                "evidence": view.evidence,
+                "display_notes": view.display_notes,
+                "model_text_safe": view.model_text_safe,
+                "requires_manual_review": view.requires_manual_review,
+                "contains_sql": False,
+                "totals": result.totals,
+                # 2026-10-24 产品裁定：技术核对区展示真实执行 SQL（只读、过守卫）；
+                # contains_sql=False 语义不变——模型回答正文仍禁止出现 SQL
+                "sql": result.compiled_sql,
+            }
+            audit.record(
+                action="analysis.query",
+                user_id=identity.user_id,
+                trace_id=ctx.trace_id,
+                outcome=result.status,
+                safe_details={"metrics": payload.metric_ids},
+            )
+            return JSONResponse(status_code=200, content=body)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        except ValidationException as exc:
+            return _err(exc.code, exc.message, 400)
+        except RenderError as exc:
+            return _err(exc.code, exc.message, 400)
+        except CompileError as exc:
+            # QA 回归（ISSUE-1）：坏维度/非法标识等编译拒绝必须 400，不得 500
+            return _err(exc.code, exc.message, 400)
+
+    @router.post("/ask")
+    def ask(
+        payload: AskIn,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _identity(session)
+            sess = store.get_session(session)
+            if (
+                not sess
+                or not x_csrf_token
+                or not secrets.compare_digest(x_csrf_token, sess.csrf_token)
+            ):
+                raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+            if "run_analysis" not in identity.capabilities:
+                raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
+
+            from ..agents.model_gateway import ModelGateway
+            from ..agents.registry import ToolRegistry
+            from ..analysis.graph import run_analysis
+            from ..analysis.tools import register_analysis_tools
+            from ..core.contracts import RequestContext
+            from ..core.settings import Budget
+
+            ctx = RequestContext(
+                identity=identity,
+                release_id=None,
+                trace_id=secrets.token_hex(8),
+                budget=Budget(),
+            )
+            db_path = _db_path(request)
+            catalog = None
+            try:
+                from ..analysis.catalog import load_catalog
+
+                catalog = load_catalog(_default_catalog_path())
+            except Exception:
+                catalog = None
+
+            registry = ToolRegistry()
+            register_analysis_tools(
+                registry,
+                ctx=ctx,
+                database_path=db_path,
+                dataset_id=getattr(request.app.state, "dataset_id", "unknown"),
+                catalog=catalog,
+            )
+            from ..core.runtime_config import resolve_model_settings
+
+            if payload.use_real_model is False:
+                # Explicit offline/demo request — stub gateway regardless of config
+                gateway = ModelGateway()
+            else:
+                gateway = ModelGateway(
+                    **resolve_model_settings(
+                        getattr(request.app.state, "runtime_config", None)
+                    ).as_gateway_kwargs()
+                )
+            # 交付包 V1.1 规则7 + 灰度建议：个人偏好关闭业务推演 → prompt 整块移除推演指令；
+            # 未显式设置时按角色取默认（运营/门店岗默认开，分析师/风控类默认关——
+            # 演示账号无 roles 字段，按 ops_* 约定判运营岗）
+            deduction_enabled = identity.user_id.startswith("ops_")
+            pref_svc = getattr(request.app.state, "preference_service", None)
+            if pref_svc is not None:
+                try:
+                    pv = pref_svc.get_preference(identity, "deduction_enabled")
+                    if pv is not None:
+                        deduction_enabled = pv.value != "off"
+                except Exception:  # noqa: BLE001 — 偏好读取失败不阻塞问答
+                    deduction_enabled = identity.user_id.startswith("ops_")
+            from ..analysis.graph import build_system_prompt
+
+            # few-shot 飞轮（Vanna/SuperSonic 验证的设计）：问句相似的历史
+            # 成功受控查询参数注入 system，模型"抄作业"比自由规划准
+            fewshot_examples: list[dict[str, Any]] = []
+            fewshot_store = getattr(request.app.state, "fewshot_store", None)
+            if fewshot_store is not None:
+                try:
+                    fewshot_examples = fewshot_store.search(payload.question, k=3)
+                except Exception:  # noqa: BLE001 — 例库故障不阻塞问答
+                    fewshot_examples = []
+            system_prompt = build_system_prompt(deduction_enabled)
+            # P1-6 列级描述管理（Dataherald 设计）：维度业务口径进 prompt
+            if catalog is not None:
+                dim_docs = [
+                    f"- {name}（{(meta or {}).get('label', name)}）：{(meta or {}).get('description', '').strip()}"
+                    for name, meta in catalog.dimensions.items()
+                    if isinstance(meta, dict) and (meta or {}).get("description")
+                ]
+                if dim_docs:
+                    system_prompt += (
+                        "\n\n【维度业务口径】\n" + "\n".join(dim_docs)
+                    )
+            if fewshot_examples:
+                ref_lines = "\n".join(
+                    f"- 问：{e['question']}\n  查询参数：{json.dumps(e['spec'], ensure_ascii=False)}"
+                    for e in fewshot_examples
+                )
+                system_prompt += (
+                    "\n\n【相似问题参考（历史成功受控查询，仅供规划参考；"
+                    "必须按当前问题重新规划参数，禁止照搬、禁止编造参考里没有的数据）】\n"
+                    f"{ref_lines}"
+                )
+
+            final = run_analysis(
+                gateway,
+                registry,
+                ctx=ctx,
+                question=payload.question,
+                history=[h.model_dump() for h in payload.history][-6:],
+                system_prompt=system_prompt,
+            )
+            # 收割：成功回答 + 有受控查询意图 → 入例库（按问句去重）
+            if final.get("status") == "completed" and fewshot_store is not None:
+                try:
+                    spec = _harvest_spec(final)
+                    if spec:
+                        fewshot_store.add(payload.question, spec, source="auto")
+                except Exception:  # noqa: BLE001 — 回收失败不影响问答
+                    pass
+            answer = (
+                final.get("display_text")
+                or final.get("content")
+                or ""
+            )
+            body = {
+                "state": final.get("status") or final.get("state") or "completed",
+                "answer": answer,
+                "error": final.get("error"),
+                "facts": final.get("facts") or {},
+                "tool_summaries": _tool_summaries(final),
+                "contains_sql": False,
+                "used_stub_model": gateway.is_stub,
+            }
+            audit.record(
+                action="analysis.ask",
+                user_id=identity.user_id,
+                trace_id=ctx.trace_id,
+                outcome=body["state"],
+                safe_details={"q_len": len(payload.question)},
+            )
+            # 本人历史（/api/threads）：记录失败不影响问答主流程
+            try:
+                store.record_thread(
+                    thread_id=ctx.trace_id,
+                    user_id=identity.user_id,
+                    workspace="analysis",
+                    title=payload.question.strip()[:24],
+                    question=payload.question,
+                    answer=answer,
+                    state=body["state"],
+                    dataset_id=str(
+                        getattr(request.app.state, "dataset_id", "")
+                    ),
+                )
+            except Exception:
+                pass
+            return JSONResponse(status_code=200, content=body)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        except RenderError as exc:
+            return _err(exc.code, exc.message, 400)
+
+    @router.get("/catalog")
+    def catalog(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """指标目录（前端显示中文名）：登录即可读，不含公式与内部字段。"""
+        try:
+            identity = _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        from ..analysis.catalog import load_catalog
+
+        try:
+            cat = load_catalog(_default_catalog_path())
+        except Exception as exc:  # noqa: BLE001 — 目录缺失如实报错
+            return _err("CATALOG_UNAVAILABLE", f"指标目录不可用: {exc}", 503)
+        return JSONResponse(
+            status_code=200,
+            content={
+                "version": cat.version,
+                "metrics": [
+                    {
+                        "metric_id": m.metric_id,
+                        "name": m.name,
+                        "unit": m.unit,
+                        "grain": m.grain,
+                    }
+                    for m in cat.metrics.values()
+                ],
+                "dimensions": sorted(cat.dimensions.keys()),
+            },
+        )
+
+    @router.get("/fewshot")
+    def fewshot_list(
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """few-shot 例库清单（登录即可读）：问句→受控查询参数，展示自学习飞轮。"""
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        fewshot_store = getattr(request.app.state, "fewshot_store", None)
+        if fewshot_store is None:
+            return JSONResponse(status_code=200, content={"examples": [], "count": 0})
+        return JSONResponse(
+            status_code=200,
+            content={"examples": fewshot_store.list_mine(), "count": fewshot_store.count()},
+        )
+
+    @router.get("/semantic")
+    def semantic(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """语义层 API（登录即可读）：指标口径/维度定义可编程消费（对标 Cube 语义层 API 化）。"""
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        from ..analysis.catalog import load_catalog
+
+        try:
+            cat = load_catalog(_default_catalog_path())
+        except Exception as exc:  # noqa: BLE001
+            return _err("CATALOG_UNAVAILABLE", f"指标目录不可用: {exc}", 503)
+        return JSONResponse(
+            status_code=200,
+            content={
+                "version": cat.version,
+                "metrics": [
+                    {
+                        "metric_id": m.metric_id,
+                        "name": m.name,
+                        "unit": m.unit,
+                        "grain": m.grain,
+                        "formula": m.formula if hasattr(m, "formula") else None,
+                        "dimensions": list(m.dimensions),
+                    }
+                    for m in cat.metrics.values()
+                ],
+                "dimensions": [
+                    {"name": name, **(meta or {})} for name, meta in cat.dimensions.items()
+                ],
+            },
+        )
+
+    @router.post("/change-hint")
+    def change_hint(
+        payload: ChangeHintIn,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _identity(session)
+            sess = store.get_session(session)
+            if (
+                not sess
+                or not x_csrf_token
+                or not secrets.compare_digest(x_csrf_token, sess.csrf_token)
+            ):
+                raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+            if "run_analysis" not in identity.capabilities:
+                raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
+            hint = evaluate_change(
+                payload.base_cents,
+                payload.current_cents,
+                Comparability(**payload.comparability.model_dump()),
+            )
+            return JSONResponse(
+                status_code=200,
+                content={
+                    "state": hint.state,
+                    "base_cents": hint.base_cents,
+                    "current_cents": hint.current_cents,
+                    "delta_cents": hint.delta_cents,
+                    "rule": hint.rule,
+                    "reason": hint.reason,
+                },
+            )
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+
+    @router.post("/export")
+    def export(
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _identity(session)
+            if "run_analysis" not in identity.capabilities:
+                raise AccessDenied("ACCESS_DENIED", "无权导出")
+            # re-run last query is client's job; export expects view in body-less GET-like
+            return _err("NOT_IMPLEMENTED", "请通过 /query 获取视图后由前端序列化", 501)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+
+    return router

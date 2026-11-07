@@ -1,0 +1,343 @@
+"""Read-only SQL execution + query_metrics tool (T06).
+
+Amounts stay integer cents in totals/rows; display layers convert to yuan.
+Database path comes from the dataset manifest, never from model/user input.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from ..core.contracts import AnalysisResult, RequestContext
+from ..core.identity import authorize
+from .catalog import MetricCatalog, load_catalog
+from .compiler import (
+    CASH_TABLE,
+    INVENTORY_TABLE,
+    DERIVED_METRICS,
+    CompiledQuery,
+    CompileError,
+    compile_query,
+)
+from .query_spec import QuerySpec, ValidatedSpec, validate_spec
+from .sql_guard import guard_compiled
+
+
+class ExecutionError(Exception):
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
+def _open_readonly(database_path: Path) -> sqlite3.Connection:
+    path = Path(database_path)
+    if not path.exists():
+        raise ExecutionError("DATASET_MISSING", f"数据集不存在: {path.name}")
+    uri = f"file:{path.resolve().as_posix()}?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA query_only=ON")
+    return conn
+
+
+def cents_to_yuan(cents: int | None) -> float | None:
+    """Display helper: integer cents → yuan. Storage never uses this."""
+    if cents is None:
+        return None
+    return cents / 100.0
+
+
+def _eval_derived(metric_id: str, values: dict[str, Any]) -> Any:
+    bases = DERIVED_METRICS[metric_id]
+    if metric_id == "M03":
+        return int(values.get("M01", 0) or 0) - int(values.get("M02", 0) or 0)
+    if metric_id == "M06":
+        denom = values.get("M04", 0) or 0
+        if not denom:
+            return None  # 零分母不适用
+        return int(values.get("M01", 0) or 0) // int(denom)
+    raise ExecutionError("DERIVED_UNSUPPORTED", f"未实现派生指标: {metric_id} (bases={bases})")
+
+
+def _dry_plan(conn: sqlite3.Connection, query: CompiledQuery) -> list[str]:
+    """执行前 EXPLAIN 预检（WrenAI dry-plan 设计借鉴，2026-10-25）。
+
+    返回计划警告（全表扫描等），异常转结构化 CompileError——
+    把 schema/语法类失败从执行期左移到计划期，错误可回喂自愈。
+    """
+    try:
+        cur = conn.execute("EXPLAIN QUERY PLAN " + query.sql, dict(query.params))
+        details = [str(r[-1]) for r in cur.fetchall()]
+    except sqlite3.Error as exc:
+        raise CompileError(
+            "PLAN_FAILED",
+            f"查询计划校验失败: {exc}（请检查期间/维度/筛选条件）",
+        ) from exc
+    warnings: list[str] = []
+    scan_tables = [d for d in details if "SCAN" in d.upper() and "INDEX" not in d.upper()]
+    if len(scan_tables) >= 2:
+        warnings.append("多表全扫描（存在笛卡尔积风险），建议缩小期间或减少维度")
+    elif scan_tables:
+        warnings.append(f"全表扫描: {scan_tables[0]}（建议缩小期间）")
+    return warnings
+
+
+def _run_one(
+    conn: sqlite3.Connection,
+    query: CompiledQuery,
+    row_budget: int,
+) -> list[dict[str, Any]]:
+    params = dict(query.params)
+    # hard row cap from budget — never trust the compiled limit alone
+    limit = params.get("row_limit")
+    if not isinstance(limit, int) or limit < 1:
+        limit = 1
+    params["row_limit"] = min(limit, row_budget)
+    cur = conn.execute(query.sql, params)
+    cols = [d[0] for d in cur.description or []]
+    out: list[dict[str, Any]] = []
+    for row in cur.fetchall():
+        out.append({cols[i]: row[i] for i in range(len(cols))})
+    return out
+
+
+def _merge_metric_value(
+    dest: dict[str, Any],
+    metric_id: str,
+    value: Any,
+) -> None:
+    """C2: additive metrics sum across rows; missing/None ignored."""
+    if value is None:
+        return
+    if metric_id not in dest or dest[metric_id] is None:
+        dest[metric_id] = value
+    else:
+        dest[metric_id] = dest[metric_id] + value
+
+
+def execute_queries(
+    queries: list[CompiledQuery],
+    ctx: RequestContext,
+    *,
+    database_path: Path,
+    dataset_id: str,
+    catalog_version: str,
+    period_or_as_of: dict[str, Any],
+    scope_summary: str,
+    metric_names: dict[str, str] | None = None,
+    requested_metric_ids: tuple[str, ...] | None = None,
+) -> AnalysisResult:
+    """Execute compiled read-only queries and assemble an AnalysisResult."""
+    if not queries:
+        raise ExecutionError("EMPTY_QUERIES", "没有可执行的已编译查询")
+
+    max_exec = ctx.budget.max_sql_executions_per_turn
+    if len(queries) > max_exec:
+        raise ExecutionError(
+            "BUDGET_EXCEEDED",
+            f"SQL 执行预算不足: 需要 {len(queries)} > {max_exec}",
+        )
+
+    # I4: parse + allowlist gate after compile_query, before any sqlite execute.
+    for query in queries:
+        guard_compiled(
+            query.sql,
+            query.params,
+            allowed_tables=query.allowed_tables,
+        )
+
+    row_budget = ctx.budget.max_sql_rows
+    conn = _open_readonly(database_path)
+    plan_warnings: list[str] = []
+    try:
+        # dry-plan 预检（P0-2）：EXPLAIN 先行，计划失败/风险在执行前暴露
+        for query in queries:
+            plan_warnings.extend(_dry_plan(conn, query))
+        totals: dict[str, Any] = {}
+        derived_ids: list[str] = []
+        sql_parts: list[str] = []
+        params_dump: dict[str, Any] = {}
+        event_count = 0
+        fact_results: list[tuple[CompiledQuery, list[dict[str, Any]]]] = []
+
+        for qi, query in enumerate(queries):
+            sql_parts.append(query.sql)
+            for k, v in query.params.items():
+                params_dump[f"q{qi}.{k}"] = v
+            derived_ids.extend(query.derived_metric_ids)
+            rows = _run_one(conn, query, row_budget)
+            fact_results.append((query, rows))
+            for row in rows:
+                event_count += int(row.get("event_count") or 0)
+                for mid in query.metric_ids:
+                    alias = mid.lower()
+                    if alias in row:
+                        _merge_metric_value(totals, mid, row[alias])
+
+        # derived metrics from base totals
+        for mid in dict.fromkeys(derived_ids):
+            totals[mid] = _eval_derived(mid, totals)
+
+        # rebuild rows as business dicts when grouping was requested
+        group_by: tuple[str, ...] = ()
+        for query in queries:
+            if query.group_by:
+                group_by = query.group_by
+                break
+
+        business_rows: list[dict[str, Any]] = []
+        if group_by:
+            # I3: outer-align metrics across fact queries on group_by dim tuples.
+            aligned: dict[tuple[Any, ...], dict[str, Any]] = {}
+            key_order: list[tuple[Any, ...]] = []
+            for query, rows in fact_results:
+                for row in rows:
+                    key = tuple(row.get(dim) for dim in group_by)
+                    slot = aligned.get(key)
+                    if slot is None:
+                        slot = {dim: row.get(dim) for dim in group_by}
+                        slot["event_count"] = 0
+                        aligned[key] = slot
+                        key_order.append(key)
+                    for mid in query.metric_ids:
+                        alias = mid.lower()
+                        if alias in row:
+                            _merge_metric_value(slot, mid, row[alias])
+                    slot["event_count"] = int(slot.get("event_count") or 0) + int(
+                        row.get("event_count") or 0
+                    )
+
+            for key in key_order:
+                slot = aligned[key]
+                item: dict[str, Any] = {dim: slot.get(dim) for dim in group_by}
+                for mid in (requested_metric_ids or tuple(sorted(totals))):
+                    if mid in DERIVED_METRICS:
+                        # I3: derived from merged base values after alignment
+                        item[mid] = _eval_derived(mid, slot)
+                    else:
+                        # outer-align: fact family with no row for this key → 0
+                        item[mid] = slot.get(mid, 0)
+                item["event_count"] = slot.get("event_count", 0)
+                business_rows.append(item)
+
+        requested = requested_metric_ids or tuple(sorted(totals))
+        ordered_totals = {mid: totals.get(mid) for mid in requested}
+        for mid in requested:
+            if mid not in ordered_totals or ordered_totals[mid] is None:
+                ordered_totals[mid] = 0 if mid not in DERIVED_METRICS else _eval_derived(mid, totals)
+
+        status = "no_data" if event_count == 0 else "completed"
+        limitations: list[str] = []
+        if status == "no_data":
+            limitations.append("所选期间/时点无匹配事件（非实际零业务值）")
+        # dry-plan 计划警告随结果透出（提示层，不作废查询）
+        limitations.extend(plan_warnings[:2])
+
+        return AnalysisResult(
+            result_id=f"res-{uuid.uuid4().hex[:16]}",
+            run_id=ctx.trace_id,
+            query_hash="|".join(q.query_hash for q in queries),
+            dataset_id=dataset_id,
+            catalog_version=catalog_version,
+            metric_definitions=dict(metric_names or {}),
+            rows=business_rows,
+            totals=ordered_totals,
+            period_or_as_of=dict(period_or_as_of),
+            scope_summary=scope_summary,
+            data_cutoff=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            status=status,  # type: ignore[arg-type]
+            limitations=limitations,
+            compiled_sql=";\n".join(sql_parts) if sql_parts else None,
+            sql_params=params_dump,
+        )
+    finally:
+        conn.close()
+
+
+def query_metrics(
+    spec: QuerySpec | dict[str, Any],
+    ctx: RequestContext,
+    *,
+    database_path: Path,
+    dataset_id: str,
+    catalog: MetricCatalog | None = None,
+) -> AnalysisResult:
+    """Controlled query tool: QuerySpec → validated compile → read-only execute.
+
+    Returns AnalysisResult (business contract). Internal SQL lives on the result
+    only for ops and is stripped by project_business_result().
+    """
+    if catalog is None:
+        from pathlib import Path as _Path
+
+        default_path = (
+            _Path(__file__).resolve().parents[4]
+            / "assets"
+            / "catalogs"
+            / "metrics-v1.yaml"
+        )
+        catalog = load_catalog(default_path)
+
+    # C1: capability check at tool boundary — model cannot skip authorization.
+    authorize(ctx.identity, "run_analysis")
+
+    if isinstance(spec, dict):
+        spec = QuerySpec(**spec)
+
+    validated: ValidatedSpec = validate_spec(spec, ctx, catalog=catalog)
+    # 库表探测：dim_* 表存在才 JOIN 出中文名；事实表实际列决定新维度可用性
+    # （toy/老 schema 无 v2 维度列 → 编译期 DIM_UNAVAILABLE 400，不留到执行期 500）
+    conn_probe = _open_readonly(database_path)
+    try:
+        cur = conn_probe.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name IN ('dim_region','dim_branch','dim_store','dim_sku')"
+        )
+        dim_tables = frozenset(r[0] for r in cur.fetchall())
+        fact_columns: dict[str, frozenset[str]] = {}
+        for table in (CASH_TABLE, INVENTORY_TABLE):
+            cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
+            fact_columns[table] = frozenset(cols)
+    finally:
+        conn_probe.close()
+    queries = compile_query(
+        validated, dim_tables=dim_tables, fact_columns=fact_columns
+    )
+
+    metric_names = {
+        mid: catalog.get(mid).name
+        for mid in validated.metric_ids
+        if mid in catalog.metrics
+    }
+    # Truthful summary: scopes are enforced via SQL region_code IN (...)
+    scope_summary = (
+        "region_code IN [" + ", ".join(validated.scope_data) + "] (enforced in SQL)"
+        if "CN-ALL" not in validated.scope_data and "*" not in validated.scope_data
+        else "全部地区（CN-ALL 全局范围）"
+    )
+
+    return execute_queries(
+        queries,
+        ctx,
+        database_path=database_path,
+        dataset_id=dataset_id,
+        catalog_version=validated.catalog_version,
+        period_or_as_of=validated.period or {"as_of": validated.as_of},
+        scope_summary=scope_summary,
+        metric_names=metric_names,
+        requested_metric_ids=validated.metric_ids,
+    )
+
+
+__all__ = [
+    "ExecutionError",
+    "execute_queries",
+    "query_metrics",
+    "cents_to_yuan",
+    "CompiledQuery",
+]

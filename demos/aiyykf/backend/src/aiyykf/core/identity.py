@@ -1,0 +1,354 @@
+"""Identity, sessions, scrypt accounts, authorize() (T02). App_state SQLite persist."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import os
+import secrets
+import sqlite3
+from pathlib import Path
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class AccessDenied(Exception):
+    def __init__(self, code: str = "ACCESS_DENIED", message: str = "无权访问") -> None:
+        self.code = code
+        self.message = message
+        super().__init__(message)
+
+
+class Identity(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    user_id: str
+    capabilities: frozenset[str] = Field(default_factory=frozenset)
+    data_scopes: frozenset[str] = Field(default_factory=frozenset)
+    doc_scopes: frozenset[str] = Field(default_factory=frozenset)
+    grant_revision: int = 1
+
+    def has_capability(self, capability: str) -> bool:
+        return capability in self.capabilities
+
+
+def authorize(identity: Identity, capability: str, *, resource: str | None = None) -> None:
+    """Raise AccessDenied unless capability and (optional) scope match."""
+    if not identity.has_capability(capability):
+        raise AccessDenied("ACCESS_DENIED", f"缺少能力: {capability}")
+
+    if resource is None:
+        return
+
+    if ":" not in resource:
+        raise AccessDenied("INVALID_RESOURCE", "资源标识无效")
+    kind, _, scope = resource.partition(":")
+    if kind == "dataset":
+        if scope not in identity.data_scopes and "*" not in identity.data_scopes:
+            raise AccessDenied("SCOPE_DENIED", f"无数据范围: {scope}")
+    elif kind == "doc":
+        if scope not in identity.doc_scopes and "*" not in identity.doc_scopes:
+            raise AccessDenied("SCOPE_DENIED", f"无文档范围: {scope}")
+
+
+def hash_password(password: str, *, salt: bytes | None = None) -> str:
+    salt = salt or os.urandom(16)
+    digest = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1)
+    return f"scrypt${salt.hex()}${digest.hex()}"
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        scheme, salt_hex, digest_hex = stored.split("$")
+    except ValueError:
+        return False
+    if scheme != "scrypt":
+        return False
+    salt = bytes.fromhex(salt_hex)
+    expected = bytes.fromhex(digest_hex)
+    actual = hashlib.scrypt(password.encode("utf-8"), salt=salt, n=2**14, r=8, p=1)
+    return hmac.compare_digest(actual, expected)
+
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts (
+    user_id TEXT PRIMARY KEY,
+    password_hash TEXT NOT NULL,
+    capabilities TEXT NOT NULL,
+    data_scopes TEXT NOT NULL,
+    doc_scopes TEXT NOT NULL,
+    grant_revision INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    csrf_token TEXT NOT NULL,
+    grant_revision INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES accounts(user_id)
+);
+CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS threads (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    thread_id TEXT NOT NULL UNIQUE,
+    user_id TEXT NOT NULL,
+    workspace TEXT NOT NULL,
+    title TEXT NOT NULL,
+    question TEXT NOT NULL,
+    answer TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT '',
+    dataset_id TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
+);
+CREATE INDEX IF NOT EXISTS idx_threads_user ON threads(user_id, id DESC);
+"""
+
+
+def _encode_set(values: frozenset[str] | set[str]) -> str:
+    return ",".join(sorted(values))
+
+
+def _decode_set(raw: str) -> frozenset[str]:
+    if not raw:
+        return frozenset()
+    return frozenset(x for x in raw.split(",") if x)
+
+
+class AccountStore:
+    """SQLite-backed accounts/sessions (app_state.sqlite)."""
+
+    def __init__(self, db_path: Path | str | None = None) -> None:
+        self._db_path = Path(db_path) if db_path else None
+        self._conn: sqlite3.Connection | None = None
+        if self._db_path is not None:
+            self._open(self._db_path)
+
+    def _open(self, db_path: Path) -> None:
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.executescript(_SCHEMA)
+        # 轻量迁移：已有 threads 表补 dataset_id 列
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(threads)")}
+        if "dataset_id" not in cols:
+            self._conn.execute(
+                "ALTER TABLE threads ADD COLUMN dataset_id TEXT NOT NULL DEFAULT ''"
+            )
+        self._conn.commit()
+
+    def _require_conn(self) -> sqlite3.Connection:
+        if self._conn is None:
+            raise RuntimeError("AccountStore has no db_path (in-memory not supported for persist)")
+        return self._conn
+
+    def close(self) -> None:
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+
+    def seed_demo_accounts(self) -> None:
+        demo = {
+            "ops_east": ("demo-ops-east", {"CN-EAST"}, set()),
+            "ops_west": ("demo-ops-west", {"CN-WEST"}, set()),
+            "content_editor": ("demo-content", set(), {"*"}),
+            "technical_reviewer": ("demo-tech", set(), set()),
+            "permission_admin": ("demo-admin", {"*"}, set()),
+        }
+        conn = self._require_conn()
+        for user_id, (password, data_scopes, doc_scopes) in demo.items():
+            caps = _expand_caps(user_id)
+            conn.execute(
+                """
+                INSERT INTO accounts(user_id, password_hash, capabilities, data_scopes, doc_scopes, grant_revision)
+                VALUES (?,?,?,?,?,1)
+                ON CONFLICT(user_id) DO NOTHING
+                """,
+                (
+                    user_id,
+                    hash_password(password),
+                    _encode_set(frozenset(caps)),
+                    _encode_set(frozenset(data_scopes)),
+                    _encode_set(frozenset(doc_scopes)),
+                ),
+            )
+        conn.execute(
+            "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('seeded_at', datetime('now'))"
+        )
+        conn.commit()
+
+    def _load_identity(self, user_id: str) -> Identity | None:
+        conn = self._require_conn()
+        row = conn.execute(
+            "SELECT * FROM accounts WHERE user_id=?", (user_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Identity(
+            user_id=row["user_id"],
+            capabilities=_decode_set(row["capabilities"]),
+            data_scopes=_decode_set(row["data_scopes"]),
+            doc_scopes=_decode_set(row["doc_scopes"]),
+            grant_revision=row["grant_revision"],
+        )
+
+    # ---- threads（/history 本人问答记录） ------------------------------------
+
+    def record_thread(
+        self,
+        *,
+        thread_id: str,
+        user_id: str,
+        workspace: str,
+        title: str,
+        question: str,
+        answer: str,
+        state: str,
+        dataset_id: str = "",
+    ) -> None:
+        conn = self._require_conn()
+        conn.execute(
+            """
+            INSERT INTO threads(thread_id, user_id, workspace, title, question, answer, state, dataset_id)
+            VALUES (?,?,?,?,?,?,?,?)
+            ON CONFLICT(thread_id) DO UPDATE SET
+                answer=excluded.answer, state=excluded.state, dataset_id=excluded.dataset_id
+            """,
+            (thread_id, user_id, workspace, title, question, answer, state, dataset_id),
+        )
+        conn.commit()
+
+    def list_threads(self, user_id: str, limit: int = 50) -> list[dict]:
+        conn = self._require_conn()
+        rows = conn.execute(
+            """
+            SELECT thread_id, user_id, workspace, title, question, state, dataset_id, created_at
+            FROM threads WHERE user_id=? ORDER BY id DESC LIMIT ?
+            """,
+            (user_id, int(limit)),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
+    def get_thread(self, thread_id: str, user_id: str) -> dict | None:
+        conn = self._require_conn()
+        row = conn.execute(
+            """
+            SELECT thread_id, user_id, workspace, title, question, answer, state, dataset_id, created_at
+            FROM threads WHERE thread_id=? AND user_id=?
+            """,
+            (thread_id, user_id),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def verify_login(self, username: str, password: str) -> Identity | None:
+        conn = self._require_conn()
+        row = conn.execute(
+            "SELECT password_hash FROM accounts WHERE user_id=?", (username,)
+        ).fetchone()
+        if row is None or not verify_password(password, row["password_hash"]):
+            return None
+        return self._load_identity(username)
+
+    def create_session(self, identity: Identity) -> "Session":
+        session = Session(
+            session_id=secrets.token_urlsafe(32),
+            user_id=identity.user_id,
+            csrf_token=secrets.token_urlsafe(24),
+            grant_revision=identity.grant_revision,
+        )
+        conn = self._require_conn()
+        conn.execute(
+            "INSERT INTO sessions(session_id, user_id, csrf_token, grant_revision) VALUES (?,?,?,?)",
+            (session.session_id, session.user_id, session.csrf_token, session.grant_revision),
+        )
+        conn.commit()
+        return session
+
+    def get_session(self, session_id: str | None) -> "Session | None":
+        if not session_id:
+            return None
+        conn = self._require_conn()
+        row = conn.execute(
+            "SELECT * FROM sessions WHERE session_id=?", (session_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return Session(
+            session_id=row["session_id"],
+            user_id=row["user_id"],
+            csrf_token=row["csrf_token"],
+            grant_revision=row["grant_revision"],
+        )
+
+    def identity_for_session(self, session_id: str | None) -> Identity | None:
+        session = self.get_session(session_id)
+        if not session:
+            return None
+        current = self._load_identity(session.user_id)
+        if not current or current.grant_revision != session.grant_revision:
+            self.revoke_session(session_id)
+            return None
+        return current
+
+    def revoke_session(self, session_id: str | None) -> None:
+        if not session_id:
+            return
+        conn = self._require_conn()
+        conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,))
+        conn.commit()
+
+    def revoke_user_grants(self, user_id: str) -> None:
+        conn = self._require_conn()
+        current = self._load_identity(user_id)
+        if not current:
+            return
+        conn.execute(
+            """
+            UPDATE accounts
+            SET capabilities='', data_scopes='', doc_scopes='', grant_revision=grant_revision+1
+            WHERE user_id=?
+            """,
+            (user_id,),
+        )
+        conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+        conn.commit()
+
+
+class Session:
+    def __init__(self, session_id: str, user_id: str, csrf_token: str, grant_revision: int) -> None:
+        self.session_id = session_id
+        self.user_id = user_id
+        self.csrf_token = csrf_token
+        self.grant_revision = grant_revision
+
+
+def _expand_caps(user_id: str) -> set[str]:
+    base = {
+        "ops_east": {
+            "run_analysis",
+            "view_history",
+            "submit_feedback",
+            "view_own_feedback",
+        },
+        "ops_west": {
+            "run_analysis",
+            "view_history",
+            "submit_feedback",
+            "view_own_feedback",
+        },
+        "content_editor": {"edit_documents", "view_documents", "preview_corpus"},
+        "technical_reviewer": {
+            "review_feedback",
+            "view_technical_meta",
+            "run_evaluations",
+        },
+        "permission_admin": {
+            "manage_identities",
+            "manage_grants",
+            "view_technical_meta",
+            "publish_config",
+            "review_feedback",
+        },
+    }
+    return set(base.get(user_id, set()))

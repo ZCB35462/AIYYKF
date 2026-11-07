@@ -1,0 +1,215 @@
+"""MCP server（P1-7，SQLBot fastapi-mcp / Superset v6.1 设计借鉴）。
+
+零依赖自实现：JSON-RPC 2.0 over HTTP POST（MCP Streamable HTTP 的最小子集），
+把受控问数暴露为 MCP 工具——任意 MCP 客户端（Claude/ChatGPT/IDE agent）可调用。
+tools: query_metrics（受控查询）、list_metrics（指标目录）。
+鉴权与业务端点一致：session cookie + X-CSRF-Token。
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+from typing import Any
+
+from fastapi import APIRouter, Cookie, Header, Request
+from fastapi.responses import JSONResponse
+
+from ..analysis.catalog import load_catalog
+from ..core.audit import AuditLog
+from ..core.contracts import RequestContext
+from ..core.identity import AccessDenied, AccountStore, Identity
+from ..core.settings import Budget
+
+
+def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
+    router = APIRouter(prefix="/mcp", tags=["mcp"])
+
+    def _identity(session: str | None) -> Identity:
+        identity = store.identity_for_session(session)
+        if identity is None:
+            raise AccessDenied("UNAUTHORIZED", "未登录或会话已失效")
+        return identity
+
+    def _tools() -> list[dict[str, Any]]:
+        return [
+            {
+                "name": "query_metrics",
+                "description": (
+                    "受控指标查询：按指标+期间+维度分组查经营数据（金额单位分，展示时÷100为元）。"
+                    "period 左闭右开如 {start:'2026-02-01', end:'2026-03-01'}；"
+                    "group_by 可选 ['channel','region','branch','store','sku']。"
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "metric_ids": {"type": "array", "items": {"type": "string"}},
+                        "period": {
+                            "type": "object",
+                            "properties": {
+                                "start": {"type": "string"},
+                                "end": {"type": "string"},
+                                "tz": {"type": "string"},
+                            },
+                        },
+                        "group_by": {"type": "array", "items": {"type": "string"}},
+                        "filters": {"type": "array"},
+                    },
+                    "required": ["metric_ids"],
+                },
+            },
+            {
+                "name": "list_metrics",
+                "description": "列出指标目录（指标中文名/单位/粒度/可用维度）。",
+                "inputSchema": {"type": "object", "properties": {}},
+            },
+        ]
+
+    def _dispatch(request: Request, name: str, args: dict[str, Any], identity: Identity) -> dict[str, Any]:
+        if name == "list_metrics":
+            from pathlib import Path as _Path
+
+            # 与 api/analysis._default_catalog_path 同源：打包 assets 优先，
+            # 避免依赖 app.state.settings（TestClient 不进 lifespan 时不存在）
+            cat_path = _Path(__file__).resolve().parents[4] / "assets" / "catalogs" / "metrics-v1.yaml"
+            cat = load_catalog(cat_path)
+            metrics = [
+                {
+                    "metric_id": m.metric_id,
+                    "name": m.name,
+                    "unit": m.unit,
+                    "grain": m.grain,
+                    "dimensions": list(m.dimensions),
+                }
+                for m in cat.metrics.values()
+            ]
+            return {
+                "content": [{"type": "text", "text": json.dumps(metrics, ensure_ascii=False)}]
+            }
+        if name == "query_metrics":
+            from ..analysis.executor import query_metrics
+
+            ctx = RequestContext(
+                identity=identity,
+                release_id=None,
+                trace_id=secrets.token_hex(8),
+                budget=Budget(),
+            )
+            spec = dict(args)
+            spec.setdefault("filters", [])
+            spec.setdefault("group_by", [])
+            result = query_metrics(
+                spec,
+                ctx,
+                database_path=request.app.state.business_db_path,
+                dataset_id=str(request.app.state.dataset_id),
+            )
+            payload = {
+                "status": result.status,
+                "totals": result.totals,
+                "rows": result.rows[:50],
+                "period": result.period_or_as_of,
+                "limitations": result.limitations,
+                "sql": result.compiled_sql,
+            }
+            return {
+                "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]
+            }
+        raise ValueError(f"unknown tool: {name}")
+
+    @router.post("")
+    async def mcp_endpoint(
+        request: Request,
+        session: str | None = Cookie(default=None, alias="session"),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            body = await request.json()
+            if not isinstance(body, dict):
+                raise ValueError("body must be a JSON object")
+        except Exception as exc:  # noqa: BLE001
+            return _rpc_error(None, -32700, f"parse error: {exc}")
+
+        method = body.get("method")
+        msg_id = body.get("id")
+        try:
+            identity = _identity(session)
+            sess = store.get_session(session)
+            if not sess or not x_csrf_token or not secrets.compare_digest(
+                x_csrf_token, sess.csrf_token
+            ):
+                raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+            if "run_analysis" not in identity.capabilities:
+                raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
+        except AccessDenied as exc:
+            return _rpc_error(msg_id, -32001, f"{exc.code}: {exc.message}")
+
+        if method == "initialize":
+            return JSONResponse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": msg_id,
+                    "result": {
+                        "protocolVersion": "2024-11-05",
+                        "capabilities": {"tools": {}},
+                        "serverInfo": {"name": "aiyykf-mcp", "version": "1.0.0"},
+                    },
+                }
+            )
+        if method == "tools/list":
+            return JSONResponse(
+                {"jsonrpc": "2.0", "id": msg_id, "result": {"tools": _tools()}}
+            )
+        if method == "tools/call":
+            params = body.get("params") or {}
+            audit.record(
+                action="mcp.tools.call",
+                user_id=identity.user_id,
+                trace_id=secrets.token_hex(8),
+                outcome=str(params.get("name") or ""),
+                safe_details={},
+            )
+            try:
+                result = _dispatch(
+                    request,
+                    str(params.get("name") or ""),
+                    dict(params.get("arguments") or {}),
+                    identity,
+                )
+                return JSONResponse({"jsonrpc": "2.0", "id": msg_id, "result": result})
+            except AccessDenied as exc:
+                return JSONResponse(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": msg_id,
+                        "result": {
+                            "content": [{"type": "text", "text": f"无权执行: {exc.message}"}],
+                            "isError": True,
+                        },
+                    }
+                )
+            except Exception as exc:  # noqa: BLE001
+                return JSONResponse(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": msg_id,
+                        "result": {
+                            "content": [{"type": "text", "text": f"工具执行失败: {exc}"}],
+                            "isError": True,
+                        },
+                    }
+                )
+        if method == "ping":
+            return JSONResponse({"jsonrpc": "2.0", "id": msg_id, "result": {}})
+        return _rpc_error(msg_id, -32601, f"method not found: {method}")
+
+    def _rpc_error(msg_id: Any, code: int, message: str) -> JSONResponse:
+        return JSONResponse(
+            {
+                "jsonrpc": "2.0",
+                "id": msg_id,
+                "error": {"code": code, "message": message},
+            }
+        )
+
+    return router

@@ -1,0 +1,13 @@
+.env
+var/
+*.pyc
+__pycache__/
+.venv/
+.gstack/
+node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/tsconfig.tsbuildinfo
+test-results/
+*.log
+.DS_Store

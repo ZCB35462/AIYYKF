@@ -1,0 +1,388 @@
+"""Policy Q&A over reviewed corpus: retrieval-grounded answers with citations.
+
+Stub-safe: BM25/hybrid retrieval only — no model calls, no SQL, no legal invention.
+Missing or personal-state questions return ``needs_clarification``.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import date, datetime
+from pathlib import Path
+from typing import Any
+
+from ..core.contracts import RequestContext
+from .corpus import DocumentMeta, load_corpus
+from .embeddings import EmbeddingProvider
+from .pipeline import PROFILE_E0, RetrievalProfile, hybrid_retrieve
+from .splitters import Chunk, chunk_document
+from .versions import resolve_applicable
+
+# Questions about the caller's own balance/status that the corpus cannot answer.
+_PERSONAL_HINTS: tuple[str, ...] = (
+    "还剩",
+    "剩余",
+    "余额",
+    "我的额度",
+    "我的申请",
+    "我的年假",
+    "我的调休",
+    "我的病假",
+    "我的事假",
+    "还有几天",
+    "几天假",
+    "已用",
+    "审批到哪",
+    "单号",
+    "我的加班",
+)
+
+_DISCLAIMER = "以上为制度原文检索摘录，不构成法律意见；请以现行制度文本与人事口径为准。"
+
+_WORD = re.compile(r"[\w一-鿿]+")
+
+# --- D-03 no-answer gate ----------------------------------------------------
+# Generic bigrams that appear in almost every policy chunk; they carry no
+# topical signal, so counting them would let weakly-related hits pass.
+_STOP_GRAMS = frozenset(
+    {
+        "什么", "怎么", "怎样", "哪些", "可以", "应该", "需要", "多少", "是否",
+        "公司", "制度", "规定", "政策", "请问", "一下", "咨询", "还是", "以及",
+        "对于", "这个", "那个", "是什", "为什",
+    }
+)
+_CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
+# Calibrated 2026-10-23 against the reviewed corpus. Pass rule (any of):
+#   1. best-hit bigram coverage ≥ 0.3   (in-scope 0.43–1.00 / out 0.00–0.14)
+#   2. ≥2 distinct matched bigrams      (small corpora phrase differently)
+#   3. a matched bigram repeats ≥3× in the best hit — interrogative questions
+#      （最多几次）diverge from declarative text（不超过 3 次), but the topical
+#      term still repeats (rag-dev-023: 补卡×5), while out-of-scope artifacts
+#      match at most once (食堂菜单: 是什×1, now stopped anyway).
+_RELEVANCE_FLOOR = 0.3
+_MIN_MATCHED_GRAMS = 2
+_TOPICAL_MIN_REPEATS = 3
+
+_NO_ANSWER_TEXT = (
+    "制度库中未检索到与该问题直接相关的条款（检索结果相关性不足），"
+    "无法在不编造的前提下作答。请补充更具体的制度关键词"
+    "（如请假类型、审批人、材料要求），或改问已发布的制度条文。"
+)
+
+
+def _question_bigrams(question: str) -> set[str]:
+    grams: set[str] = set()
+    for run in _CJK_RUN_RE.findall(question or ""):
+        if len(run) < 2:
+            continue
+        for i in range(len(run) - 1):
+            gram = run[i : i + 2]
+            if gram not in _STOP_GRAMS:
+                grams.add(gram)
+    return grams
+
+
+def _best_bigram_coverage(grams: set[str], texts: list[str]) -> float:
+    if not grams or not texts:
+        return 1.0 if not grams else 0.0
+    return max(
+        sum(1 for g in grams if g in text) / len(grams) for text in texts
+    )
+
+
+def _query_chars(query: str) -> set[str]:
+    chars: set[str] = set()
+    for piece in _WORD.findall(query):
+        chars.update(piece)
+    return chars
+
+
+def _snippet(text: str, query: str, limit: int = 120) -> str:
+    """Pick the most query-relevant non-empty line from a chunk as citation snippet."""
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not lines:
+        return text.strip()[:limit]
+    q_chars = _query_chars(query)
+    best = max(
+        lines,
+        key=lambda ln: (len(q_chars & set(ln)), -len(ln)),
+    )
+    if len(best) > limit:
+        return best[: limit - 1] + "…"
+    return best
+
+
+def _visible_docs(
+    docs: list[DocumentMeta], ctx: RequestContext | None
+) -> list[DocumentMeta]:
+    """Filter corpus by identity doc_scopes when the caller declares any."""
+    if ctx is None:
+        return docs
+    scopes = set(ctx.identity.doc_scopes or ())
+    if not scopes or "*" in scopes:
+        return docs
+    return [d for d in docs if set(d.read_scopes) & scopes]
+
+
+def _chunks_for(docs: list[DocumentMeta], max_chars: int = 360) -> list[Chunk]:
+    out: list[Chunk] = []
+    for doc in docs:
+        out.extend(chunk_document(doc, max_chars=max_chars))
+    return out
+
+
+def _is_personal(question: str) -> bool:
+    return any(h in question for h in _PERSONAL_HINTS)
+
+
+def _applicable_docs(
+    docs: list[DocumentMeta],
+    as_of: date | datetime | str | None,
+    event: str | None,
+) -> list[DocumentMeta]:
+    """Filter by version applicability when ``as_of`` is provided."""
+    if as_of is None:
+        return docs
+    return [v.doc for v in resolve_applicable(docs, as_of, event)]
+
+
+def _conflict_categories(docs: list[DocumentMeta]) -> set[str]:
+    seen: dict[str, int] = {}
+    for d in docs:
+        seen[d.category] = seen.get(d.category, 0) + 1
+    return {c for c, n in seen.items() if n > 1}
+
+
+def answer_policy_question(
+    question: str,
+    corpus_dir: Path | str,
+    ctx: RequestContext | None = None,
+    *,
+    k: int = 5,
+    as_of: date | datetime | str | None = None,
+    event: str | None = None,
+    embedding_provider: EmbeddingProvider | None = None,
+    model_gateway: Any | None = None,
+) -> dict[str, Any]:
+    """Answer a policy question from the reviewed corpus with citations.
+
+    When ``as_of`` is provided, only versions whose ``effective_range``
+    covers that date (and whose ``applicability_event`` matches ``event``
+    when given) are retrieved. Overlapping versions are all cited —
+    conflicts are shown, not hidden.
+
+    Retrieval mode: E0 (BM25 only) by default. When ``embedding_provider``
+    carries ``production_quality=True`` (a real configured embedding
+    backend), retrieval upgrades to E2 (RRF fusion of BM25 + dense). A
+    hash-v1 provider is NOT upgraded — hybrid over a lexical hash adds
+    nothing and must not be claimed as production retrieval. The effective
+    mode is stamped on every ``retrieved[*].profile_id``.
+
+    Returns
+    -------
+    dict with keys:
+      answer: str — Chinese, grounded in retrieved snippets only
+      citations: list[{doc_id, title, snippet, chunk_id, version, effective_range}]
+      retrieved: list[{doc_id, chunk_id, score, score_kind, profile_id, snippet}]
+      mode: "answered" | "needs_clarification"
+    """
+    q = (question or "").strip()
+    if not q:
+        return {
+            "answer": "问题为空，请输入具体制度咨询问题。",
+            "citations": [],
+            "retrieved": [],
+            "mode": "needs_clarification",
+        }
+
+    visible = _visible_docs(load_corpus(corpus_dir), ctx)
+    docs = _applicable_docs(visible, as_of, event)
+    if as_of is not None and not docs:
+        return {
+            "answer": (
+                f"在 {as_of} 时点未找到生效的制度版本，无法在不编造的前提下作答。"
+                "请调整适用日期，或确认该制度是否已发布生效。"
+            ),
+            "citations": [],
+            "retrieved": [],
+            "mode": "needs_clarification",
+        }
+
+    chunks = _chunks_for(docs)
+    by_doc = {d.doc_id: d for d in docs}
+    profile = PROFILE_E0
+    if embedding_provider is not None and embedding_provider.production_quality:
+        profile = RetrievalProfile(mode="E2")
+    hits = hybrid_retrieve(
+        q, chunks, profile, k=k, embedding_provider=embedding_provider
+    )
+
+    retrieved: list[dict[str, Any]] = []
+    for h in hits:
+        retrieved.append(
+            {
+                "doc_id": h.doc_id,
+                "chunk_id": h.chunk_id,
+                "score": round(float(h.score), 6),
+                "score_kind": h.score_kind,
+                "profile_id": h.profile_id,
+                "snippet": _snippet(h.text, q),
+            }
+        )
+
+    # Deduplicate citations by doc_id, keep the best-scoring chunk per doc.
+    citations: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for h in hits:
+        if h.doc_id in seen:
+            continue
+        seen.add(h.doc_id)
+        meta = by_doc.get(h.doc_id)
+        citations.append(
+            {
+                "doc_id": h.doc_id,
+                "title": meta.title if meta else h.doc_id,
+                "version": meta.version if meta else "",
+                "effective_range": meta.effective_range if meta else "",
+                "snippet": _snippet(h.text, q),
+                "chunk_id": h.chunk_id,
+            }
+        )
+
+    if not hits:
+        return {
+            "answer": (
+                "制度库中未检索到与该问题直接相关的条款，无法在不编造的前提下作答。"
+                "请补充更具体的制度关键词（如请假类型、审批人、材料要求），或改问已发布的制度条文。"
+            ),
+            "citations": [],
+            "retrieved": [],
+            "mode": "needs_clarification",
+        }
+
+    # D-03: relevance gate — when none of the pass rules hold, the question is
+    # out of corpus scope. Refuse instead of dressing weakly-related snippets
+    # up as an answer; the weak hits stay in `retrieved` so the refusal stays
+    # auditable.
+    grams = _question_bigrams(q)
+    if grams:
+        def _hit_relevance(text: str) -> tuple[float, int, int]:
+            matched = [g for g in grams if g in text]
+            if not matched:
+                return (0.0, 0, 0)
+            return (
+                len(matched) / len(grams),
+                len(matched),
+                max(text.count(g) for g in matched),
+            )
+
+        passes = any(
+            cov >= _RELEVANCE_FLOOR
+            or matched >= _MIN_MATCHED_GRAMS
+            or repeat >= _TOPICAL_MIN_REPEATS
+            for cov, matched, repeat in (_hit_relevance(h.text) for h in hits)
+        )
+        if not passes:
+            return {
+                "answer": _NO_ANSWER_TEXT,
+                "citations": [],
+                "retrieved": retrieved,
+                "mode": "no_answer",
+            }
+
+    conflict_note = ""
+    conflicts = _conflict_categories([by_doc[c["doc_id"]] for c in citations if c["doc_id"] in by_doc])
+    if conflicts:
+        conflict_note = (
+            "注意：该时点存在多个同时生效的制度版本（版本冲突），以下并列展示，未做静默取舍：\n"
+        )
+
+    if _is_personal(q):
+        parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:3]]
+        answer = (
+            "该问题涉及个人余额、审批进度或个单据状态，属于人事系统中的个人事实，"
+            "制度库无法直接回答，请至人事/假勤系统查询。\n"
+            "相关制度规则摘录如下，仅供理解口径：\n"
+            + conflict_note
+            + "\n".join(parts)
+            + f"\n\n{_DISCLAIMER}"
+        )
+        return {
+            "answer": answer,
+            "citations": citations,
+            "retrieved": retrieved,
+            "mode": "needs_clarification",
+        }
+
+    # Grounded answer: prefer model composition over the numbered excerpts;
+    # any failure/stub degrades to restating snippets verbatim.
+    refs = "；".join(f"{c['title']}（{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:3])
+    parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:3]]
+    fallback = (
+        f"根据制度库检索到的相关条款（{refs}）：\n"
+        + conflict_note
+        + "\n".join(parts)
+        + f"\n\n{_DISCLAIMER}"
+    )
+    if model_gateway is not None and not model_gateway.is_stub:
+        composed = _compose_model_answer(q, citations, conflict_note, model_gateway)
+        if composed:
+            return {
+                "answer": composed,
+                "citations": citations,
+                "retrieved": retrieved,
+                "mode": "answered",
+            }
+    answer = fallback
+    return {
+        "answer": answer,
+        "citations": citations,
+        "retrieved": retrieved,
+        "mode": "answered",
+    }
+
+
+_GROUNDING_SYSTEM_PROMPT = (
+    "你是企业制度问答助手。只依据给定的编号制度摘录回答用户问题；"
+    "引用某条摘录时在其对应结论后标注 [编号]，如 [1][2]；"
+    "摘录不足以回答的部分，明确说明缺少什么条件或材料，不得编造条款或扩展摘录之外的规则。"
+    "回答用简体中文，简洁分点，不超过250字。"
+)
+
+
+def _compose_model_answer(
+    question: str,
+    citations: list[dict[str, Any]],
+    conflict_note: str,
+    model_gateway: Any,
+    max_citations: int = 4,
+) -> str | None:
+    """One grounded model call over numbered citation excerpts.
+
+    Returns None when the model errors or returns nothing — the caller then
+    falls back to the verbatim snippet list. Citations order matches the
+    numbered excerpts so [n] markers resolve against `citations`.
+    """
+    try:
+        excerpts = []
+        for i, c in enumerate(citations[:max_citations], start=1):
+            excerpts.append(
+                f"[{i}] {c['title']} {c['doc_id']} v{c['version']} {c['effective_range']}\n{c['snippet']}"
+            )
+        user_text = (
+            f"用户问题：{question}\n\n制度摘录：\n" + "\n\n".join(excerpts)
+        )
+        if conflict_note:
+            user_text = "注意：存在多个同时生效的制度版本，需并列说明。\n" + user_text
+        reply = model_gateway.respond(
+            [
+                {"role": "system", "content": _GROUNDING_SYSTEM_PROMPT},
+                {"role": "user", "content": user_text},
+            ]
+        )
+        content = (reply.content or "").strip() if reply.ok else ""
+        if not content:
+            return None
+        return content + f"\n\n{_DISCLAIMER}"
+    except Exception:
+        return None
