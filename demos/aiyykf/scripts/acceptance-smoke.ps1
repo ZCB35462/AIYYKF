@@ -107,7 +107,7 @@ Write-Host ""
 Write-Host "NOT COVERED by this script (do not count as pass):"
 Write-Host "  - real model trajectories (scripts/probe-trajectories.ps1)"
 Write-Host "  - human UI acceptance (reports/manual-ui.md) / screenshots"
-Write-Host "  - 40/36 acceptance banks (not built)"
+Write-Host "  - frontend E2E (npx playwright test) - separate, see reports/acceptance-matrix.md"
 Write-Host "  - production embedding quality (hash-v1 is non-production)"
 
 if ($Failed) {

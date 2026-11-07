@@ -190,15 +190,15 @@ pip install -e ".[dev]"
 
 ```bash
 AIYYKF_MODEL_PROVIDER=openai
-AIYYKF_MODEL_NAME=Anthropic-flash
+AIYYKF_MODEL_NAME=deepseek-flash
 AIYYKF_MODEL_API_KEY=sk-xxx
-AIYYKF_MODEL_BASE_URL=https://api.Anthropic.com
+AIYYKF_MODEL_BASE_URL=https://api.deepseek.com
 ```
 
-> 模型走 OpenAI 兼容协议，Anthropic / GPT 转发 / 本地推理均可接入，
+> 模型走 OpenAI 兼容协议，deepseek / GPT 转发 / 本地推理均可接入，
 > 换模型只需改这三行——评测体系与模型无关。
 >
-> Embedding 需单独配置（Anthropic 无 embeddings API）：
+> Embedding 需单独配置（deepseek 无 embeddings API）：
 > `AIYYKF_EMBEDDING_PROVIDER=openai-compatible` + `AIYYKF_EMBEDDING_BASE_URL` / `_API_KEY` / `_MODEL`
 > 留空时知识库走本地 hash-v1 兜底，功能可用、召回质量下降。
 
@@ -293,11 +293,11 @@ cd frontend && npm test
 
 这个项目刻意把「做了什么」和「没做什么」分开说：
 
-- **数据是造的**：231 条现金事件、固定种子生成、2 个月窗口。*数据规模是演示级的，
+- **数据是造的**：233 条现金事件、固定种子生成、2 个月窗口。*数据规模是演示级的，
   但数据工程的做法是生产做法*——校验器不变量、维表建模、生成器可重放。
 - **没有真实生产流量**：无并发 / 延迟 / 成本治理经验。few-shot 检索是进程内 SQLite +
   字符重合度，不是向量库集群（知识侧已用 Qdrant + bge-m3）。
-- **模型调用是单模型**（Anthropic）：多模型路由未做；评测体系设计上与模型无关，换模型即测。
+- **模型调用是单模型**（deepseek）：多模型路由未做；评测体系设计上与模型无关，换模型即测。
 - **单人项目**：没有协作 / Code Review 流程证据。可展示的是独立完成度与测试纪律。
 
 ---

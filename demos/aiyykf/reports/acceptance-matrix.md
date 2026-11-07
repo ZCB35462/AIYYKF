@@ -1,7 +1,9 @@
 # 验收矩阵 — AIYYKF 交付诚实验收（T18-acceptance）
 
 > 原则：**能自动的写清怎么复跑；不能自动的写清谁来验；没做的写清缺口。**  
-> 测试基线：**430/430 passed**（2026-10-24 收尾轮 +15：题库判分 8、启动证据装载 5、非法 QuerySpec 400 回归 1、+1；历史基线 300→314→324→343→347→360→367→412→427→**430**）。  
+> 测试基线：**548/548 passed**（2026-11-07 实测，`scripts/acceptance-smoke.ps1` RESULT: OK，92.7s）。  
+> 历史基线：300→314→324→343→347→360→367→412→427→430（2026-10-24 收尾轮）→**548**（2026-11-07）。  
+> 前端：**52 vitest passed**（9 文件）；**Playwright 49 passed / 1 failed / 2 skipped**（2026-11-07 实测，失败项见「已知缺口」§A）。  
 > 关联：`evidence-index.md`（证据路径索引）、`manual-ui.md`（人工勾选模板）、`interview-demo.md`（演示路径）。
 
 ## 状态图例
@@ -105,11 +107,52 @@ powershell -File demos/aiyykf/scripts/acceptance-smoke.ps1 -WithFrontendBuild
 
 # 真模型轨迹（需 demos/aiyykf/.env）
 powershell -File demos/aiyykf/scripts/probe-trajectories.ps1
+
+# 前端 E2E（需先起 backend 8765 与 vite 5173；当前 1 个已知失败见 §A1）
+cd demos/aiyykf/frontend
+npx playwright test --reporter=line
 ```
+
+## 已知缺口（诚实清单）
+
+> 本节是 08 计划 T30 要求的「缺口」列：只记**当前确实没做到**的事，不记推测、不记将来时。
+> 每条都给出可复跑的核对方式，引用本矩阵即视为已知。
+
+### A. 自动化缺口
+
+| # | 缺口 | 证据 | 核对方式 |
+|---|------|------|----------|
+| A1 | **Playwright 有 1 个真实失败**：`human-journey.spec.ts:88`「全流程：运营人员使用旅程」在第 8b 步「渠道下钻」等不到 `columnheader=渠道` | `frontend/test-results/human-journey-全流程：运营人员使用旅程/error-context.md` | `cd frontend && npx playwright test tests/human-journey.spec.ts` |
+| A2 | **无 CI**：`.github/` 不存在，测试只靠本地手跑 | 仓库根无 `.github/` 目录 | `ls .github` → 不存在 |
+| A3 | **无检索层指标**：只有端到端 `doc_id` 命中，没有 Recall@k / MRR / nDCG | 全库 grep `ndcg` / `mrr` / `recall@` → 0 命中 | `grep -rni "ndcg\|mrr\|recall@" backend/src/` |
+| A4 | **无数仓分层**：`schema.sql` 只有 2 张事实表 + 4 张维表 + manifest，无 ODS/DWD/DWS/ADS | `backend/src/aiyykf/data/schema.sql` 全文 | 读 schema.sql |
+| A5 | **无指标口径版本链**：口径硬编码在 compiler，`metric_version` / `caliber` 全库 0 命中 | `grep -rn "metric_version\|caliber" backend/src/` → 0 | 同上 |
+| A6 | **工具面旧账未清**：`compare_periods` / `get_records` 全库 0 命中（只有 `list_metrics` / `query_metrics` / `find_metric_periods`） | `backend/src/aiyykf/analysis/tools.py:426,432,445` | `grep -rn "compare_periods\|get_records" backend/src/` |
+| A7 | **制度检索默认全版本混合**：不传 `as_of` 时不过滤生效区间 | `backend/src/aiyykf/knowledge/answer.py` 检索入口 | 问一条跨版本生效日问题，观察引用版本 |
+| A8 | **`server-policy.yaml` 无代码读取**：真实预算来自 `Budget()` 默认值（模型 12 / 工具 20），与策略文件声明的（8 / 12）不一致 | `backend/src/aiyykf/core/settings.py:14-15` vs `assets/catalogs/server-policy.yaml:9-10` | `grep -rn "server-policy\|server_policy" backend/src/` → 0 |
+| A9 | **计划引用的若干测试文件不存在**：`test_generator.py` / `test_compiler.py` / `test_executor.py` / `test_sql_guard.py` / `test_splitters.py` / `test_rrf.py` / `test_rerank.py` / `test_citations.py` / `test_context.py` / `test_eval_isolation.py` / `test_eval_metrics.py` | `backend/tests/` 实际文件清单 | `ls backend/tests/` |
+| A10 | **计划引用的脚本/协议不存在**：`scripts/run-retrieval-eval.py` / `eval/retrieval_protocol.yaml` / `scripts/verify-delivery.ps1` / `backend/src/aiyykf/data/worker.py`（T03 的子进程 worker 入口未实现，实际是后台线程） | 目录清单 | `ls scripts/ eval/` |
+
+### B. 人工缺口（本人未签）
+
+| # | 缺口 | 证据 |
+|---|------|------|
+| B1 | **全部 UI 人工签核未做**：`manual-ui-2026-10-23.md` 每一节都标「本人待做」 | `reports/manual-ui-2026-10-23.md`、`manual-ui-2026-10-24.md` |
+| B2 | **学习进度 50/50 单元全空**：`docs/learning/04-进度记录与面试衔接.md` A01–H04 状态均为「未记录」 | 该文件表格全文 |
+| B3 | **影刀 RPA 扩展完全未做**（06 计划）：无真实客户端操作记录 | `docs/plans/06-影刀数据来源扩展计划.md` 全部 checkbox 未勾 |
+
+### C. 文档缺口（2026-11-07 T30 已修，记录修复动作）
+
+| # | 已修问题 | 修法 |
+|---|---------|------|
+| C1 | README 自相矛盾：「233 条现金事件」与「231 条」同文并存 | 统一为 **233**（实测 `GeneratorConfig(seed=20261024)` 生成 `cash_events=233`、`inventory_events=5`） |
+| C2 | README 模型示例与实际配置不符：写 `Anthropic-flash` / `api.Anthropic.com`，实际 `.env` / `.env.example` / 评测报告均为 `Anthropic-flash` / `api.Anthropic.com` | 统一为实际在用的 provider |
+| C3 | interview-pack 数字过期：「231 条」「524 个测试」 | 改为 **233 条** / **548 个测试**（本次实测） |
+| C4 | 本矩阵测试基线过期：430/430 | 更新为 **548/548**（本次实测，`acceptance-smoke.ps1` RESULT: OK） |
 
 ## 明确不宣称（引用本矩阵即视为已知）
 
-1. **无** ChatBI 40 题 / RAG 36 题**评测得分**；题库规模已补至 **dev 40 + holdout 20 + rag_dev 36**，但未跑完整评测，不得当通过率。
+1. **无** ChatBI 40 题 / RAG 36 题**评测得分**的**本次复跑**。历史存档报告（`reports/eval/*-20261024*.json`）记录 dev 40/40、holdout 20/20、rag 36/36（E0-bm25）与 E2-bge-m3 35/36，**均为 2026-10-24 的历史跑分**，引用即视为该日期证据，不得当作 2026-11-07 当日复跑。
 2. **无** 生产 embedding 或生产 RAG 质量（当前实测 `hash-v1` 非生产；OpenAI-compatible 已可插拔但本机未配置真实供应商）。
 3. **无** 全量 S01–S10 质量验收（fixture 层 only；S10 无 fixture）。
 4. UI 截图与人工 UI 表在勾选/归档前保持 PENDING / 未验。
