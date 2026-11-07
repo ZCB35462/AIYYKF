@@ -584,7 +584,7 @@ data_products:
 
 ---
 
-### T43：把"交付"这件事做进 demo —— 需求到验收的可追溯链
+### T43：把"交付"这件事做进 demo —— 需求到验收的可追溯链  ✅ 已完成
 
 **现状**：完全没有。你简历里"实施规划 → 验收文档 → 客户培训"是乙方交付的核心，但 demo 里没有"需求单"这个概念。
 
@@ -600,6 +600,53 @@ data_products:
 3. **查询 → 需求的溯源**：每次查询记录它满足哪些需求
 4. **验收清单**：每个需求有可勾选的验收项，demo 里能看到"哪些需求已验证通过"
 
+**✅ 交付现状（实测）**：
+
+| 交付项 | 文件 | 状态 |
+|---|---|---|
+| 需求单 7 张（title / domain / requester / owner / metrics / acceptance / status） | `assets/requirements/reqs-v1.yaml`（新建，157 行） | ✅ |
+| `Requirement` / `AcceptanceItem` / `RequirementRegistry` / `RequirementViolation` + `load_requirements()` | `backend/src/aiyykf/core/requirements.py`（新建，261 行） | ✅ |
+| **悬空引用即拒**（需求单引用不存在的指标 → 抛 `RequirementViolation`） | 同上 | ✅ |
+| `trace()` / `coverage()` / `verification_summary()` | 同上 | ✅ |
+| `GET /api/analysis/semantic/requirements`（含 summary：已验证/待验证统计） | `backend/src/aiyykf/api/analysis.py` | ✅ |
+| `GET /api/analysis/semantic/requirements/{id}`（含验收项与证据） | 同上 | ✅ |
+| `POST /api/analysis/query` 响应新增 `requirements`（答案挂需求追溯） | 同上 | ✅ |
+| 追溯链测试 | `backend/tests/test_requirements_trace.py`（新建，19 tests） | ✅ |
+
+**验收现状（全部由测试断言）**：
+
+| 验收标准 | 断言方式 | 实测结果 |
+|---|---|---|
+| 需求单可加载 | `test_the_registry_loads` + 7 张单逐条字段校验 | ✅ |
+| 查询可追溯到需求 | `test_a_query_traces_to_the_requirements_it_satisfies`（查 M01/M04 → 命中 REQ-001）+ `test_the_query_response_traces_to_requirements` | ✅ |
+| 验收视图能列出"已验证/待验证" | `test_the_verification_summary_counts_verified_and_pending` | ✅ `acceptance_verified` 与 `acceptance_pending` **都 > 0** |
+| 悬空引用即拒 | `test_a_dangling_metric_reference_is_rejected` | ✅ 抛 `RequirementViolation` |
+| 覆盖率要说清是全用还是部分用 | `test_the_coverage_detail_shows_partial_matches` / `test_partial_coverage_is_marked_as_not_fully_covered` | ✅ 只用 M11 命中 REQ-005 但 `fully_covered=False`（1/2） |
+| "已验证"必须有证据 | `test_a_verified_acceptance_item_has_evidence` | ✅ |
+
+**需求单实测清单**：
+
+| 需求 | 主题域 | 指标 | 验收项（已验证/总数） |
+|---|---|---|---|
+| REQ-001 大促期间各渠道实付金额对比 | 营销域/支付 | M01 M04 | 2/2 |
+| REQ-002 期间净收款与退款归因 | 营销域/支付 | M01 M02 M03 | 2/3 |
+| REQ-003 库存可售量与缺货风险 | 库存域 | M13 M15 M16 | 2/2 |
+| REQ-004 采购到货与退供对账 | 供应链域/采购 | M07 M08 M20 | 2/2 |
+| REQ-005 售后申请与实物退回 | 售后域 | M11 M12 | 2/2 |
+| REQ-006 数据可信度门禁 | 通用 | M01 M02 | 2/2 |
+| REQ-007 AI 应用消费数仓的口径契约 | 通用 | M01–M06 | 3/3 |
+
+**两个刻意保留的"未完成"**：
+
+1. **REQ-002 的 AC-002-3 标 `pending`** —— "每个数能说清是按哪一版口径算的"要等
+   T32 口径版本链落地。**验收单里留一个真的待办，比全是绿勾更像真实交付。**
+2. **验收统计里 `acceptance_pending` 必须 > 0** —— 已有测试守住这个不变量。
+   真实项目从来没有"全部已验证"的一天。
+
+**回归**：`pytest` **729 passed**（原 710 + 新增 19）；`vitest` 52 passed。
+
+**待做**：前端需求/验收视图未做（`frontend/src/features/admin/RequirementsPage.tsx`）——
+与 T33 答案卡一起做。
 **Files**：
 - 新建 `assets/requirements/reqs-v1.yaml`
 - 新建 `backend/src/aiyykf/core/requirements.py`（追溯逻辑）
