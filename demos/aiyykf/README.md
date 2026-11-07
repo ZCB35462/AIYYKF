@@ -6,6 +6,8 @@
 
 个人项目 · Python 3.12 / FastAPI / LangGraph / React / TypeScript / Qdrant
 
+![受控查询问数界面：六段式回答 + ECharts 渠道对比图](docs/screenshot-analysis.jpg)
+
 ---
 
 ## 目录
@@ -278,7 +280,7 @@ aiyykf/
 # 后端 548 个测试
 cd backend && pytest -q
 
-# 前端 49 个测试
+# 前端 52 个测试
 cd frontend && npm test
 ```
 
