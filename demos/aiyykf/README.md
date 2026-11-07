@@ -305,5 +305,6 @@ cd frontend && npm test
 ## 相关材料
 
 - `docs/interview-pack.md` — 简历 bullets、3 分钟 / 10 分钟面试叙事、追问预判与诚实边界稿
+- `docs/plans/` — 开发计划文档（含岗位驱动的能力补强计划：口径版本链、漂移拦截、工程化收口）
 - `reports/acceptance-matrix.md` — 验收矩阵
 - `reports/eval/` — 真实模型评测报告
