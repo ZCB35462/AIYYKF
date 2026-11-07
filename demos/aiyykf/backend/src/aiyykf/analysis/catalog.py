@@ -10,6 +10,39 @@ import yaml
 
 
 @dataclass(frozen=True)
+class CaliberCard:
+    """指标口径卡（T41）。
+
+    指标不是字段，是资产 —— 每个指标都要能回答：
+
+    - 口径怎么定义的（definition）
+    - 算进来什么（includes）
+    - 不算什么（excludes）
+    - 单位与粒度（unit / grain_note）
+    - 去重规则（dedup_rule）
+    """
+
+    definition: str = ""
+    includes: tuple[str, ...] = ()
+    excludes: tuple[str, ...] = ()
+    unit: str = ""
+    grain_note: str = ""
+    dedup_rule: str = ""
+
+
+@dataclass(frozen=True)
+class Lineage:
+    """数据血缘（T41）：这个指标从哪张表来、经过哪张表、对外供在哪张表。
+
+    血缘链的终点必须是 ADS 应用层 —— 那口径唯一出口。
+    """
+
+    source_tables: tuple[str, ...] = ()
+    fact_table: str = ""
+    serving_table: str = ""
+
+
+@dataclass(frozen=True)
 class MetricDef:
     metric_id: str
     name: str
@@ -22,6 +55,41 @@ class MetricDef:
     derived_from: tuple[str, ...] = ()
     dedup: bool = False
     state: str = "required"
+    # —— T41 口径卡字段（全部带默认值，旧 YAML 仍能加载）——
+    subject_domain: str = ""
+    also_in_domains: tuple[str, ...] = ()
+    owner: str = ""
+    steward: str = ""
+    business_definition: str = ""
+    caliber: CaliberCard | None = None
+    lineage: Lineage | None = None
+    upstream_systems: tuple[str, ...] = ()
+    refresh: str = ""
+
+    @property
+    def domains(self) -> tuple[str, ...]:
+        """该指标归属的全部主题域（主域 + 兼属域）。"""
+        out = [self.subject_domain] if self.subject_domain else []
+        out.extend(self.also_in_domains)
+        return tuple(out)
+
+    @property
+    def has_full_card(self) -> bool:
+        """口径卡是否完整 —— 验收标准之一（21 个指标都要有完整卡）。"""
+        c = self.caliber
+        return bool(
+            self.subject_domain
+            and self.owner
+            and self.steward
+            and self.business_definition
+            and c is not None
+            and c.definition
+            and c.includes
+            and c.excludes
+            and c.unit
+            and c.grain_note
+            and c.dedup_rule
+        )
 
 
 @dataclass
@@ -30,6 +98,9 @@ class MetricCatalog:
     timezone: str
     metrics: dict[str, MetricDef]
     dimensions: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # 域级归口：主题域 -> {owner, steward}
+    # 显式声明，因为兼属域的指标级 owner 会指向别的主域团队。
+    domain_gov: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @property
     def metric_ids(self) -> list[str]:
@@ -43,6 +114,73 @@ class MetricCatalog:
             if text in m.aliases or text == m.name:
                 return mid
         return None
+
+    # —— T41 主题域视图 ——
+
+    def domains(self) -> dict[str, list[str]]:
+        """主题域 -> 指标 id 列表（按指标 id 排序）。
+
+        一个指标可兼属多个域（如 M11 同时属履约域与售后域），
+        它在每个域里都出现 —— 这是"先划域再问数"的前提。
+        """
+        out: dict[str, list[str]] = {}
+        for mid in sorted(self.metrics):
+            for domain in self.metrics[mid].domains:
+                out.setdefault(domain, []).append(mid)
+        return out
+
+    def domain_owners(self) -> dict[str, dict[str, str]]:
+        """主题域 -> 归口信息（owner / steward / 指标数）。
+
+        这就是"口径变了找谁拍板"的答案。
+        """
+        out: dict[str, dict[str, str]] = {}
+        for mid in sorted(self.metrics):
+            m = self.metrics[mid]
+            for domain in m.domains:
+                entry = out.setdefault(
+                    domain,
+                    {"owner": m.owner, "steward": m.steward, "metric_count": "0"},
+                )
+                entry["metric_count"] = str(int(entry["metric_count"]) + 1)
+        # 兼属域的 owner 可能来自"主域指标"（M11 主域是履约域但兼属售后域），
+        # 那会让售后域显示履约组的归口 —— 治理上不允许。
+        # 域级归口由目录里的 domain_gov 显式声明，指标级 owner 只作兜底。
+        for domain, gov in (self.domain_gov or {}).items():
+            entry = out.setdefault(
+                domain,
+                {"owner": "", "steward": "", "metric_count": "0"},
+            )
+            entry["owner"] = str(gov.get("owner") or entry["owner"])
+            entry["steward"] = str(gov.get("steward") or entry["steward"])
+        return out
+
+
+def _load_caliber(raw: dict[str, Any]) -> CaliberCard | None:
+    """解析口径卡。缺失时返回 None —— 旧 YAML 仍能加载。"""
+    cal = raw.get("caliber")
+    if not isinstance(cal, dict):
+        return None
+    return CaliberCard(
+        definition=str(cal.get("definition") or ""),
+        includes=tuple(str(x) for x in (cal.get("includes") or ())),
+        excludes=tuple(str(x) for x in (cal.get("excludes") or ())),
+        unit=str(cal.get("unit") or ""),
+        grain_note=str(cal.get("grain_note") or ""),
+        dedup_rule=str(cal.get("dedup_rule") or ""),
+    )
+
+
+def _load_lineage(raw: dict[str, Any]) -> Lineage | None:
+    """解析血缘。缺失时返回 None。"""
+    lin = raw.get("lineage")
+    if not isinstance(lin, dict):
+        return None
+    return Lineage(
+        source_tables=tuple(str(x) for x in (lin.get("source_tables") or ())),
+        fact_table=str(lin.get("fact_table") or ""),
+        serving_table=str(lin.get("serving_table") or ""),
+    )
 
 
 def load_catalog(path: Path | str) -> MetricCatalog:
@@ -61,10 +199,29 @@ def load_catalog(path: Path | str) -> MetricCatalog:
             derived_from=tuple(raw.get("derived_from") or ()),
             dedup=bool(raw.get("dedup", False)),
             state=raw.get("state", "required"),
+            # —— T41 口径卡字段 ——
+            subject_domain=str(raw.get("subject_domain") or ""),
+            also_in_domains=tuple(str(x) for x in (raw.get("also_in_domains") or ())),
+            owner=str(raw.get("owner") or ""),
+            steward=str(raw.get("steward") or ""),
+            business_definition=str(raw.get("business_definition") or ""),
+            caliber=_load_caliber(raw),
+            lineage=_load_lineage(raw),
+            upstream_systems=tuple(str(x) for x in (raw.get("upstream_systems") or ())),
+            refresh=str(raw.get("refresh") or ""),
         )
+    domain_gov: dict[str, dict[str, str]] = {}
+    for domain, gov in (data.get("domain_gov") or {}).items():
+        if not isinstance(gov, dict):
+            continue
+        domain_gov[str(domain)] = {
+            "owner": str(gov.get("owner") or ""),
+            "steward": str(gov.get("steward") or ""),
+        }
     return MetricCatalog(
         version=data.get("version", "v1"),
         timezone=data.get("timezone", "Asia/Shanghai"),
         metrics=metrics,
         dimensions=data.get("dimensions") or {},
+        domain_gov=domain_gov,
     )

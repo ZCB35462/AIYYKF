@@ -573,6 +573,100 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "dimensions": [
                     {"name": name, **(meta or {})} for name, meta in cat.dimensions.items()
                 ],
+                # T41: 主题域与归口随语义层一起给出 —— 消费方一次拿到
+                # 指标定义 + 业务域结构 + 口径归口。
+                "domains": [
+                    {
+                        "domain": domain,
+                        "owner": (cat.domain_owners().get(domain) or {}).get("owner", ""),
+                        "steward": (cat.domain_owners().get(domain) or {}).get("steward", ""),
+                        "metric_ids": metric_ids,
+                    }
+                    for domain, metric_ids in cat.domains().items()
+                ],
+            },
+        )
+
+    @router.get("/semantic/domains")
+    def semantic_domains(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """主题域视图（T41）：先划业务域，再问数。
+
+        这是"需求沟通时先划域"的习惯的可编程版本：
+        每个域带归口责任人与审批人，域下列出该域的指标与口径卡摘要。
+        """
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        from ..analysis.catalog import load_catalog
+
+        try:
+            cat = load_catalog(_default_catalog_path())
+        except Exception as exc:  # noqa: BLE001
+            return _err("CATALOG_UNAVAILABLE", f"指标目录不可用: {exc}", 503)
+
+        owners = cat.domain_owners()
+        domains = []
+        for domain, metric_ids in cat.domains().items():
+            gov = owners.get(domain) or {}
+            metrics = []
+            for mid in metric_ids:
+                m = cat.get(mid)
+                metrics.append(
+                    {
+                        "metric_id": m.metric_id,
+                        "name": m.name,
+                        "unit": m.unit,
+                        "grain": m.grain,
+                        "formula": m.formula,
+                        "business_definition": m.business_definition,
+                        "owner": m.owner,
+                        "steward": m.steward,
+                        "caliber": (
+                            {
+                                "definition": m.caliber.definition,
+                                "includes": list(m.caliber.includes),
+                                "excludes": list(m.caliber.excludes),
+                                "unit": m.caliber.unit,
+                                "grain_note": m.caliber.grain_note,
+                                "dedup_rule": m.caliber.dedup_rule,
+                            }
+                            if m.caliber
+                            else None
+                        ),
+                        "lineage": (
+                            {
+                                "source_tables": list(m.lineage.source_tables),
+                                "fact_table": m.lineage.fact_table,
+                                "serving_table": m.lineage.serving_table,
+                            }
+                            if m.lineage
+                            else None
+                        ),
+                        "upstream_systems": list(m.upstream_systems),
+                        "refresh": m.refresh,
+                    }
+                )
+            domains.append(
+                {
+                    "domain": domain,
+                    "owner": gov.get("owner", ""),
+                    "steward": gov.get("steward", ""),
+                    "metric_count": len(metric_ids),
+                    "metrics": metrics,
+                }
+            )
+        return JSONResponse(
+            status_code=200,
+            content=
+            {
+                "version": cat.version,
+                "domains": domains,
+                "metric_count": len(cat.metrics),
             },
         )
 
