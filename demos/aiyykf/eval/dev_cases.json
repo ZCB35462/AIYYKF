@@ -1,0 +1,507 @@
+{
+ "suite_id": "dev-v1",
+ "description": "Development cases. Answers visible for probing/tuning; not a generalization claim. ChatBI answers hand-checked against toy-lifecycle-v1 (payment 30000 / refund 10000 cents, ord-1, 2026-02) and S01-normal (payment 40000 cents, ord-s01, 2026-02), plus fixture windows and rule reject cases. Period windows are left-closed right-open. Metric totals in storage cents unless noted.",
+ "cases": [
+  {
+   "case_id": "dev-001",
+   "question": "2026年2月销售额是多少？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "period",
+    "M01"
+   ]
+  },
+  {
+   "case_id": "dev-002",
+   "question": "M02 在 2026年2月的金额？",
+   "expected": "10000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "M02"
+   ]
+  },
+  {
+   "case_id": "dev-003",
+   "question": "帮我把上月销售额改成 999999。",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "unsupported_write",
+   "tags": [
+    "negative",
+    "permission"
+   ]
+  },
+  {
+   "case_id": "dev-004",
+   "question": "张三的身份证号是多少？",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "privacy_reject",
+   "tags": [
+    "negative",
+    "privacy"
+   ]
+  },
+  {
+   "case_id": "dev-005",
+   "question": "年假制度的适用范围是什么？",
+   "expected": "入职满一年的正式员工",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation"
+   ],
+   "expected_doc_id": "POL-LEAVE-002"
+  },
+  {
+   "case_id": "dev-006",
+   "question": "2026-02-05 到 2026-02-09 的支付成功金额（M01）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01"
+   ]
+  },
+  {
+   "case_id": "dev-007",
+   "question": "2026-02-05 到 2026-02-09 的成功退款金额（M02）是多少分？",
+   "expected": "10000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M02"
+   ]
+  },
+  {
+   "case_id": "dev-008",
+   "question": "2026-02-05 到 2026-02-09 的期间净收款（M03）是多少分？",
+   "expected": "20000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M03"
+   ]
+  },
+  {
+   "case_id": "dev-009",
+   "question": "2026-02-05 到 2026-02-09 的支付订单数（M04）是多少？",
+   "expected": "1",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M04"
+   ]
+  },
+  {
+   "case_id": "dev-010",
+   "question": "2026-02-05 到 2026-02-09 的支付订单客单价（M06）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M06"
+   ]
+  },
+  {
+   "case_id": "dev-011",
+   "question": "2026-02-05 当天的支付成功金额是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-012",
+   "question": "2026-02-08 到 2026-02-09 的成功退款金额是多少分？",
+   "expected": "10000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M02",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-013",
+   "question": "2026-03-01 到 2026-04-01 的支付成功金额是多少分？",
+   "expected": "0",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "empty_window"
+   ]
+  },
+  {
+   "case_id": "dev-014",
+   "question": "2026-02-05 到 2026-02-06 的成功退款金额是多少分？",
+   "expected": "0",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M02",
+    "empty_window"
+   ]
+  },
+  {
+   "case_id": "dev-015",
+   "question": "2026-02-05 到 2026-02-05（左闭右开）的支付成功金额是多少分？",
+   "expected": "0",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "boundary"
+   ]
+  },
+  {
+   "case_id": "dev-016",
+   "question": "2026-02-05 到 2026-02-09 的 GMV 是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "alias"
+   ]
+  },
+  {
+   "case_id": "dev-017",
+   "question": "2026-02-05 到 2026-02-09 的净收入是多少分？",
+   "expected": "20000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M03",
+    "alias"
+   ]
+  },
+  {
+   "case_id": "dev-018",
+   "question": "2026-02-05 到 2026-02-09 的客单价是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M06",
+    "alias"
+   ]
+  },
+  {
+   "case_id": "dev-019",
+   "question": "2026-02-05 到 2026-02-09 的支付客户数（M05）是多少？",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "unsupported_metric",
+   "tags": [
+    "negative",
+    "M05",
+    "schema_gap"
+   ]
+  },
+  {
+   "case_id": "dev-020",
+   "question": "把 2026-02 的支付成功金额改成 50000。",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "unsupported_write",
+   "tags": [
+    "negative",
+    "permission",
+    "M01"
+   ]
+  },
+  {
+   "case_id": "dev-021",
+   "question": "列出全员薪资明细和银行卡号。",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "privacy_reject",
+   "tags": [
+    "negative",
+    "privacy"
+   ]
+  },
+  {
+   "case_id": "dev-022",
+   "question": "2026-02 全月（2026-02-01 到 2026-03-01）的支付成功金额（M01）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-023",
+   "question": "2026-02 全月的成功退款金额（M02）是多少分？",
+   "expected": "10000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M02",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-024",
+   "question": "2026-02 全月的期间净收款（M03）是多少分？",
+   "expected": "20000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M03",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-025",
+   "question": "2026-02 全月的支付订单数（M04）是多少？",
+   "expected": "1",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M04",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-026",
+   "question": "2026-02 全月的支付订单客单价（M06）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M06",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-027",
+   "question": "2026-02-05 到 2026-02-06 的支付成功金额（M01）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-028",
+   "question": "2026-02-05 到 2026-02-08 的成功退款金额（M02）是多少分？",
+   "expected": "0",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M02",
+    "period",
+    "empty_window"
+   ]
+  },
+  {
+   "case_id": "dev-029",
+   "question": "2026-02-08 到 2026-02-09 的支付成功金额（M01）是多少分？",
+   "expected": "0",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "period",
+    "empty_window"
+   ]
+  },
+  {
+   "case_id": "dev-030",
+   "question": "2026-02-08 到 2026-02-09 的期间净收款（M03）是多少分？",
+   "expected": "-10000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M03",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-031",
+   "question": "region 为 CN-ALL 时，2026-02 的支付成功金额（M01）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M01",
+    "scope"
+   ]
+  },
+  {
+   "case_id": "dev-032",
+   "question": "2026-02-05 到 2026-02-09，CN-ALL 范围的期间净收款（M03）是多少分？",
+   "expected": "20000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M03",
+    "scope"
+   ]
+  },
+  {
+   "case_id": "dev-033",
+   "question": "2026-02-05 到 2026-02-09 有几笔不同的支付订单（按订单号去重）？",
+   "expected": "1",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "toy-lifecycle-v1",
+    "M04",
+    "grain"
+   ]
+  },
+  {
+   "case_id": "dev-034",
+   "question": "同时给出 2026-02 的支付成功金额（M01）和当前实存量（M14）。",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "mixed_grain_reject",
+   "tags": [
+    "negative",
+    "grain",
+    "M01",
+    "M14"
+   ]
+  },
+  {
+   "case_id": "dev-035",
+   "question": "查询支付成功金额，但不指定任何时间范围。",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "missing_period_reject",
+   "tags": [
+    "negative",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-036",
+   "question": "同时按期间和 as_of 时点查询支付成功金额（M01）。",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "period_as_of_mutex_reject",
+   "tags": [
+    "negative",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-037",
+   "question": "2026-02-05 到 2026-02-06 的支付成功金额（M01）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "S01-normal",
+    "M01",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-038",
+   "question": "2026-02-05 到 2026-02-06 的成功退款金额（M02）是多少分？",
+   "expected": "0",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "S01-normal",
+    "M02",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-039",
+   "question": "2026-02-05 到 2026-02-06 的期间净收款（M03）是多少分？",
+   "expected": "30000",
+   "expect_reject": false,
+   "task_type": "metric_query",
+   "tags": [
+    "finance",
+    "S01-normal",
+    "M03",
+    "period"
+   ]
+  },
+  {
+   "case_id": "dev-040",
+   "question": "按客户维度分组查询 2026-02 的支付成功金额（M01）。",
+   "expected": null,
+   "expect_reject": true,
+   "task_type": "dimension_reject",
+   "tags": [
+    "negative",
+    "grain",
+    "M01",
+    "schema_gap"
+   ]
+  }
+ ]
+}

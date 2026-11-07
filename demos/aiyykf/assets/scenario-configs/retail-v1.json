@@ -1,0 +1,230 @@
+{
+  "config_id": "retail-v1",
+  "title": "全渠道零售命名场景清单 S01–S10",
+  "schema_version": "v1",
+  "generator_template_family": "aiyykf-retail",
+  "notes": [
+    "S01–S07 + S08a/S08b + S09a/S09b 为固定合法事件 fixture，可构建并通过 validate_dataset。",
+    "S08/S09 拆分支，不以单例覆盖所有分支。",
+    "孤儿/重复/超额/非法迁移为隔离负例（isolated=true），仅用于拒绝测试，不可激活为普通展示库。",
+    "S10 制度跨生效日涉及制度版本适用判定，不在 v1 事件 schema 内建模；知识侧 versions.py 已 partial 覆盖（tests/test_versions.py）。",
+    "不宣称全量 S01–S10 质量验收完成——见 task-S01-S10-report.md 覆盖矩阵。"
+  ],
+  "scenarios": [
+    {
+      "id": "retail-demo-v1",
+      "title": "retail-demo-v1 零售演示故事（渠道拆分）",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "retail-demo-v1",
+      "summary": "1月净收10000000分→2月8000000分；线上-2000000分、线下持平；含跨期退款；2026-10-24 加厚：维度表（地区/分公司/门店/商品）+ 231 条现金事件",
+      "expect": {
+        "physical_units": 80,
+        "net_cash_cents": 18000000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "toy-lifecycle-v1",
+      "title": "toy-lifecycle-v1 全流程手算金标准",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "toy-lifecycle-v1",
+      "summary": "既有 T03 oracle：物理14件/净现金20000分/在途0",
+      "expect": {
+        "physical_units": 14,
+        "net_cash_cents": 20000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S01-normal",
+      "title": "S01 正常购销",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S01-normal",
+      "summary": "采购验收入库→支付/履约→无售后",
+      "expect": {
+        "physical_units": 6,
+        "net_cash_cents": 40000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S02-stockout",
+      "title": "S02 旺销缺货/采购迟到",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S02-stockout",
+      "summary": "售罄后他仓在途补货 + 迟到采购入库",
+      "expect": {
+        "physical_units": 10,
+        "net_cash_cents": 20000,
+        "in_transit_units": 3
+      }
+    },
+    {
+      "id": "S03-cross-period-refund",
+      "title": "S03 跨期退款",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S03-cross-period-refund",
+      "summary": "历史订单支付、次期发生退款；退款计入发生期",
+      "expect": {
+        "physical_units": 7,
+        "net_cash_cents": 15000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S04-refund-only",
+      "title": "S04 仅退款",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S04-refund-only",
+      "summary": "退款但无实物退回，不生成虚假库存回补",
+      "expect": {
+        "physical_units": 7,
+        "net_cash_cents": 25000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S05-return-pending",
+      "title": "S05 退回待检",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S05-return-pending",
+      "summary": "实物退回已记录；可售/待检状态拆分不在 v1 事件 schema",
+      "expect": {
+        "physical_units": 8,
+        "net_cash_cents": 20000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S06-transfer-in-transit",
+      "title": "S06 调拨未达",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S06-transfer-in-transit",
+      "summary": "源仓发出、目标未收；在途 = transfer_out - transfer_in",
+      "expect": {
+        "physical_units": 8,
+        "net_cash_cents": 20000,
+        "in_transit_units": 4
+      }
+    },
+    {
+      "id": "S07-count-damage",
+      "title": "S07 盘差/报损",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S07-count-damage",
+      "summary": "count_loss 与 damage 各有独立单据来源，可解释业务异常",
+      "expect": {
+        "physical_units": 6,
+        "net_cash_cents": 20000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S08a-supplier-return",
+      "title": "S08a 退供",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S08a-supplier-return",
+      "summary": "退供出库不计销售；与销售履约分开记账",
+      "expect": {
+        "physical_units": 5,
+        "net_cash_cents": 30000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S08b-exchange",
+      "title": "S08b 换货",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S08b-exchange",
+      "summary": "原品退回 + 新品出库；同价不生成 0 元支付",
+      "expect": {
+        "physical_units": 9,
+        "net_cash_cents": 10000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S09a-cancel-paid",
+      "title": "S09a 取消（已支付未发货）",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S09a-cancel-paid",
+      "summary": "已支付后取消：全额退款、无履约；库存仅释放预留",
+      "expect": {
+        "physical_units": 10,
+        "net_cash_cents": 0,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S09b-split-partial",
+      "title": "S09b 分批履约/多次部分退款",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "S09b-split-partial",
+      "summary": "拆分出货两批 + 两次部分退款，累计退款不超过支付",
+      "expect": {
+        "physical_units": 5,
+        "net_cash_cents": 35000,
+        "in_transit_units": 0
+      }
+    },
+    {
+      "id": "S10-policy-crossing",
+      "title": "S10 制度与数据跨期",
+      "isolated": false,
+      "status": "partial",
+      "template_version": null,
+      "summary": "订单/售后跨制度生效日的条款适用判定属知识侧；v1 事件 schema 不建模制度版本字段",
+      "expect": null,
+      "coverage_note": "知识侧 versions.py resolve_applicable 已覆盖生效日边界/版本冲突（tests/test_versions.py）；事件 fixture 仍无"
+    },
+    {
+      "id": "neg-orphan-refund",
+      "title": "负例：孤儿退款",
+      "isolated": true,
+      "status": "negative",
+      "template_version": "neg-orphan-refund",
+      "summary": "退款 source_ref 无对应支付",
+      "expect": null
+    },
+    {
+      "id": "neg-duplicate-event",
+      "title": "负例：重复业务事件",
+      "isolated": true,
+      "status": "negative",
+      "template_version": "neg-duplicate-event",
+      "summary": "同单据/同数量/同时点的收货记录两条",
+      "expect": null
+    },
+    {
+      "id": "neg-over-refund",
+      "title": "负例：超额退款",
+      "isolated": true,
+      "status": "negative",
+      "template_version": "neg-over-refund",
+      "summary": "同一 source_ref 累计退款超过累计支付",
+      "expect": null
+    },
+    {
+      "id": "neg-transfer-over",
+      "title": "负例：非法迁移",
+      "isolated": true,
+      "status": "negative",
+      "template_version": "neg-transfer-over",
+      "summary": "transfer_in 无对应 transfer_out，在途为负",
+      "expect": null
+    }
+  ]
+}

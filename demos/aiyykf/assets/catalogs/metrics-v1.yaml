@@ -1,0 +1,220 @@
+# metrics-v1.yaml — AIYYKF 指标目录（中文定义为准，英文缩写不可代替）
+# units: storage is integer cents (amount) or integer pieces (qty).
+# Display layer converts cents → yuan; do not trust unit label as display unit.
+version: v1
+timezone: Asia/Shanghai
+currency: CNY
+amount_unit: cent
+display_amount_unit: yuan
+
+metrics:
+  M01:
+    name: 支付成功金额
+    grain: transaction
+    time_axis: payment
+    unit: cent
+    formula: 支付事件成功金额合计（分/100）
+    dimensions: [region, branch, store, channel, customer, sku]
+    aliases: [销售额, GMV, 支付总额]
+    state: required
+  M02:
+    name: 成功退款金额
+    grain: transaction
+    time_axis: refund
+    unit: cent
+    formula: 退款事件成功金额合计
+    dimensions: [region, branch, store, channel, customer, sku]
+    aliases: [退款, 退货金额]
+    state: required
+  M03:
+    name: 期间净收款
+    grain: transaction
+    time_axis: payment
+    unit: cent
+    formula: 同范围 M01 - M02
+    derived_from: [M01, M02]
+    dimensions: [region, branch, store, channel, sku]
+    aliases: [净收入, 净收, 实际收入]
+    state: required
+  M04:
+    name: 支付订单数
+    grain: transaction
+    time_axis: payment
+    unit: 单
+    formula: 期间有成功支付的不同 order_id 去重计数
+    dimensions: [region, branch, store, channel, sku]
+    dedup: true
+    aliases: [订单数, 支付单数]
+    state: required
+  M05:
+    name: 支付客户数
+    grain: transaction
+    time_axis: payment
+    unit: 人
+    formula: 期间支付关联不同 customer_id 去重计数
+    dimensions: [region, branch, store, channel, sku]
+    dedup: true
+    aliases: [客户数, 支付人数]
+    state: required
+  M06:
+    name: 支付订单客单价
+    grain: transaction
+    time_axis: payment
+    unit: cent
+    formula: M01 / M04（分母为零不适用）
+    derived_from: [M01, M04]
+    dimensions: [region, branch, store, channel, sku]
+    aliases: [客单价, AOV]
+    state: required
+  M07:
+    name: 采购下单量
+    grain: transaction
+    time_axis: purchase
+    unit: 件
+    formula: 采购行数量合计
+    dimensions: [supplier, sku, location]
+    aliases: [采购量]
+    state: required
+  M08:
+    name: 验收收货量
+    grain: transaction
+    time_axis: receipt
+    unit: 件
+    formula: 验收事件合格/待检量分状态合计
+    dimensions: [supplier, sku, location]
+    aliases: [收货量, 入库量]
+    state: required
+  M09:
+    name: 客户履约发出量
+    grain: transaction
+    time_axis: fulfillment
+    unit: 件
+    formula: 有效履约事件数量合计（分批不重复）
+    dimensions: [sku, location, channel]
+    aliases: [发货量, 履约量]
+    state: required
+  M10:
+    name: 未履约数量
+    grain: snapshot
+    time_axis: as_of
+    unit: 件
+    formula: 指定时点有效订单数量 - 累计履约 - 有效取消
+    dimensions: [sku, channel, store]
+    aliases: [未发货量]
+    state: required
+  M11:
+    name: 售后申请数量
+    grain: transaction
+    time_axis: aftersale
+    unit: 件
+    formula: 申请行请求数量合计
+    dimensions: [sku, aftersale_type, status]
+    aliases: [售后申请量]
+    state: required
+  M12:
+    name: 实物退回量
+    grain: transaction
+    time_axis: return_receipt
+    unit: 件
+    formula: 已收退回事件数量合计
+    dimensions: [sku, location]
+    aliases: [退回量]
+    state: required
+  M13:
+    name: 退回可售恢复量
+    grain: transaction
+    time_axis: inspection
+    unit: 件
+    formula: 质检转可售数量合计
+    dimensions: [sku, location]
+    aliases: [恢复可售]
+    state: required
+  M14:
+    name: 实存量
+    grain: snapshot
+    time_axis: as_of
+    unit: 件
+    formula: 指定时点可售+待检+不可售
+    dimensions: [sku, location, inventory_status]
+    aliases: [库存, 实存]
+    state: required
+  M15:
+    name: 可售实存量
+    grain: snapshot
+    time_axis: as_of
+    unit: 件
+    formula: 指定时点可售状态余额
+    dimensions: [sku, location]
+    aliases: [可售库存]
+    state: required
+  M16:
+    name: 有效预留量
+    grain: snapshot
+    time_axis: as_of
+    unit: 件
+    formula: 指定时点未释放/未消耗预留
+    dimensions: [sku, location]
+    aliases: [预留量]
+    state: required
+  M17:
+    name: 可承诺量
+    grain: snapshot
+    time_axis: as_of
+    unit: 件
+    formula: M15 - M16（按缺货政策）
+    derived_from: [M15, M16]
+    dimensions: [sku, location]
+    aliases: [ATP, 可承诺]
+    state: required
+  M18:
+    name: 调拨在途量
+    grain: snapshot
+    time_axis: as_of
+    unit: 件
+    formula: 指定时点已发未到数量
+    dimensions: [sku, source_location, target_location]
+    aliases: [在途]
+    state: required
+  M19:
+    name: 盘点调整量
+    grain: transaction
+    time_axis: adjustment
+    unit: 件
+    formula: 有凭证的有符号入账调整合计
+    dimensions: [sku, location]
+    aliases: [盘差, 盘点调整]
+    state: required
+  M20:
+    name: 采购退供量
+    grain: transaction
+    time_axis: supplier_return
+    unit: 件
+    formula: 已出库退供事件量合计
+    dimensions: [supplier, sku, location]
+    aliases: [退供量]
+    state: required
+  M21:
+    name: 报损量
+    grain: transaction
+    time_axis: damage
+    unit: 件
+    formula: 已确认报损事件数量合计
+    dimensions: [sku, location, reason]
+    aliases: [损耗, 报损]
+    state: required
+
+dimensions:
+  region: {type: enum, source: events, label: 大区, description: 销售大区（华东/华南/华北/华西），按销售组织划分；与行级数据权限对齐。}
+  store: {type: enum, source: events, label: 门店, description: 线下门店，隶属分公司；线上订单无门店（store=ALL）。}
+  channel: {type: enum, source: events, label: 渠道, description: 线上/线下；线上指电商平台与小程序，线下指门店 POS。}
+  customer: {type: enum, source: events}
+  sku: {type: enum, source: events, label: 商品, description: 商品 SKU，含品类（杯壶/餐具/便当盒/小家电）。}
+  branch: {type: enum, source: events, label: 分公司, description: 隶属大区的分公司，如上海分公司；线下业绩归属分公司考核。}
+  supplier: {type: enum, source: events}
+  location: {type: enum, source: events}
+  inventory_status: {type: enum, source: events}
+  aftersale_type: {type: enum, source: events}
+  status: {type: enum, source: events}
+  reason: {type: enum, source: events}
+  source_location: {type: enum, source: events}
+  target_location: {type: enum, source: events}

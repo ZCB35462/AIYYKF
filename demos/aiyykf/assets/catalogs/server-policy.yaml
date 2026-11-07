@@ -1,0 +1,28 @@
+# server-policy.yaml — AIYYKF 服务端策略（T13）
+# budget caps: hard limits per agent turn
+# tools: allowlist only; no arbitrary URL fetch or raw SQL execution
+# NOTE: EvaluationStore.validate() runs real gates (eval-store-real):
+#   required asset hashes match candidate, suite_id registered + suite_hash matches,
+#   at least one case executed (all-skipped → fail). gate_result: pass | fail | incomplete.
+version: v1
+budget_caps:
+  max_model_requests_per_turn: 8
+  max_tool_calls_per_turn: 12
+  max_sql_executions_per_turn: 40
+  max_external_requests_per_turn: 40
+  max_turn_duration_seconds: 90
+  max_sql_duration_seconds: 2
+  max_sql_rows: 1000
+  output_token_reserve: 2048
+  max_evidence_tokens: 8192
+tools:
+  allowed:
+    - list_metrics
+    - query_metrics
+    - derive_facts
+  denied:
+    - arbitrary_url_fetch
+    - arbitrary_sql
+    - shell_exec
+    - file_write
+    - subprocess
