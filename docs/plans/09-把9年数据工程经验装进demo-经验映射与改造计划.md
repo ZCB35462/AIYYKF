@@ -435,7 +435,7 @@ quality_rules:
 
 ---
 
-### T42b：数据模型对外供给 —— 从"给这个 ChatBI 供数"到"给所有 AI 应用供数"
+### T42b：数据模型对外供给 —— 从"给这个 ChatBI 供数"到"给所有 AI 应用供数"  ✅ 已完成
 
 **这是你那句洞察的完整形态，也是最能体现"数据人做 AI"的一条。**
 
@@ -485,6 +485,49 @@ data_products:
 3. **它让 MCP 接口的价值从"协议演示"变成"数据产品出口"** —— 现在 MCP 只暴露 2 个工具且无元信息，加上数据产品卡后，MCP 客户端能自己查到"有什么数据、多新鲜、什么口径、什么权限"。
 4. **数据产品卡是 AI 应用与数仓之间的契约** —— 面试可以讲："我们不让 AI 应用直接连库，AI 应用消费的是带口径、版本、质量门禁的数据产品。这就像微服务之间的 API 契约，只不过这里契约的是**口径**。"
 
+**✅ 交付现状（实测）**：
+
+| 交付项 | 文件 | 状态 |
+|---|---|---|
+| 数据产品卡 4 张（domain / layer / serving_table / grain / metrics / contract / consumers / sla） | `assets/catalogs/data-products-v1.yaml`（新建，125 行） | ✅ |
+| `DataProduct` / `DataProductContract` / `DataProductRegistry` / `ContractViolation` + `load_data_products()` | `backend/src/aiyykf/core/data_products.py`（新建，222 行） | ✅ |
+| **悬空引用即拒**（引用不存在的指标或规则编号 → 抛 `ContractViolation`） | 同上 | ✅ |
+| `GET /api/analysis/semantic/products` | `backend/src/aiyykf/api/analysis.py` | ✅ |
+| `GET /api/analysis/semantic/products/{id}`（完整契约 + SLA） | 同上 | ✅ |
+| `POST /api/analysis/query` 响应新增 `data_products`（口径版本 / 质量门禁 / 新鲜度） | 同上 | ✅ |
+| MCP `tools/list` 新增 `list_data_products`（支持传 `product_id` 取单张详情） | `backend/src/aiyykf/api/mcp.py` | ✅ |
+| 数据产品测试 | `backend/tests/test_data_products.py`（新建，20 tests） | ✅ |
+
+**验收现状（全部由测试断言）**：
+
+| 验收标准 | 断言方式 | 实测结果 |
+|---|---|---|
+| 数据产品卡可加载，每条带三样契约承诺 | `test_every_product_carries_the_three_contract_promises` | ✅ 4/4 |
+| 每个引用的 metric / 规则编号真实存在（**悬空引用即拒**） | `test_a_dangling_metric_reference_is_rejected`（M99）+ `test_a_dangling_rule_reference_is_rejected`（QR-NOT-EXIST） | ✅ 各抛 `ContractViolation` |
+| `/query` 响应含数据产品元信息 | `test_the_query_response_carries_the_data_product_contract` | ✅ 带出 `caliber_version` + `quality_gate` + `freshness` |
+| MCP `tools/list` 含 `list_data_products` | `test_mcp_tools_list_includes_list_data_products` | ✅ |
+| MCP 返回的数据产品与内部注册表一致 | `test_mcp_list_data_products_matches_the_internal_registry` | ✅ id 集合完全相等 |
+| 跨消费者口径版本一致 | `test_all_consumers_of_a_product_see_the_same_caliber_version` + `test_the_same_metric_resolves_to_the_same_product_everywhere` | ✅ |
+| 21 个指标 100% 被数据产品覆盖 | `test_every_catalog_metric_is_covered_by_some_product` | ✅ 无遗漏 |
+
+**数据产品卡实测结构**：
+
+| 数据产品 | 主题域 | 服务表 | 指标 | 口径版本 | 质量门禁 |
+|---|---|---|---|---|---|
+| dp-payment-daily | 营销域/支付 | ads_cash_metric | M01–M06 | 1.0.0 | QR-REF-001 / QR-AMT-002 / QR-DUP-004 / QR-CAL-008 |
+| dp-supply-purchase | 供应链域/采购 | ads_inventory_metric | M07 M08 M12 M20 | 1.0.0 | QR-DUP-003 / QR-QTY-005 / QR-TRF-006 / QR-CAL-008 |
+| dp-fulfillment | 履约域 | ads_inventory_metric | M09 M10 M11 M21 | 1.0.0 | QR-DUP-003 / QR-QTY-005 / QR-CAL-008 |
+| dp-inventory-stock | 库存域 | ads_inventory_metric | M13–M19 | 1.0.0 | QR-DUP-003 / QR-QTY-005 / QR-TRF-006 / QR-PART-007 / QR-CAL-008 |
+
+**一个隐蔽的 bug，已修**：MCP 的 `list_data_products` 分支里又 `import` 了一次 `load_catalog`，
+它在函数内成为**局部变量**，把 `list_metrics` 分支的同名引用也变成未绑定 ——
+报 `cannot access local variable 'load_catalog'`。已改用模块顶部那次 import。
+教训：函数内重复 import 同名符号是 Python 的经典陷阱，尤其当它本来就在模块顶部 import 过。
+
+**回归**：`pytest` **710 passed**（原 690 + 新增 20）；`vitest` 52 passed。
+
+**待做**：前端答案卡展示"本结果来自哪个数据产品 / 什么口径版本 / 数据新鲜度"尚未做 ——
+与 T33 可解释性答案卡一起做（同属"答案要给上下文"这件事）。
 **Files**：
 - 新建 `assets/catalogs/data-products-v1.yaml`
 - 新建 `backend/src/aiyykf/core/data_products.py`（加载 + 契约校验 + 元信息聚合）
