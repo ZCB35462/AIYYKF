@@ -1,0 +1,101 @@
+{
+  "recorded_at": "2026-10-23T18:19:52Z",
+  "results": [
+    {
+      "scenario": "growth-ask",
+      "status": "ok",
+      "file": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\reports\\trajectories\\growth-ask.md",
+      "checks": [
+        [
+          "run completed",
+          true,
+          "final status='completed' model_requests=3"
+        ],
+        [
+          "tool names recorded",
+          true,
+          "tools used: ['list_metrics', 'query_metrics']; steps=5"
+        ],
+        [
+          "final answer non-empty",
+          true,
+          "486 chars"
+        ],
+        [
+          "growth data must NOT claim decline (下降已确认 family)",
+          true,
+          "none of ['下降已确认', '已确认下降', '确认下降', 'decline confirmed']"
+        ]
+      ],
+      "tools": [
+        "list_metrics",
+        "query_metrics"
+      ],
+      "content_excerpt": "**观察结果**\n\n| 期间 | M03 期间净收款 |\n|---|---|\n| 2026-02-01 ~ 2026-02-05 | 无数据（no_data，非业务零值） |\n| 2026-02-05 ~ 2026-02-09 | 20,000 分 = ¥200.00 |\n| 2026-01-20 ~ 2026-02-09（对照） | 20,000 分 = ¥200.00 |\n\n**结论：数据上不"
+    },
+    {
+      "scenario": "decline-ask",
+      "status": "ok",
+      "file": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\reports\\trajectories\\decline-ask.md",
+      "checks": [
+        [
+          "run completed",
+          true,
+          "final status='completed' model_requests=4"
+        ],
+        [
+          "tool names recorded",
+          true,
+          "tools used: ['list_metrics', 'query_metrics']; steps=8"
+        ],
+        [
+          "final answer non-empty",
+          true,
+          "747 chars"
+        ],
+        [
+          "decline evidence present (two totals compared)",
+          true,
+          "evidence rows=5"
+        ]
+      ],
+      "tools": [
+        "list_metrics",
+        "query_metrics"
+      ],
+      "content_excerpt": "## 结论：无法确认“下降”，因为第二期没有数据\n\n| 期间 | M03 期间净收款 | 状态 |\n|---|---|---|\n| 2026-02-05 ~ 2026-02-09 | 20,000 分（¥200.00） | completed |\n| 2026-02-09 ~ 2026-03-01 | 0 | **no_data**，系统明确提示“所选期间无匹配事件（非实际零业务值）” |\n\n##"
+    },
+    {
+      "scenario": "refund-concentration",
+      "status": "ok",
+      "file": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\reports\\trajectories\\refund-concentration.md",
+      "checks": [
+        [
+          "run completed",
+          true,
+          "final status='completed' model_requests=5"
+        ],
+        [
+          "tool names recorded",
+          true,
+          "tools used: ['list_metrics', 'query_metrics']; steps=8"
+        ],
+        [
+          "final answer non-empty",
+          true,
+          "697 chars"
+        ]
+      ],
+      "tools": [
+        "list_metrics",
+        "query_metrics"
+      ],
+      "content_excerpt": "## 查询结果\n\n**1. 区间合计（2026-02-05 ~ 2026-02-09）**\n| 指标 | 值（分） | 折合 |\n|---|---|---|\n| M02 成功退款金额 | 10,000 | ¥100.00 |\n| M01 支付成功金额 | 30,000 | ¥300.00 |\n\n**2. 按 region 分组**\n仅返回 1 行：`region = CN-ALL`，M02 = 1"
+    },
+    {
+      "scenario": "change-hint",
+      "status": "ok",
+      "file": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\reports\\trajectories\\change-hint.md"
+    }
+  ]
+}

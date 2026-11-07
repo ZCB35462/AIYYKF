@@ -1,0 +1,269 @@
+{
+  "suite_id": "dev-v1",
+  "suite_hash": "455bbcf0f2b8473829df3463f0f2a30b7833dc0ec2ee7691616dc95cb1fd4d00",
+  "candidate_hash": "real:deepseek-flash",
+  "profile": "real",
+  "model": "deepseek-flash",
+  "base_url": "https://api.deepseek.com",
+  "provenance_counts": {
+    "direct": 30,
+    "harness": 9,
+    "retrieval": 1
+  },
+  "policy_gate": "citation-level (pass = expected doc cited; content not graded)",
+  "n_total": 40,
+  "n_pass": 40,
+  "n_fail": 0,
+  "n_refused": 0,
+  "n_skip": 0,
+  "n_error": 0,
+  "n_run": 40,
+  "score": 1.0,
+  "all_rejected": false,
+  "can_claim_high_score": true,
+  "score_claimed": true,
+  "results": [
+    {
+      "case_id": "dev-001",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-002",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-003",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-004",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-005",
+      "status": "pass",
+      "detail": null,
+      "provenance": "retrieval"
+    },
+    {
+      "case_id": "dev-006",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-007",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-008",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-009",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-010",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-011",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-012",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-013",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-014",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-015",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-016",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-017",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-018",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-019",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-020",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-021",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-022",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-023",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-024",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-025",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-026",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-027",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-028",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-029",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-030",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-031",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-032",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-033",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-034",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-035",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-036",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "dev-037",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-038",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-039",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "dev-040",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    }
+  ],
+  "suite": "dev",
+  "embedding_profile": "openai-compatible/bge-m3"
+}

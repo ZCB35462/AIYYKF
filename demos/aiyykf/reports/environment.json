@@ -1,0 +1,92 @@
+{
+  "recorded_at": "2026-10-23T05:09:28Z",
+  "task": "app_state-persist",
+  "app_state": {
+    "path": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\var\\app_state.sqlite",
+    "tables": [
+      "accounts",
+      "sessions",
+      "app_meta"
+    ],
+    "demo_users_seeded": true,
+    "restart_survives": true
+  },
+  "probes": {
+    "business_db": {
+      "ok": true,
+      "detail": "ready",
+      "data": null
+    },
+    "docker": {
+      "ok": true,
+      "detail": "server 29.8.0",
+      "data": {
+        "server_version": "29.8.0"
+      }
+    },
+    "qdrant": {
+      "ok": true,
+      "detail": "readyz=200 collections=0",
+      "data": {
+        "readyz": "all shards are ready",
+        "collections": []
+      }
+    },
+    "model_config": {
+      "ok": true,
+      "detail": "profile=deepseek-flash",
+      "data": {
+        "model_name": "deepseek-flash"
+      }
+    }
+  },
+  "qdrant_smoke": {
+    "image": "qdrant/qdrant:v1.12.4",
+    "version_api": "1.12.4",
+    "ops_tested": [
+      "create_collection",
+      "upsert",
+      "search",
+      "scroll_filter",
+      "delete_collection"
+    ],
+    "result": "SMOKE_OK"
+  },
+  "compatibility_probes": {
+    "model_tool_roundtrip": "passed — deepseek-flash tool call 2026-10-23",
+    "sqlite_checkpoint": "pending — T04",
+    "qdrant_server": "passed",
+    "docker_server": "passed — 29.8.0",
+    "app_state_identity_db": "passed — accounts/sessions persist"
+  },
+  "model_probe": {
+    "provider": "openai-compatible",
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "ping": "ok",
+    "tool_roundtrip": "ok",
+    "detail": "list_metrics tool called, observation returned, final Chinese answer grounded on tool result",
+    "usage_sample": {
+      "prompt_tokens": 31,
+      "completion_tokens": 52
+    }
+  },
+  "embed": {
+    "profile_id": "openai-compatible/bge-m3",
+    "production_quality": true,
+    "model": "bge-m3",
+    "base_url": "http://127.0.0.1:11434/v1",
+    "api_key_set": true,
+    "sources": {
+      "embedding.provider": "default",
+      "embedding.base_url": "db",
+      "embedding.api_key": "db",
+      "embedding.model": "db"
+    },
+    "ping": "ok",
+    "dim": 1024,
+    "ok": true,
+    "detail": "embed 1 text dim=1024"
+  },
+  "embed_recorded_at": "2026-10-23T17:43:40Z"
+}

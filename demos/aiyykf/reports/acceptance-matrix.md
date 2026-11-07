@@ -1,0 +1,118 @@
+# 验收矩阵 — AIYYKF 交付诚实验收（T18-acceptance）
+
+> 原则：**能自动的写清怎么复跑；不能自动的写清谁来验；没做的写清缺口。**  
+> 测试基线：**430/430 passed**（2026-10-24 收尾轮 +15：题库判分 8、启动证据装载 5、非法 QuerySpec 400 回归 1、+1；历史基线 300→314→324→343→347→360→367→412→427→**430**）。  
+> 关联：`evidence-index.md`（证据路径索引）、`manual-ui.md`（人工勾选模板）、`interview-demo.md`（演示路径）。
+
+## 状态图例
+
+| 记号 | 含义 |
+|------|------|
+| ✅ | 有可复跑证据，本次按证据记通过 |
+| ⚠️ | 部分覆盖 / 仅 fixture / 仅模板，**不得当成全量通过** |
+| ❌ | 明确未做或未达标 |
+| 未验 | 人工项：模板存在，尚未实操勾选 |
+| n/a | 该域无「真模型」或「人工」验收形态 |
+
+## 总览矩阵
+
+| 能力域 | 自动化 | 人工 | 真模型 | 证据路径 | 已知缺口 |
+|--------|--------|------|--------|----------|----------|
+| env 环境与运行时 | ✅ 探针落盘 + `check-environment`；health 端点有测试 | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §1，⚠️1.1 未重跑脚本/1.6 模板数字过时；本人待做） | ✅ `model_probe` DeepSeek tool roundtrip | `reports/environment.json`；`scripts/probe-environment.ps1`；`scripts/probe-embeddings.ps1` | Qdrant/Docker 依赖本机服务；人工健康页未签 |
+| ChatBI 结构化查询 | ✅ QuerySpec/编译/独立 oracle/API；M01/M02/M03=**30000/10000/20000** 分 | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §3 全过 ✅；本人待做） | ✅ dev 40 题 **40/40=1.0**、holdout 20 题 **20/20=1.0**（2026-10-23 `find_metric_periods` 反向查值工具修复 holdout-002 后；修复前 19/20 与题库修订前 27/40、12/20 并列保留，旧报告 `holdout-run-pre-reverse-tool-2026-10-23.json`） | `backend/tests/test_query_spec.py`、`test_oracle.py`、`test_query_tools.py`、`test_analysis_api.py`；`eval/dev_cases.json`（40） | holdout-002（反向期间查询）已修复：专用工具 `find_metric_periods`（按月扫描、每调用重鉴权，+5 tests），真模型一次调用即答 2026-02 |
+| Agent 分析图 / 问真查 | ✅ 工具闭包、缓存重授权、增长护栏、有界终止；**反向查值工具 find_metric_periods（2026-10-23，+5 tests，真模型一次调用答对期间反查）**；**2026-10-23 签核后修复**：`/ask` tool_summaries 死分支(D-01)+`use_real_model` 死参数(D-02)，+3 回归测试，实机复验工具事件可见、显式 stub 生效 | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §4：4.3/4.5 ✅、4.4 ⚠️；4.1/4.2 签核时 ❌(D-01) → **签核后已修复并实机复验**；本人待做） | ✅ 三份真 DeepSeek 轨迹（工具名+摘录+最终答案） | `tests/test_analysis_graph.py`；`reports/trajectories/`；`scripts/probe-trajectories.ps1` | decline-ask 无独立 decline fixture（轨迹内已注明）；轨迹不覆盖知识/ChangeHint |
+| RAG 制度问答 | ✅ 语料加载、引用、scope、E0–E3 profile 标签；embedding 工厂选择/回落测试；**管理后台可配置 embedding+模型密钥（2026-10-24，E0↔E2 热切换实机验证）**；**结构化办理方案（2026-10-23 P3）：`/api/knowledge/procedure` 检索一次+模型抽取 steps/materials+程序侧引用校验（越界即弃、解析失败回退摘录），stub 不伪装抽取（8 tests + 真模型实机 structured 验证）****；无答案拒答门控 D-03（2026-10-23）：问题主题二元词组覆盖率/命中数校准门（范围内 0.43–1.00 vs 范围外 0.00–0.14，阈值 0.3 或命中≥2），超范围问题 mode=no_answer 空引用不硬凑（+7 tests，实机验证）** | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §5：5.1/5.2/5.4/5.5/5.6/5.7 ✅、5.3 ❌(D-03 无「未检索到」分支，未修)；本人待做） | ✅ rag 36 题真模型全量对比（门控后 2026-10-23 终版）：**E0-bm25 36/36=1.0**（`rag-run-e0-gate.json`）；**E2-rrf/bge-m3 35/36=0.972**（`rag-run-e2-bge-m3.json`，本地 Ollama，dim=1024）；embedding 实测 `openai-compatible/bge-m3`（production） | `tests/test_corpus.py`、`test_knowledge_ask_api.py`、`test_real_retrieval.py`、`test_embedding_provider.py`、`test_e2_retrieval_switch.py`；`assets/reviewed-corpus/`；`eval/rag_dev_cases.json`（36）；`reports/environment.json` embed 节 | 门控后重跑（2026-10-23）**E0 36/36**（`rag-run-e0-gate.json`）/ **E2 35/36**（`rag-run-e2-bge-m3.json`，唯一失败仍为 rag-dev-009「退回的商品放哪里」；门控前 E2 35/36 并列存档）：RRF 融合把词面精确命中的 POL-WH-006 挤出引用窗——小语料上混合检索 vs 纯 BM25 的真实代价，两轮成绩并列记录不择优 |
+| ChangeHint 对比提示 | ✅ 阈值、可比性、导出白名单、业务投影剔除 SQL | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §6 全过 ✅；本人待做） | ⚠️ 无专门真模型 ChangeHint 轨迹 | `tests/test_comparison.py`、`test_t08_review_fixes.py`、`test_analysis_api.py` | 端到端真模型变更解读未归档 |
+| release gate 发布门禁 | ✅ 服务层 activate/rollback/validation + HTTP 401/403/200；**启动时从 `reports/eval/*.json` 装载真实评测证据（2026-10-24）**：全过套件可激活、失败/全跳过不放行、重启稳定 | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §8：8.1–8.4 ✅、8.5–8.8 ⚠️(服务层测试覆盖)；本人待做） | n/a | `core/releases.py`；`api/admin_config.py`；`improvement/evaluation.py::load_eval_evidence`；`tests/test_release.py`、`test_admin_config_api.py`、`test_correction_release.py`、`test_eval_evidence_boot.py` | 原矩阵「always-pass 演示桩」表述不准：validate() 一直有三道真门禁，缺的是运行时证据落账；现已闭环 |
+| feedback 反馈/偏好/共享修复 | ✅ T19 四路处理 + 偏好白名单 + 修复证据四元组；**复核人工作台（2026-10-23 P4）：GET /api/feedback/reviews（review_feedback 能力门禁，+2 tests，权限矩阵实机验证 reviewer 200/admin 403/ops 403）+ 前端复核列表/就地评审/身份切换** | ✅ 代理实机走查（提交→复核全链路含状态推进；截图 14） | n/a | `improvement/feedback.py`、`preferences.py`；`api/feedback.py`；`tests/test_feedback.py`（25）、`test_preferences.py`（11）、`test_correction_release.py`（6） | 人工闭环（转交/采纳）未签；场景记录在 T19 report 非真模型评测 |
+| scenarios 业务场景 | ✅ S01–S07+S08a/b+S09a/b fixture + 4 负例；`test_scenarios.py` 80 tests | n/a | n/a | `data/generator.py`；`assets/scenario-configs/retail-v1.json`；`tests/test_scenarios.py` | **质量验收/组合约束/快照未做**；**S10 仅登记无 fixture**；business-story 规模库未做 |
+| admin UI 管理后台 | ⚠️ 无组件/E2E 自动化，但纯函数层有 vitest（markdown/chartSpec/conversations/feedbackMeta **20 tests**，2026-10-23）；**多会话工作台（会话按首问自动命名、localStorage 持久化、历史回填）与反馈复核对比视图（状态时间线+原始vs复核对照+accepted_fix 修复前后对照）已上线**；**知识页三栏化（左咨询上下文含材料核对进度/中问答与办理方案/右原文依据+检索片段折叠，P4）与管理后台演示身份切换（管理员/复核员）**；`tsc -b && vite build` ✅；ChangeHint 卡片已接通；非法 QuerySpec 400 修复；**UI 收敛 P1+P2（2026-10-23，用户批准）**：ECharts 真渲染替换 JSON 倾倒、MarkdownText 消除片段语法残留、Badge 状态徽章、Agent tool_summaries 前端渲染（D-01 后半）、分析页三栏工作台（左上下文/历史回填、中查询+对话、右 KPI/图表/明细看板，<1200px 塌单列，1280/1440 无溢出） | 截图 **10/10 + 1**（01-07 + 08-knowledge-markdown/08a-analysis-p1/09-analysis-workbench，2026-10-23 新增 3 张）；**代理签核 2026-10-23 完成**（`manual-ui-2026-10-23.md`：有条件通过；D-01/D-02 已修；D-07 样式层已收敛 5/10→7.5/10，剩余 polish 项见附录 A 后记）；本人实操签核待做 | n/a | `frontend/src/features/`；`frontend/src/app/{Badge,MarkdownText,ChartCard}.tsx`、`markdown.ts`、`chartSpec.ts`；`frontend/dist/` | 仍差效果图的功能区块（制度页结构化输出、反馈复核对比、会话列表）=范围差距，P3 另立计划；KPI 数字层级/图例/空态为已知 polish 项；本人实操未做 |
+| eval 评测 runner | ✅ skip≠pass、全拒不高分、hash 绑定、judge 隔离；题库 schema/hash/无明文测试；`--suite {holdout,dev,rag}` 三套可跑 | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §9 全过 ✅；`interview-demo.md` 陈旧表述同日订正)；本人待做） | ✅ 三套真模型全量（2026-10-24 修订+评审修复后）：dev **40/40**、rag E0 **36/36**（E2 bge-m3 35/36 并列）、holdout **19/20**；报告含 embedding_profile + provenance + policy_gate 标签（总分须拆读：如 holdout 19=直查8+模型1+检索5+harness6） | `improvement/evaluation_runner.py`；`eval/dev_cases.json`（40）、`holdout_cases.json`（20）+`holdout_hashes.json`（14 hash）、`rag_dev_cases.json`（36）；`tests/test_eval_runner.py`、`test_eval_bank.py`；`scripts/run_holdout_eval.py` | holdout hash=防篡改证据**非保密**（答案空间可求逆，见 revisions.md §F）；报告带 provenance/policy_gate 标注，总分须拆读；holdout-002 失败=Agent 反向查询预算耗尽（已知缺口） |
+| trajectories 真模型轨迹 | ✅ `probe_trajectories.py` 检查项全过（run-summary **4/4** ok） | 代理已验 2026-10-23（`manual-ui-2026-10-23.md` §4.5 引用核验 ✅；逐篇人工阅读仍归本人） | ✅ growth / decline / refund / **change-hint（程序化规则出事实+真模型解读）** 四份，DeepSeek deepseek-flash，非 ScriptedGateway | `reports/trajectories/*.md`、`run-summary.json` | 仅分析域问句；decline 为期间选择式（无独立 fixture，轨迹内注明）；API key 已脱敏但仍属演示数据 |
+
+## 分域摘要
+
+### 1. env — 环境与运行时
+- 自动：`reports/environment.json` 六探针均为 ok（business_db / docker / qdrant / model_config / model_probe / app_state）；`embed` 节记录 embedding 选择（`scripts/probe-embeddings.ps1`）。
+- 真模型：`model_probe` 记录 `api.deepseek.com` tool roundtrip。
+- 复跑：`powershell -File demos/aiyykf/scripts/probe-environment.ps1`；`powershell -ExecutionPolicy Bypass -File demos/aiyykf/scripts/probe-embeddings.ps1`。
+- 人工：§1 已由代理签核（1.2 端口冲突实测通过）；Qdrant/Docker 为可选依赖，失败时应报缺失而非静默。
+
+### 2. ChatBI
+- 自动：独立 oracle 不 import generator/compiler 期望值；数字单位为**分**（30000/10000/20000）可手算对账。
+- 题库：`eval/dev_cases.json` **40** 条（M01–M06 + period/scope/grain 规则 + reject；toy-lifecycle-v1 与 S01-normal 手核）。题库规模已达 plan 40。
+- 真模型：`environment.json` model_probe 验证 M01=30000；**dev 40 题真模型全量 40/40**（2026-10-24 题库修订后，`reports/eval/`；修订前 27/40 并列保留于 `eval/revisions.md`）。
+- 缺口：表述须带口径——dev 40/40 是开发集调参集成绩，不作泛化结论；holdout 19/20 必须拆 provenance（直查8+模型1+检索5+harness6）；禁止混合总分。
+
+### 3. Agent
+- 真模型轨迹检查（`run-summary.json`，2026-10-23）：
+  - growth-ask：增长数据问「为何下降？」→ 最终答案**不含**「下降已确认」族。
+  - decline-ask：区间 20000→0，模型正确拒绝业务下滑归因（第二期 no_data）。
+  - refund-concentration：多步 `query_metrics`，M02/M01 region=CN-ALL 33.3%。
+- 缺口：轨迹脚本默认需 `.env` 模型密钥；无密钥走 `not_run` 而非假通过。
+
+### 4. RAG
+- 自动：九类制度语料 doc_id 可索引；空证据路径不编造；每 hit 带 `profile_id`。
+- 工厂：`get_embedding_provider()` — 配置 `AIYYKF_EMBEDDING_BASE_URL`+`MODEL`（+`API_KEY`）→ `OpenAICompatibleEmbeddingProvider`（`production_quality=True`）；未配置或 `AIYYKF_EMBEDDING_PROVIDER=hash` → `hash-v1`（`production_quality=False`）。DeepSeek 无 embeddings API，不得指向 `api.deepseek.com`。
+- 题库：`eval/rag_dev_cases.json` **36** 条（9 类 POL-* 引用 + version/as_of + reject）。题库规模已达 plan 36。
+- 生产质量：已配置真实 embedding（本地 Ollama bge-m3，dim=1024，E2 RRF 在线、管理后台可配）；小语料 + 未做向量质量基准，仍不宣称生产级。
+- 缺口：不宣称生产级 RAG 质量；rag 36 题两轮真模型成绩**并列**记录（E0 36/36、E2 35/36，不择优）；5.3 无「未检索到」拒答分支=D-03 未修。
+
+### 5. ChangeHint
+- 自动：10000 分 & 20% 阈值可手算；base/current 必须绑定已执行结果。
+- 真模型轨迹：`reports/trajectories/change-hint.md`（程序化规则出事实+真模型解读，4/4 之一）。
+- 缺口：反向期间查询（holdout-002 类）烧工具预算，未修。
+
+### 6. release gate
+- 自动：无验证不得激活；revision/capability 门禁；回滚保反馈；HTTP 已挂载（401/403/200 测试）。
+- 缺口（已闭环 2026-10-24）：启动装载真实评测证据，validate 三道门禁作用于真实报告；全过套件（dev-v1 40/40、rag-dev-v1 36/36）的 candidate `real:deepseek-flash` 可激活。
+
+### 7. feedback
+- 自动（T19 +42 tests）：`turn_requery` 不自动发布；`personal_pref` 只存本人；`shared_asset` 需候选+激活；`code_fix` 只关联版本不执行。
+- 缺口：人工管理闭环未本人签字（代理走查过管理后台主路径，反馈处理闭环未逐项实操）。
+
+### 8. scenarios
+- 自动：合法 fixture + 独立 totals 断言 + 超额/重复等四类脏数据校验。
+- 缺口：plan 全量「质量验收」（组合约束、状态机、快照、隐藏 oracle、故事库）**未做**；S10 制度跨生效日**无事件 fixture**。
+
+### 9. admin UI
+- 自动：构建通过（T15：`✓ built in 386ms`）；CSRF 复用登录；403→无权访问。
+- 人工/截图：8 张已归档（`reports/screenshots/`）；代理签核 2026-10-23 完成（`manual-ui-2026-10-23.md`，有条件通过）；本人实操待做。
+- 缺口：无 Playwright/组件测试，**不能**用 build 成功冒充 UI 验收。
+
+### 10. eval
+- 自动：runner 语义测试 + 题库 schema / hash 一致性 / holdout 无明文（`test_eval_bank.py` 14 tests，含 40/36 规模、period/scope/grain、九类 doc、version/as_of、reject 覆盖）。
+- 题库实数（规模已达 plan 40/36，**仍不是评测得分**）：
+  - ChatBI/dev：**40**（M01–M06 + period/scope/grain + reject；toy-lifecycle-v1 / S01-normal 手核 + fixture 窗）
+  - holdout：**20** 条，其中 **14** 条非拒答有 hash、**6** 条拒答无明文（fixture hash 001–006 未改动）
+  - RAG dev：**36**（9 类 expected_doc_id + version/as_of + reject）
+- 缺口：**不宣称** 40/36 评测通过率；holdout 未接真实 `invoke_fn` 全量跑。
+
+### 11. trajectories
+- 真模型：3/3 归档且检查项通过；密钥已脱敏。
+- 缺口：人工阅读签核未做；覆盖面仅 Agent 分析问句。
+
+## 复现入口
+
+```powershell
+# 必跑：确定性回归（pytest）
+powershell -File demos/aiyykf/scripts/acceptance-smoke.ps1
+
+# 可选：环境探针 / 真模型探针 / 前端构建
+powershell -File demos/aiyykf/scripts/acceptance-smoke.ps1 -WithEnvironmentProbe
+powershell -File demos/aiyykf/scripts/acceptance-smoke.ps1 -WithModelProbe
+powershell -File demos/aiyykf/scripts/acceptance-smoke.ps1 -WithFrontendBuild
+
+# 真模型轨迹（需 demos/aiyykf/.env）
+powershell -File demos/aiyykf/scripts/probe-trajectories.ps1
+```
+
+## 明确不宣称（引用本矩阵即视为已知）
+
+1. **无** ChatBI 40 题 / RAG 36 题**评测得分**；题库规模已补至 **dev 40 + holdout 20 + rag_dev 36**，但未跑完整评测，不得当通过率。
+2. **无** 生产 embedding 或生产 RAG 质量（当前实测 `hash-v1` 非生产；OpenAI-compatible 已可插拔但本机未配置真实供应商）。
+3. **无** 全量 S01–S10 质量验收（fixture 层 only；S10 无 fixture）。
+4. UI 截图与人工 UI 表在勾选/归档前保持 PENDING / 未验。
+5. 演示数据为虚构制度与合成业务数据。
+
+（完）

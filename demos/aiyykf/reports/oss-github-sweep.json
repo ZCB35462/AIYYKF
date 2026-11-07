@@ -1,0 +1,1189 @@
+[
+ {
+  "stars": 84135,
+  "license": "NONE",
+  "pushed": "2024-05-10",
+  "archived": false,
+  "lang": "Python",
+  "desc": "中英文敏感词、语言检测、中外手机/电话归属地/运营商查询、名字推断性别、手机号抽取、身份证抽取、邮箱抽取、中日文人名库、中文缩写库、拆字词典、词汇情感值、停用词、反动词表、暴恐词表",
+  "kw": [
+   "问数"
+  ],
+  "name": "fighting41love/funNLP"
+ },
+ {
+  "stars": 71541,
+  "license": "GPL-3.0",
+  "pushed": "2026-01-25",
+  "archived": false,
+  "lang": "Python",
+  "desc": "为GPT/GLM等LLM大语言模型提供实用化交互接口，特别优化论文阅读/润色/写作体验，模块化设计，支持自定义快捷按钮&函数插件，支持Python和C++等项目剖析&自译解功能，P",
+  "kw": [
+   "问数"
+  ],
+  "name": "binary-husky/gpt_academic"
+ },
+ {
+  "stars": 57689,
+  "license": "GPL-3.0",
+  "pushed": "2024-06-26",
+  "archived": false,
+  "lang": "JavaScript",
+  "desc": "深度学习500问，以问答形式对常用的概率知识、线性代数、机器学习、深度学习、计算机视觉等热点问题进行阐述，以帮助自己及有需要的读者。 全书分为18个章节，50余万字。由于水平有限，",
+  "kw": [
+   "问数"
+  ],
+  "name": "scutan90/DeepLearning-500-questions"
+ },
+ {
+  "stars": 57616,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-23",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Complete API layer for private AI applications on local models: RAG, skills, tools, MCP, t",
+  "kw": [
+   "text-to-sql"
+  ],
+  "name": "zylon-ai/private-gpt"
+ },
+ {
+  "stars": 28333,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-20",
+  "archived": false,
+  "lang": "Java",
+  "desc": "Chat2DB is a free, cross-platform, local-first database client and SQL workspace for devel",
+  "kw": [
+   "text-to-sql"
+  ],
+  "name": "OtterMind/Chat2DB"
+ },
+ {
+  "stars": 25197,
+  "license": "NONE",
+  "pushed": "2026-06-18",
+  "archived": false,
+  "lang": null,
+  "desc": "个人收藏书籍列表　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　　",
+  "kw": [
+   "问数"
+  ],
+  "name": "Dujltqzv/Some-Many-Books"
+ },
+ {
+  "stars": 23901,
+  "license": "NOASSERTION",
+  "pushed": "2025-10-28",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Chat with your database or your datalake (SQL, CSV, parquet). PandasAI makes data analysis",
+  "kw": [
+   "chat-with-your-data",
+   "text-to-sql"
+  ],
+  "name": "sinaptik-ai/pandas-ai"
+ },
+ {
+  "stars": 23813,
+  "license": "MIT",
+  "pushed": "2026-02-02",
+  "archived": true,
+  "lang": "Python",
+  "desc": "🤖 Chat with your SQL database 📊. Accurate Text-to-SQL Generation via LLMs using Agentic Re",
+  "kw": [
+   "text-to-sql"
+  ],
+  "name": "vanna-ai/vanna"
+ },
+ {
+  "stars": 22190,
+  "license": "MIT",
+  "pushed": "2026-08-26",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Chat with your documents on your local device using GPT models. No data leaves your device",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "PromtEngineer/localGPT"
+ },
+ {
+  "stars": 21072,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Rust",
+  "desc": "📊 Cube Core is open-source semantic layer for AI, BI and embedded analytics",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "cube-js/cube"
+ },
+ {
+  "stars": 17967,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-23",
+  "archived": false,
+  "lang": "Python",
+  "desc": "GenBI (Generative BI) for AI agents, an open-source, governed text-to-SQL through an open ",
+  "kw": [
+   "natural-language-to-sql",
+   "semantic-layer",
+   "text-to-sql",
+   "text2sql"
+  ],
+  "name": "Canner/WrenAI"
+ },
+ {
+  "stars": 11425,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-24",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "Open-source agentic workspace enterprises can make their own. Connect the systems you alre",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "holaboss-ai/holaOS"
+ },
+ {
+  "stars": 10303,
+  "license": "GPL-3.0",
+  "pushed": "2024-10-29",
+  "archived": false,
+  "lang": null,
+  "desc": "计算机基础（计算机网络/操作系统/数据库/Git...）面试问题全面总结，包含详细的follow-up question以及答案；全部采用【问题+追问+答案】的形式，即拿即用，直击",
+  "kw": [
+   "问数"
+  ],
+  "name": "wolverinn/Waking-Up"
+ },
+ {
+  "stars": 9925,
+  "license": "MIT",
+  "pushed": "2024-07-29",
+  "archived": false,
+  "lang": "Java",
+  "desc": "涵盖了 Spring 框架的核心概念和关键功能，包括控制反转（IOC）容器的使用，面向切面编程（AOP）的原理与实践，事务管理的方式与实现，Spring MVC 的流程与控制器工作",
+  "kw": [
+   "问数"
+  ],
+  "name": "xuchengsheng/spring-reading"
+ },
+ {
+  "stars": 8546,
+  "license": "GPL-3.0",
+  "pushed": "2026-10-24",
+  "archived": false,
+  "lang": "Java",
+  "desc": "一款真正的 AI 报表诞生了！JimuChatBI —— 首款免费开源对话式智能数据分析产品（Chat2BI）。  一句话生成报表和数据大屏，支持对话式 AI 修改优化；类 Exc",
+  "kw": [
+   "text2sql"
+  ],
+  "name": "jeecgboot/jimureport"
+ },
+ {
+  "stars": 6960,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-23",
+  "archived": false,
+  "lang": "JavaScript",
+  "desc": "🔥 基于大模型和 RAG 的智能问数系统，对话式数据分析神器。Text-to-SQL Generation via LLMs using RAG.",
+  "kw": [
+   "chatbi",
+   "nl2sql",
+   "text-to-sql",
+   "text2sql",
+   "问数"
+  ],
+  "name": "dataease/SQLBot"
+ },
+ {
+  "stars": 5848,
+  "license": "MIT",
+  "pushed": "2026-10-21",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "Chat-based SQL Client and Editor for the next decade",
+  "kw": [
+   "text-to-sql",
+   "text2sql"
+  ],
+  "name": "sqlchat/sqlchat"
+ },
+ {
+  "stars": 5413,
+  "license": "NOASSERTION",
+  "pushed": "2022-07-18",
+  "archived": false,
+  "lang": "Assembly",
+  "desc": "Dozens of minimal operating systems to learn x86 system programming. Tested on Ubuntu 17.1",
+  "kw": [
+   "问数"
+  ],
+  "name": "cirosantilli/x86-bare-metal-examples"
+ },
+ {
+  "stars": 5139,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-15",
+  "archived": false,
+  "lang": "Java",
+  "desc": "SuperSonic is the next-generation AI+BI platform that unifies Chat BI (powered by LLM) and",
+  "kw": [
+   "chat-bi",
+   "semantic-layer"
+  ],
+  "name": "tencentmusic/supersonic"
+ },
+ {
+  "stars": 5042,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Go",
+  "desc": "Where data access meets operational intelligence",
+  "kw": [
+   "text-to-sql"
+  ],
+  "name": "clidey/whodb"
+ },
+ {
+  "stars": 4046,
+  "license": "Apache-2.0",
+  "pushed": "2024-05-23",
+  "archived": false,
+  "lang": "Jupyter Notebook",
+  "desc": "SoTA LLM for converting natural language questions to SQL queries",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "defog-ai/sqlcoder"
+ },
+ {
+  "stars": 3777,
+  "license": "MIT",
+  "pushed": "2026-01-26",
+  "archived": false,
+  "lang": null,
+  "desc": "Curated tutorials and resources for Large Language Models, Text2SQL,  Text2DSL、Text2API、Te",
+  "kw": [
+   "nl2sql",
+   "text-to-sql",
+   "text2sql"
+  ],
+  "name": "eosphoros-ai/Awesome-Text2SQL"
+ },
+ {
+  "stars": 3650,
+  "license": "Apache-2.0",
+  "pushed": "2024-07-24",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Interact with your SQL database, Natural Language to SQL using LLMs",
+  "kw": [
+   "natural-language-to-sql",
+   "text-to-sql"
+  ],
+  "name": "Dataherald/dataherald"
+ },
+ {
+  "stars": 3292,
+  "license": "CC-BY-SA-4.0",
+  "pushed": "2026-02-05",
+  "archived": false,
+  "lang": "HTML",
+  "desc": "反中共政治宣传库。Anti Chinese government propaganda. 住在中国真名用户的网友请别给星星，不然你要被警察请喝茶。常见问答集，新闻集和饭店和音乐建议",
+  "kw": [
+   "text-to-sql",
+   "问数"
+  ],
+  "name": "cirosantilli/china-dictatorship"
+ },
+ {
+  "stars": 3218,
+  "license": "MIT",
+  "pushed": "2026-08-04",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "TrendPublish: 全自动 AI 内容生成与发布系统 | 微信公众号自动化 | 多源数据抓取 (Twitter/X、网站) | DeepseekAI、千问、讯飞模型 | 智",
+  "kw": [
+   "问数"
+  ],
+  "name": "liyown/ai-trend-publish"
+ },
+ {
+  "stars": 3125,
+  "license": "NONE",
+  "pushed": "2017-05-24",
+  "archived": false,
+  "lang": "Java",
+  "desc": "Afinal是一个android的ioc，orm框架，内置了四大模块功能：FinalAcitivity,FinalBitmap,FinalDb,FinalHttp。通过finalA",
+  "kw": [
+   "问数"
+  ],
+  "name": "yangfuhai/afinal"
+ },
+ {
+  "stars": 3101,
+  "license": "MIT",
+  "pushed": "2026-04-07",
+  "archived": false,
+  "lang": null,
+  "desc": "相当不错的图书，例如《数学之美》《提问的智慧》《软件工程可靠性》《时间简史》《毛泽东选集【全四卷】》《浪潮之巅》《金字塔原理》《TCP/IP卷一/卷二/卷三》《[荐]深入浅出设计模",
+  "kw": [
+   "问数"
+  ],
+  "name": "singgel/Study-Floder"
+ },
+ {
+  "stars": 2617,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "JavaScript",
+  "desc": "🚀你的私人数据分析助手。通过对话式交互，自动生成可视化报表与商业洞察，让数据决策变得像聊天一样简单。  🚀 Your personal data analysis assistan",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "Zafer-Liu/Data-Analysis-Agent"
+ },
+ {
+  "stars": 2518,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-20",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "Analysis, Comparison, Trends, Rankings of Open Source Software, you can also get insight f",
+  "kw": [
+   "text2sql"
+  ],
+  "name": "pingcap/ossinsight"
+ },
+ {
+  "stars": 2274,
+  "license": "Apache-2.0",
+  "pushed": "2026-07-10",
+  "archived": false,
+  "lang": "Python",
+  "desc": "A self-learning data agent built with systems engineering principles. It grounds answers i",
+  "kw": [
+   "text-to-sql"
+  ],
+  "name": "agno-agi/dash"
+ },
+ {
+  "stars": 2255,
+  "license": "NONE",
+  "pushed": "2026-10-10",
+  "archived": false,
+  "lang": "JavaScript",
+  "desc": "Aix-DB 基于 LangChain/LangGraph 框架，结合 MCP Skills 多智能体协作架构，实现自然语言到数据洞察的端到端转换。",
+  "kw": [
+   "text2sql"
+  ],
+  "name": "apconw/Aix-DB"
+ },
+ {
+  "stars": 2016,
+  "license": "MIT",
+  "pushed": "2025-07-02",
+  "archived": false,
+  "lang": "Python",
+  "desc": "A repository that contains models, datasets, and fine-tuning techniques for DB-GPT, with t",
+  "kw": [
+   "nl2sql",
+   "text2sql"
+  ],
+  "name": "eosphoros-ai/DB-GPT-Hub"
+ },
+ {
+  "stars": 1952,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-24",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "👾 nao is an open source analytics agent. (1) Create context with nao-core cli, (2) deploy ",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "getnao/nao"
+ },
+ {
+  "stars": 1845,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-13",
+  "archived": false,
+  "lang": "Python",
+  "desc": "MetricFlow allows you to define, build, and maintain metrics in code.",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "dbt-labs/metricflow"
+ },
+ {
+  "stars": 1624,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-22",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "ktx is an executable context layer for data and analytics agents 🐙 Allow Claude Code, Code",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "Kaelio/ktx"
+ },
+ {
+  "stars": 1623,
+  "license": "NONE",
+  "pushed": "2026-08-31",
+  "archived": false,
+  "lang": "Python",
+  "desc": "This is a continuously updated handbook for readers to easily track the latest Text-to-SQL",
+  "kw": [
+   "nl2sql",
+   "text2sql"
+  ],
+  "name": "HKUSTDial/NL2SQL_Handbook"
+ },
+ {
+  "stars": 1593,
+  "license": "GPL-3.0",
+  "pushed": "2026-02-11",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "Chat with your data - AI data analysis and visualization on CSV, Postgres, MySQL, Snowflak",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "RamiAwar/dataline"
+ },
+ {
+  "stars": 1560,
+  "license": "NONE",
+  "pushed": "2023-03-01",
+  "archived": false,
+  "lang": null,
+  "desc": "Text2SQL 语义解析数据集、解决方案、paper资源整合项目",
+  "kw": [
+   "nl2sql",
+   "text2sql"
+  ],
+  "name": "yechens/NL2SQL"
+ },
+ {
+  "stars": 1492,
+  "license": "MIT",
+  "pushed": "2026-01-09",
+  "archived": false,
+  "lang": "Vue",
+  "desc": "📽️ 主要用于 OBS 的纯 Web 仿 YouTube Live Chat 风格的简易 Bilibili 弹幕姬",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "Tsuk1ko/bilibili-live-chat"
+ },
+ {
+  "stars": 1436,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-24",
+  "archived": false,
+  "lang": "Java",
+  "desc": "Support agile Ontology DataOps Based on Flink, DataX and Flink-CDC with Web-UI",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "datavane/tis"
+ },
+ {
+  "stars": 1422,
+  "license": "MIT",
+  "pushed": "2023-06-30",
+  "archived": true,
+  "lang": "TypeScript",
+  "desc": "Enable Bing ChatGPT on Chrome and Firefox",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "anaclumos/bing-chat-for-all-browsers"
+ },
+ {
+  "stars": 1377,
+  "license": "MIT",
+  "pushed": "2026-08-03",
+  "archived": false,
+  "lang": null,
+  "desc": "[TKDE2025] Next-Generation Database Interfaces: A Survey of LLM-based Text-to-SQL | A cura",
+  "kw": [
+   "nl2sql",
+   "text2sql"
+  ],
+  "name": "DEEP-PolyU/Awesome-LLM-based-Text2SQL"
+ },
+ {
+  "stars": 1334,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Java",
+  "desc": "Open-source semantic layer: one cube for Excel (MDX/XMLA), dashboards, and AI agents (MCP)",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "spiculedata/saiku"
+ },
+ {
+  "stars": 1205,
+  "license": "MIT",
+  "pushed": "2023-10-10",
+  "archived": true,
+  "lang": "TypeScript",
+  "desc": "Node.js client for Bing's new AI-powered search. It's like ChatGPT on steroids 🔥",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "transitive-bullshit/bing-chat"
+ },
+ {
+  "stars": 1187,
+  "license": "MIT",
+  "pushed": "2026-10-20",
+  "archived": false,
+  "lang": "Python",
+  "desc": "A Solution Accelerator for the RAG pattern running in Azure, using Azure AI Search for ret",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "Azure-Samples/chat-with-your-data-solution-accelerator"
+ },
+ {
+  "stars": 1105,
+  "license": "AGPL-3.0",
+  "pushed": "2026-06-01",
+  "archived": false,
+  "lang": "JavaScript",
+  "desc": "AI-powered Jupyter Notebook. Use AI to generate and edit code cells, automatically fix err",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "alishobeiri/thread-notebook"
+ },
+ {
+  "stars": 1086,
+  "license": "AGPL-3.0",
+  "pushed": "2026-10-19",
+  "archived": false,
+  "lang": "Python",
+  "desc": "An open-source Text2SQL tool that transforms natural language into SQL using graph-powered",
+  "kw": [
+   "semantic-layer",
+   "text2sql"
+  ],
+  "name": "FalkorDB/QueryWeaver"
+ },
+ {
+  "stars": 1018,
+  "license": "Apache-2.0",
+  "pushed": "2026-05-18",
+  "archived": false,
+  "lang": null,
+  "desc": "A MULTI-GENERATOR ENSEMBLE FRAMEWORK FOR NATURAL LANGUAGE TO SQL",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "XGenerationLab/XiYan-SQL"
+ },
+ {
+  "stars": 1008,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Rust",
+  "desc": "AI-Native & Cloud-Native FS:  A high-performance file semantic layer for cloud object stor",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "CurvineIO/curvine"
+ },
+ {
+  "stars": 830,
+  "license": "GPL-3.0",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Python",
+  "desc": "WilmerAI is one of the oldest LLM semantic routers. It uses multi-layer prompt routing and",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "SomeOddCodeGuy/WilmerAI"
+ },
+ {
+  "stars": 816,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-02",
+  "archived": false,
+  "lang": "Dart",
+  "desc": "AI-powered desktop SQL client. Cross-platform. Built with Flutter.",
+  "kw": [
+   "nl2sql"
+  ],
+  "name": "sjjian/openhare"
+ },
+ {
+  "stars": 797,
+  "license": "AGPL-3.0",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Go",
+  "desc": "DaC is a dashboard-as-code tool. Build interactive dashboards using YAML and JSX. Built-in",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "bruin-data/dac"
+ },
+ {
+  "stars": 787,
+  "license": "NONE",
+  "pushed": "2026-08-05",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Continuously updated paper list on advancements in Data Agents. Companion repo to our pape",
+  "kw": [
+   "nl2sql"
+  ],
+  "name": "HKUSTDial/awesome-data-agents"
+ },
+ {
+  "stars": 717,
+  "license": "MIT",
+  "pushed": "2025-10-16",
+  "archived": false,
+  "lang": "Python",
+  "desc": "An MCP tool that connects Google Ads with Claude AI/Cursor and others, allowing you to ana",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "cohnen/mcp-google-ads"
+ },
+ {
+  "stars": 690,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-21",
+  "archived": false,
+  "lang": "PLpgSQL",
+  "desc": "qData is an open-source data governance and data development platform that integrates ETL,",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "qiantongtech/qData"
+ },
+ {
+  "stars": 670,
+  "license": "MIT",
+  "pushed": "2026-10-20",
+  "archived": false,
+  "lang": "Python",
+  "desc": "OpenChatBI is an intelligent chat-based BI tool powered by large language models, designed",
+  "kw": [
+   "chat-bi",
+   "chatbi",
+   "data-agent llm sql",
+   "natural-language-to-sql"
+  ],
+  "name": "zhongyu09/openchatbi"
+ },
+ {
+  "stars": 660,
+  "license": "Apache-2.0",
+  "pushed": "2026-05-06",
+  "archived": true,
+  "lang": "Java",
+  "desc": "This repository has been merged into Canner/WrenAI under the core/ directory",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "Canner/wren-engine"
+ },
+ {
+  "stars": 651,
+  "license": "MIT",
+  "pushed": "2026-10-22",
+  "archived": false,
+  "lang": "Svelte",
+  "desc": "D1 Manager is a web UI and API for Cloudflare D1, a serverless SQL database. It provides a",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "JacobLinCool/d1-manager"
+ },
+ {
+  "stars": 643,
+  "license": "Apache-2.0",
+  "pushed": "2025-03-07",
+  "archived": false,
+  "lang": "Python",
+  "desc": "A efficient and effective few-shot NL2SQL method on GPT-4.",
+  "kw": [
+   "nl2sql"
+  ],
+  "name": "BeachWang/DAIL-SQL"
+ },
+ {
+  "stars": 626,
+  "license": "NOASSERTION",
+  "pushed": "2025-02-07",
+  "archived": false,
+  "lang": "JavaScript",
+  "desc": "Synmetrix – production-ready open source semantic layer on Cube",
+  "kw": [
+   "semantic-layer"
+  ],
+  "name": "synmetrix/synmetrix"
+ },
+ {
+  "stars": 556,
+  "license": "NONE",
+  "pushed": "2024-11-22",
+  "archived": false,
+  "lang": "Jupyter Notebook",
+  "desc": "追一科技首届中文NL2SQL挑战赛决赛第3名方案+代码",
+  "kw": [
+   "nl2sql"
+  ],
+  "name": "beader/tianchi_nl2sql"
+ },
+ {
+  "stars": 546,
+  "license": "AGPL-3.0",
+  "pushed": "2024-11-06",
+  "archived": false,
+  "lang": "Python",
+  "desc": "One-stop data intelligence agent, providing insights from all mainstream data formats in a",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "tianlan-ltd/Magic-Insight"
+ },
+ {
+  "stars": 517,
+  "license": "Apache-2.0",
+  "pushed": "2026-06-21",
+  "archived": false,
+  "lang": "Jupyter Notebook",
+  "desc": "Showcasing Google Cloud's generative AI for marketing scenarios via application frontend, ",
+  "kw": [
+   "nl2sql"
+  ],
+  "name": "GoogleCloudPlatform/genai-for-marketing"
+ },
+ {
+  "stars": 479,
+  "license": "Apache-2.0",
+  "pushed": "2026-05-09",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Agentar-Scale-SQL is a novel framework that leverages scalable computation to significantl",
+  "kw": [
+   "nl2sql"
+  ],
+  "name": "antgroup/Agentar-Scale-SQL"
+ },
+ {
+  "stars": 463,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Chat with your data  -  with memory, rules, and observability built in. Deploy in 2 minute",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "bagofwords1/bagofwords"
+ },
+ {
+  "stars": 446,
+  "license": "GPL-3.0",
+  "pushed": "2025-07-16",
+  "archived": false,
+  "lang": "Python",
+  "desc": "MindSQL: A Python Text-to-SQL RAG Library simplifying database interactions. Seamlessly in",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "Mindinventory/MindSQL"
+ },
+ {
+  "stars": 404,
+  "license": "MIT",
+  "pushed": "2025-11-19",
+  "archived": true,
+  "lang": "Python",
+  "desc": "让微信3.9.12 32位版本能够在64位Windows操作系统上正常运行，并且不显示\"版本过低\"的提示",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "Skyler1n/WeChat3.9-32bit-Compatibility-Launcher"
+ },
+ {
+  "stars": 400,
+  "license": "MIT",
+  "pushed": "2025-03-29",
+  "archived": false,
+  "lang": "HTML",
+  "desc": "Simple little web interface for creating characters and chatting with them. It's basically",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "josephrocca/OpenCharacters"
+ },
+ {
+  "stars": 392,
+  "license": "MIT",
+  "pushed": "2026-10-23",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "Admin panels for humans and AI agents. Let agents search, update, and act on your data thr",
+  "kw": [
+   "chat-with-your-data"
+  ],
+  "name": "devforth/adminforth"
+ },
+ {
+  "stars": 375,
+  "license": "MIT",
+  "pushed": "2024-10-28",
+  "archived": true,
+  "lang": "Python",
+  "desc": "ChatWithBinary: Advanced AI-powered binary analysis tool leveraging OpenAI & LangChain (20",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "pwno-io/BinaryChat"
+ },
+ {
+  "stars": 356,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-24",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Self-hosted AI gateway for private RAG, natural-language data access, and tool-calling age",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "schmitech/orbit"
+ },
+ {
+  "stars": 326,
+  "license": "NOASSERTION",
+  "pushed": "2026-04-25",
+  "archived": false,
+  "lang": "TypeScript",
+  "desc": "Natural language to SQL template built with Next.js and the AI SDK",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "vercel-labs/natural-language-postgres"
+ },
+ {
+  "stars": 321,
+  "license": "NONE",
+  "pushed": "2021-05-25",
+  "archived": false,
+  "lang": "Python",
+  "desc": "",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "WeChat-Big-Data-Challenge-2021/WeChat_Big_Data_Challenge"
+ },
+ {
+  "stars": 318,
+  "license": "BSD-3-Clause",
+  "pushed": "2026-10-24",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Illuminate your data. Agent framework turning natural language into SQL, charts, dashboard",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "holoviz/lumen"
+ },
+ {
+  "stars": 258,
+  "license": "Apache-2.0",
+  "pushed": "2025-12-26",
+  "archived": false,
+  "lang": "Java",
+  "desc": "Asking yours data in a natural language way through pre-modeling (data models and semantic",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "hexinfo/dat"
+ },
+ {
+  "stars": 258,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-22",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Established strong JEV based natural language to SQL performance and well-covered semantic",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "Sheltercosmo/jev4pg"
+ },
+ {
+  "stars": 247,
+  "license": "Apache-2.0",
+  "pushed": "2026-06-01",
+  "archived": false,
+  "lang": "C++",
+  "desc": "postgresql extension that converts natural language to sql",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "benodiwal/pg_ai_query"
+ },
+ {
+  "stars": 239,
+  "license": "BSD-3-Clause",
+  "pushed": "2026-06-02",
+  "archived": false,
+  "lang": "Jupyter Notebook",
+  "desc": "Translating natural language questions to structured query language (SQL)",
+  "kw": [
+   "natural-language-to-sql"
+  ],
+  "name": "salesforce/TabularSemanticParsing"
+ },
+ {
+  "stars": 215,
+  "license": "MIT",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Python",
+  "desc": "🚀 开源企业级多智能体平台与 ChatBI 数据洞察平台。支持多 Agent 协作、RAG 知识增强、物理数据源直连与安全沙箱执行、Redis 长期记忆引擎，并集成多模态 Embe",
+  "kw": [
+   "chat-bi",
+   "chatbi"
+  ],
+  "name": "RandyChen1985/nanzi-ai-agent-platform"
+ },
+ {
+  "stars": 214,
+  "license": "GPL-3.0",
+  "pushed": "2022-06-12",
+  "archived": true,
+  "lang": "C#",
+  "desc": "Technitium Bit Chat, a secure, peer-to-peer, instant messenger!",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "TechnitiumSoftware/BitChatClient"
+ },
+ {
+  "stars": 213,
+  "license": "GPL-3.0",
+  "pushed": "2025-11-26",
+  "archived": false,
+  "lang": "JavaScript",
+  "desc": "",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "wong2/bing-chat-sidebar-for-chrome"
+ },
+ {
+  "stars": 184,
+  "license": "CC0-1.0",
+  "pushed": "2023-05-08",
+  "archived": false,
+  "lang": null,
+  "desc": "Use specific keywords to chat with Bing AI more effectively.",
+  "kw": [
+   "chat-bi"
+  ],
+  "name": "chunqiuyiyu/bing-chat-prompt-keywords"
+ },
+ {
+  "stars": 181,
+  "license": "NONE",
+  "pushed": "2023-10-08",
+  "archived": false,
+  "lang": "Java",
+  "desc": "基于大模型LLMs的智能文本SQL生成能力，结合数据可视化，实现下一代对话式系统自动生成图表展示和dashboard、数据分析的BI系统。",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "ambition119/chatBI"
+ },
+ {
+  "stars": 154,
+  "license": "NONE",
+  "pushed": "2024-03-20",
+  "archived": false,
+  "lang": "Python",
+  "desc": "一种利用Langchain框架和本地向量库实现的对话式BI，它的目标是帮助用户寻找、理解数据知识，并能够分析数据、洞察结果，通过自然语言对话，降低数据分析的门槛。",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "dynamiclu/Langchain-ChatBI"
+ },
+ {
+  "stars": 139,
+  "license": "Apache-2.0",
+  "pushed": "2025-11-08",
+  "archived": false,
+  "lang": "C#",
+  "desc": "Text2Sql.Net 是一个使用DotNet和Semantic Kernel开发的Text2Sql工具",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "shuyu-labs/Text2Sql.Net"
+ },
+ {
+  "stars": 70,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-23",
+  "archived": false,
+  "lang": "Java",
+  "desc": "Turn your database into secure, semantically rich MCP tools for agents.",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "yimindev/dati"
+ },
+ {
+  "stars": 64,
+  "license": "NONE",
+  "pushed": "2026-04-08",
+  "archived": false,
+  "lang": "Python",
+  "desc": "传统仪表盘 + AI 对话分析，智能对话式的OEE可视化分析平台",
+  "kw": [
+   "chatbi"
+  ],
+  "name": "sharp-007/ChatBI_OEE"
+ },
+ {
+  "stars": 44,
+  "license": "MIT",
+  "pushed": "2025-11-21",
+  "archived": false,
+  "lang": "C#",
+  "desc": "Powerful tool designed to generate SQL queries from natural language (NL2SQL) using Micros",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "kbeaugrand/SemanticKernel.Agents.DatabaseAgent"
+ },
+ {
+  "stars": 14,
+  "license": "MIT",
+  "pushed": "2026-06-19",
+  "archived": false,
+  "lang": "Python",
+  "desc": "A local CLI agent that connects to databases and answers data questions using natural lang",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "Adoit/open-data-agent"
+ },
+ {
+  "stars": 14,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-20",
+  "archived": false,
+  "lang": "Python",
+  "desc": "data agent 从问数到数据开发治理，自然语言问数、SQL 查询、图表看板与多 Agent 专家团分析，支持 MCP 数据源、自带模型和本地 Ollama。",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "Mlilion/Codata"
+ },
+ {
+  "stars": 14,
+  "license": "NONE",
+  "pushed": "2026-08-06",
+  "archived": false,
+  "lang": "Python",
+  "desc": "🐀 Terminal-native AI data agent — ask your warehouse a question in plain English, watch di",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "esagduyu/labrat"
+ },
+ {
+  "stars": 13,
+  "license": "NONE",
+  "pushed": "2026-10-11",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Governed AI analytics from natural language to auditable SQL, powered by a mandatory seman",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "lanerchenbuna/QueryForge"
+ },
+ {
+  "stars": 11,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Python",
+  "desc": "AI Native Data Agent",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "Nivane/trove"
+ },
+ {
+  "stars": 7,
+  "license": "NOASSERTION",
+  "pushed": "2026-10-23",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Open-source data agent and Python library for querying, transforming, and visualizing any ",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "megagonlabs/tabulaflow"
+ },
+ {
+  "stars": 4,
+  "license": "Apache-2.0",
+  "pushed": "2026-10-21",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Blueprint for spinning up read-only SQL data agents from any SQLAlchemy-compatible databas",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "MagnusS0/DataAgentConnector"
+ },
+ {
+  "stars": 3,
+  "license": "MIT",
+  "pushed": "2025-03-30",
+  "archived": false,
+  "lang": "Python",
+  "desc": "A database interface that enables non-technical users to interact with PostgreSQL database",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "aspisov/database-agent"
+ },
+ {
+  "stars": 2,
+  "license": "MIT",
+  "pushed": "2026-10-25",
+  "archived": false,
+  "lang": "Python",
+  "desc": "Enterprise Data Agent: NL → contract-bound DSL → deterministic SQL → DuckDB. StateGraph or",
+  "kw": [
+   "data-agent llm sql"
+  ],
+  "name": "Cwentor/DataAgent"
+ }
+]

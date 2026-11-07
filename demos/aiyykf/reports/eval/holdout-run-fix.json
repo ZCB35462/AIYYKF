@@ -1,0 +1,32 @@
+{
+  "suite_id": "holdout-v1",
+  "suite_hash": "72330c2ae099609595dd6d095e4127bc9f006395b8e3f2fc5eabfbbae56a2b9e",
+  "candidate_hash": "real:deepseek-flash",
+  "profile": "real",
+  "model": "deepseek-flash",
+  "base_url": "https://api.deepseek.com",
+  "recorded_at": "2026-10-23T12:56:40Z",
+  "n_total": 2,
+  "n_pass": 2,
+  "n_fail": 0,
+  "n_refused": 0,
+  "n_skip": 0,
+  "n_error": 0,
+  "n_run": 2,
+  "score": 1.0,
+  "all_rejected": false,
+  "can_claim_high_score": true,
+  "score_claimed": true,
+  "results": [
+    {
+      "case_id": "holdout-007",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "holdout-008",
+      "status": "pass",
+      "detail": null
+    }
+  ]
+}

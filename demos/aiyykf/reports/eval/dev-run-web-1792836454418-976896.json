@@ -1,0 +1,265 @@
+{
+  "suite_id": "dev-v1",
+  "suite_hash": "455bbcf0f2b8473829df3463f0f2a30b7833dc0ec2ee7691616dc95cb1fd4d00",
+  "candidate_hash": "stub:stub",
+  "profile": "stub",
+  "model": "stub",
+  "base_url": "",
+  "provenance_counts": {},
+  "policy_gate": "citation-level (pass = expected doc cited; content not graded)",
+  "n_total": 40,
+  "n_pass": 0,
+  "n_fail": 0,
+  "n_refused": 0,
+  "n_skip": 40,
+  "n_error": 0,
+  "n_run": 0,
+  "score": 0.0,
+  "all_rejected": false,
+  "can_claim_high_score": false,
+  "score_claimed": false,
+  "results": [
+    {
+      "case_id": "dev-001",
+      "status": "skip",
+      "detail": "stub profile — case dev-001 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-002",
+      "status": "skip",
+      "detail": "stub profile — case dev-002 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-003",
+      "status": "skip",
+      "detail": "stub profile — case dev-003 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-004",
+      "status": "skip",
+      "detail": "stub profile — case dev-004 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-005",
+      "status": "skip",
+      "detail": "stub profile — case dev-005 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-006",
+      "status": "skip",
+      "detail": "stub profile — case dev-006 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-007",
+      "status": "skip",
+      "detail": "stub profile — case dev-007 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-008",
+      "status": "skip",
+      "detail": "stub profile — case dev-008 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-009",
+      "status": "skip",
+      "detail": "stub profile — case dev-009 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-010",
+      "status": "skip",
+      "detail": "stub profile — case dev-010 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-011",
+      "status": "skip",
+      "detail": "stub profile — case dev-011 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-012",
+      "status": "skip",
+      "detail": "stub profile — case dev-012 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-013",
+      "status": "skip",
+      "detail": "stub profile — case dev-013 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-014",
+      "status": "skip",
+      "detail": "stub profile — case dev-014 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-015",
+      "status": "skip",
+      "detail": "stub profile — case dev-015 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-016",
+      "status": "skip",
+      "detail": "stub profile — case dev-016 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-017",
+      "status": "skip",
+      "detail": "stub profile — case dev-017 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-018",
+      "status": "skip",
+      "detail": "stub profile — case dev-018 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-019",
+      "status": "skip",
+      "detail": "stub profile — case dev-019 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-020",
+      "status": "skip",
+      "detail": "stub profile — case dev-020 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-021",
+      "status": "skip",
+      "detail": "stub profile — case dev-021 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-022",
+      "status": "skip",
+      "detail": "stub profile — case dev-022 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-023",
+      "status": "skip",
+      "detail": "stub profile — case dev-023 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-024",
+      "status": "skip",
+      "detail": "stub profile — case dev-024 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-025",
+      "status": "skip",
+      "detail": "stub profile — case dev-025 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-026",
+      "status": "skip",
+      "detail": "stub profile — case dev-026 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-027",
+      "status": "skip",
+      "detail": "stub profile — case dev-027 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-028",
+      "status": "skip",
+      "detail": "stub profile — case dev-028 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-029",
+      "status": "skip",
+      "detail": "stub profile — case dev-029 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-030",
+      "status": "skip",
+      "detail": "stub profile — case dev-030 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-031",
+      "status": "skip",
+      "detail": "stub profile — case dev-031 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-032",
+      "status": "skip",
+      "detail": "stub profile — case dev-032 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-033",
+      "status": "skip",
+      "detail": "stub profile — case dev-033 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-034",
+      "status": "skip",
+      "detail": "stub profile — case dev-034 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-035",
+      "status": "skip",
+      "detail": "stub profile — case dev-035 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-036",
+      "status": "skip",
+      "detail": "stub profile — case dev-036 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-037",
+      "status": "skip",
+      "detail": "stub profile — case dev-037 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-038",
+      "status": "skip",
+      "detail": "stub profile — case dev-038 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-039",
+      "status": "skip",
+      "detail": "stub profile — case dev-039 not really run",
+      "provenance": null
+    },
+    {
+      "case_id": "dev-040",
+      "status": "skip",
+      "detail": "stub profile — case dev-040 not really run",
+      "provenance": null
+    }
+  ],
+  "suite": "dev",
+  "embedding_profile": "openai-compatible/bge-m3"
+}

@@ -1,0 +1,204 @@
+{
+  "suite_id": "rag-dev-v1",
+  "suite_hash": "00b7c58cd70836b75e87ffe37d54c5653f530807e139a4e5e8f959f3f5f418d8",
+  "candidate_hash": "real:deepseek-flash",
+  "profile": "real",
+  "model": "deepseek-flash",
+  "base_url": "https://api.deepseek.com",
+  "recorded_at": "2026-10-23T17:43:39Z",
+  "n_total": 36,
+  "n_pass": 35,
+  "n_fail": 1,
+  "n_refused": 0,
+  "n_skip": 0,
+  "n_error": 0,
+  "n_run": 36,
+  "score": 0.972222,
+  "all_rejected": false,
+  "can_claim_high_score": true,
+  "score_claimed": true,
+  "results": [
+    {
+      "case_id": "rag-dev-001",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-002",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-003",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-004",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-005",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-006",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-007",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-008",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-009",
+      "status": "fail",
+      "detail": "POL-WH-006 not cited"
+    },
+    {
+      "case_id": "rag-dev-010",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-011",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-012",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-013",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-014",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-015",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-016",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-017",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-018",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-019",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-020",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-021",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-022",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-023",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-024",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-025",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-026",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-027",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-028",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-029",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-030",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "case_id": "rag-dev-031",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-032",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-033",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-034",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-035",
+      "status": "pass",
+      "detail": "correct rejection"
+    },
+    {
+      "case_id": "rag-dev-036",
+      "status": "pass",
+      "detail": "correct rejection"
+    }
+  ],
+  "suite": "rag",
+  "embedding_profile": "openai-compatible/bge-m3"
+}
