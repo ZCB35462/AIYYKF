@@ -1,0 +1,202 @@
+# data-standards-v1.yaml —— 数据标准字典 + 质量规则库（T42）
+#
+# 为什么要这个文件：
+#   改造前，data/validators.py 是一堆硬编码的 if。校验跑得通，但不可审计：
+#   面试官问"你这个校验为什么这么写"，只能答"我写了个 if"。
+#   规则有编号、有理由（rationale）、有级别（severity）之后，
+#   数据质量才从"跑通了"变成"可审计、可追责、可交接"。
+#
+# 编号规则：
+#   STD-<类别>-<序号>   数据标准（字段/存储/编码规范）
+#   QR-<类别>-<序号>    质量规则（可执行的不变量校验）
+#
+# 严重级别（severity）：
+#   blocker  —— 不通过则阻断数据集激活（数据不可信，不能进生产口径）
+#   warning  —— 不通过则记录并扣分，但不阻断（可疑但可用）
+#   info     —— 仅提示
+
+version: v1
+updated_at: "2026-11-08"
+
+# ---------------------------------------------------------------------
+# 数据标准（STD）—— 字段怎么存、怎么编码
+# ---------------------------------------------------------------------
+standards:
+  - code: STD-AMT-001
+    name: 金额存储单位
+    domain: 通用
+    rule: 所有金额字段以整数分存储，禁止使用浮点数
+    applies_to:
+      - cash_events.amount_cent
+      - dwd_cash_fact.amount_cent
+      - ods_cash_events.amount_cent
+    severity: blocker
+    rationale: 浮点累加会产生分位误差，报表对不上账时无法定位到根因
+
+  - code: STD-QTY-002
+    name: 数量非负约束
+    domain: 通用
+    rule: 数量字段不得为负；出库/扣减语义由事件类型表达，不靠负数
+    applies_to:
+      - inventory_events.qty
+      - dwd_inventory_fact.qty
+    severity: blocker
+    rationale: 负数量会让库存结存公式的反向累加产生双重扣减
+
+  - code: STD-DIM-003
+    name: 维度编码规范
+    domain: 通用
+    rule: 事实表存维度编码，中文名一律经维表 LEFT JOIN 透出；编码为空的行按原样透传
+    applies_to:
+      - dim_region
+      - dim_branch
+      - dim_store
+      - dim_sku
+    severity: warning
+    rationale: 事实表里存中文会让维度改名变成一次全量数据改写
+
+  - code: STD-DATE-004
+    name: 时间字段格式
+    domain: 通用
+    rule: 事件时间用 ISO-8601 本地时间串（YYYY-MM-DDTHH:MM:SS），业务日期用 YYYY-MM-DD
+    applies_to:
+      - cash_events.occurred_at
+      - inventory_events.occurred_at
+      - dwd_cash_fact.business_date
+      - dwd_inventory_fact.business_date
+    severity: blocker
+    rationale: 混用日期/时间戳会让跨期归属期的边界判断随运行时区漂移
+
+  - code: STD-PART-005
+    name: 分层分区键统一
+    domain: 数仓分层
+    rule: 所有事实表统一按 business_date 分区，分区键不得为空
+    applies_to:
+      - dwd_cash_fact
+      - dwd_inventory_fact
+    severity: blocker
+    rationale: 没有统一分区键就没法做幂等补跑和跨期对比
+
+  - code: STD-ADS-006
+    name: 应用层口径唯一出口
+    domain: 数仓分层
+    rule: 对外查询只允许命中 ads_ 应用层表；口径计算不放在查询编译期
+    applies_to:
+      - ads_cash_metric
+      - ads_inventory_metric
+    severity: blocker
+    rationale: 让 LLM 直接扫明细是 ChatBI 口径漂移的主因
+
+  - code: STD-CAL-007
+    name: 口径版本可追溯
+    domain: 数仓分层
+    rule: ADS 层每行必须带 caliber_version，标明该行是按哪一版口径算出来的
+    applies_to:
+      - ads_cash_metric.caliber_version
+      - ads_inventory_metric.caliber_version
+    severity: blocker
+    rationale: 没有版本号就无法回答"这个数是哪一版口径算的"
+
+
+# ---------------------------------------------------------------------
+# 质量规则（QR）—— 可执行的不变量校验
+# ---------------------------------------------------------------------
+# on_fail:
+#   block_activation —— 不通过则阻断数据集激活
+#   report_only     —— 仅记录
+quality_rules:
+  - code: QR-REF-001
+    name: 孤儿退款检查
+    category: 引用完整性
+    severity: blocker
+    expression: 退款事件的 source_ref 必须能在支付事件中找到
+    rationale: 孤儿退款会让净收款虚高 —— 减了一笔没有对应收入的退款
+    on_fail: block_activation
+
+  - code: QR-AMT-002
+    name: 超额退款检查
+    category: 业务规则
+    severity: blocker
+    expression: 同一 source_ref 的累计退款金额不得超过其累计支付金额
+    rationale: 超额退款会把净收款算成负数，且掩盖真实的支付金额
+    on_fail: block_activation
+
+  - code: QR-DUP-003
+    name: 重复事件检查（库存）
+    category: 唯一性
+    severity: blocker
+    expression: 同一 (event_type, sku_id, location_id, qty, occurred_at, source_ref) 不得出现多行
+    rationale: 重复入库会让库存结存虚高，且很难从汇总数字里看出来
+    on_fail: block_activation
+
+  - code: QR-DUP-004
+    name: 重复事件检查（现金）
+    category: 唯一性
+    severity: blocker
+    expression: 同一 (event_type, amount_cent, occurred_at, source_ref) 不得出现多行
+    rationale: 重复支付会把营收做高，是最典型的"静默算错"
+    on_fail: block_activation
+
+  - code: QR-QTY-005
+    name: 负数量检查
+    category: 域值约束
+    severity: blocker
+    expression: 库存事件的 qty 不得为负
+    rationale: 负数量会让结存公式反向累加，产生双重扣减
+    on_fail: block_activation
+
+  - code: QR-TRF-006
+    name: 调拨配平检查
+    category: 完整性
+    severity: blocker
+    expression: 调拨入库总量不得超过调拨出库总量（差额为在途，出库记录缺失时为负）
+    rationale: 入库量超过出库量说明调拨出库记录缺失，库存结存会凭空多出
+    on_fail: block_activation
+
+  - code: QR-PART-007
+    name: 分区键完整性
+    category: 完整性
+    severity: blocker
+    expression: DWD 事实表的 business_date 不得为空
+    rationale: 空分区键的行在补跑与跨期对比里会被静默漏掉
+    on_fail: block_activation
+
+  - code: QR-CAL-008
+    name: 口径版本可追溯性
+    category: 可追溯性
+    severity: blocker
+    expression: ADS 层每行必须有非空 caliber_version
+    rationale: 没有版本号的数无法回答"按哪版口径算的"，争议无法闭环
+    on_fail: block_activation
+
+  - code: QR-LINE-009
+    name: 血缘终点收敛
+    category: 可追溯性
+    severity: blocker
+    expression: 指标目录里每个指标的血缘终点必须是 ads_ 应用层表
+    rationale: 血缘终点不在应用层，说明这个指标的口径还在别处算，两套真相
+    on_fail: block_activation
+
+  - code: QR-CARD-010
+    name: 口径卡完整性
+    category: 治理完整性
+    severity: blocker
+    expression: 指标目录里每个指标必须有完整口径卡（纳入项与排除项均非空）
+    rationale: 只有"算进来什么"没有"不算什么"的口径卡在争议时没有任何约束力
+    on_fail: block_activation
+
+  - code: QR-DIM-010
+    name: 维表编码覆盖检查
+    category: 引用完整性
+    severity: warning
+    expression: 事实表中出现的维度编码应在对应维表中存在；维表缺失的编码在 JOIN 后名称为空
+    rationale: 维表缺行会让中文名透出为空，报表出现"无名区域"，但数字本身仍可用
+    on_fail: report_only
+
+  - code: QR-COV-011
+    name: 维度取值稀疏度检查
+    category: 完整性
+    severity: info
+    expression: 统计各维度取值的空值/ALL 占位比例
+    rationale: 线上订单天然没有门店与分公司，占位率高是正常的，但需要能看见
+    on_fail: report_only

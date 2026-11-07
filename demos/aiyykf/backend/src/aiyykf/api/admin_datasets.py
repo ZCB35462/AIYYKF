@@ -120,6 +120,51 @@ def build_admin_datasets_router(
             encoding="utf-8",
         )
 
+    def _write_detailed_report(job: Job, report) -> None:
+        """写规则化校验报告（T42）：按规则编号分组 + 分级统计 + 质量分。
+
+        旧报告只有一串 issues 字符串；新报告每条发现都带规则编号、
+        严重级别、分类和"为什么要有这条规则"（rationale）——
+        这才让"数据质量"可审计，而不是一个 bool。
+        """
+        if not job.candidate_id:
+            return
+        out = _candidate_dir(job.candidate_id) / "validation.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        grouped: dict[str, dict] = {}
+        for finding in report.findings:
+            entry = grouped.setdefault(
+                finding.code,
+                {
+                    "code": finding.code,
+                    "name": finding.name,
+                    "severity": finding.severity,
+                    "category": finding.category,
+                    "rationale": finding.rationale,
+                    "count": 0,
+                    "details": [],
+                },
+            )
+            entry["count"] += finding.count
+            if len(entry["details"]) < 20:
+                entry["details"].append(finding.detail)
+        out.write_text(
+            json.dumps(
+                {
+                    "ok": report.ok,
+                    "issues": report.issues,
+                    "score": report.score(),
+                    "severity_counts": report.severity_counts(),
+                    "blocking_codes": report.blocking_codes(),
+                    "rules_version": report.rules_version,
+                    "rules": list(grouped.values()),
+                },
+                ensure_ascii=False,
+                indent=1,
+            ),
+            encoding="utf-8",
+        )
+
     def _run_job(job: Job, dataset_name: str, seed: int, template: str) -> None:
         """后台线程：阶段推进 + 阶段间响应取消意图。"""
         try:
@@ -149,7 +194,7 @@ def build_admin_datasets_router(
 
             job.phase = "validation"
             report = validate_dataset(manifest.database_path)
-            _write_report(job, report.ok, report.issues)
+            _write_detailed_report(job, report)
             job.completed_units = 3
             if not report.ok:
                 job_store.finish(
@@ -283,11 +328,29 @@ def build_admin_datasets_router(
             return _err("NOT_FOUND", "候选数据集不存在，先生成再激活", 404)
         report = validate_dataset(db)
         if not report.ok:
+            # 激活被拒时要说清是哪条规则挡住了 —— 规则编号 + 理由 + 级别。
+            # "候选未通过独立校验"没有可操作性，"QR-REF-001 孤儿退款会让净收款虚高"才有。
+            blocking = [
+                {
+                    "code": f.code,
+                    "name": f.name,
+                    "severity": f.severity,
+                    "category": f.category,
+                    "rationale": f.rationale,
+                    "detail": f.detail,
+                }
+                for f in report.findings
+                if f.blocks_activation
+            ]
             return _err(
                 "VALIDATION_FAILED",
-                "候选未通过独立校验，不能激活",
+                f"候选未通过独立校验（{len(blocking)} 条 blocker 级规则不通过），不能激活",
                 400,
                 issues=report.issues[:5],
+                blocking_codes=report.blocking_codes(),
+                blocking_rules=blocking[:5],
+                score=report.score(),
+                severity_counts=report.severity_counts(),
             )
         runtime_config.set("active_dataset", name, updated_by=identity.user_id)
         # 立即切换当前进程的数据集指向（每请求读取 app.state）
