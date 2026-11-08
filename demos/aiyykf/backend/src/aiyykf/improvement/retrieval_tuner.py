@@ -62,7 +62,15 @@ class RetrievalGridPoint:
 
 @dataclass(frozen=True)
 class RetrievalRow:
-    """一行的实测结果。"""
+    """一行的实测结果。
+
+    **T17 修**：`k` 是**实跑的 top-k**，不是写死的 5。
+
+    原实现把指标键名写成 `"recall@5"` 而 `k` 是入参 ——
+    于是 k=3 跑出来的数字被标成 @5，报告读起来比实际更好。
+    这正是计划 05 点名的「rank 融合 k 与 top-k 不能混称同一个参数」
+    的同一条纪律：**键名里的数字必须是真跑的那个数字。**
+    """
 
     label: str
     family: str
@@ -73,6 +81,7 @@ class RetrievalRow:
     fragmentation: float
     cases: int
     profile_id: str
+    k: int = 5
     details: dict[str, Any] = field(default_factory=dict)
 
     def as_dict(self) -> dict[str, Any]:
@@ -80,10 +89,11 @@ class RetrievalRow:
             "label": self.label,
             "family": self.family,
             "profile_id": self.profile_id,
-            "hit_rate@5": round(self.hit_rate, 4),
-            "recall@5": round(self.recall, 4),
-            "mrr@5": round(self.mrr, 4),
-            "ndcg@5": round(self.ndcg, 4),
+            "top_k": self.k,
+            f"hit_rate@{self.k}": round(self.hit_rate, 4),
+            f"recall@{self.k}": round(self.recall, 4),
+            f"mrr@{self.k}": round(self.mrr, 4),
+            f"ndcg@{self.k}": round(self.ndcg, 4),
             "chunk_fragmentation_rate": round(self.fragmentation, 4),
             "cases": self.cases,
             **self.details,
@@ -115,7 +125,7 @@ def build_grid() -> tuple[RetrievalGridPoint, ...]:
     # --- RRF k ---
     for rk in (10, 30, 60, 100):
         p = replace(PROFILE_E0, mode="E2", embedding_profile="hash-v1", rrf_k=rk)
-        grid.append(RetrievalGridPoint(f"E2-rrf/rkf={rk}", p, "rrf-k"))
+        grid.append(RetrievalGridPoint(f"E2-rrf/rrf_k={rk}", p, "rrf-k"))
     # --- 融合方式与权重 ---
     for w_bm25, w_dense in ((1.0, 1.0), (2.0, 1.0), (1.0, 2.0), (3.0, 1.0)):
         p = replace(
@@ -274,7 +284,12 @@ def run_retrieval_grid(
                 fragmentation=float(agg["chunk_fragmentation_rate"]),
                 cases=len(scores),
                 profile_id=pt.profile.profile_id,
-                details={"param_fingerprint": pt.profile.param_fingerprint},
+                k=k,
+                details={
+                    "param_fingerprint": pt.profile.param_fingerprint,
+                    # **rrf_k 与 top_k 分开记** —— 两个不同的参数。
+                    "rrf_k": pt.profile.rrf_k,
+                },
             )
         )
     return rows

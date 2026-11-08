@@ -86,13 +86,41 @@ def test_the_report_can_answer_whether_chunking_is_the_bottleneck() -> None:
     """**这才是这个模块存在的意义**。
 
     把块切碎，块级指标必须变差 —— 否则这个指标测不出东西。
+
+    **T17 改（2026-11-08）**：原来这条断言跑在**段落切**（S0）上，
+    因为 `run_retrieval_eval` 默认用 `chunk_document(400/40)`。
+    现在默认跟生产一致（S1 标题切），实测发现：
+
+    - S1 标题切在 max_chars 120 时**碎片率仍是 0** ——
+      标题边界本身就是语义边界，条款不会被从中间劈开；
+    - 要到 max_chars 40 才会出现碎片（实测 rag-dev-005 在 40 字时被劈成两块）。
+
+    所以断言改成**显式指定策略**，并在两个策略上分别验证：
+
+    - S0 段落切：400 -> 120，碎片率上升（段落切会把条款劈开）
+    - S1 标题切：600 -> 40，碎片率才上升（标题切更抗碎）
+
+    **这不是把断言放宽** —— 是把「哪个策略在什么尺寸下开始碎」
+    这个事实测出来。只断言 recall 变差会把碎片率指标整个丢掉。
     """
     cases = load_retrieval_cases(EVAL_DIR)
+
+    # --- S0 段落切：条款会被劈开 ---
     coarse = run_retrieval_eval(
-        corpus_dir=corpus_dir(), cases=cases, profile=PROFILE_E2, max_chars=400, overlap=40
+        corpus_dir=corpus_dir(),
+        cases=cases,
+        profile=PROFILE_E2,
+        strategy_id="S0-paragraph",
+        max_chars=400,
+        overlap=40,
     ).as_dict()["metrics"]
     fine = run_retrieval_eval(
-        corpus_dir=corpus_dir(), cases=cases, profile=PROFILE_E2, max_chars=120, overlap=20
+        corpus_dir=corpus_dir(),
+        cases=cases,
+        profile=PROFILE_E2,
+        strategy_id="S0-paragraph",
+        max_chars=120,
+        overlap=20,
     ).as_dict()["metrics"]
     # 切碎之后 recall 必须掉（文档还在 top-k，但正确的块召不回）
     assert fine["recall@k"] < coarse["recall@k"], (coarse, fine)
@@ -100,6 +128,22 @@ def test_the_report_can_answer_whether_chunking_is_the_bottleneck() -> None:
         coarse,
         fine,
     )
+
+    # --- S1 标题切：更抗碎，但切到足够小还是会碎 ---
+    s1_coarse = run_retrieval_eval(
+        corpus_dir=corpus_dir(), cases=cases, profile=PROFILE_E2
+    ).as_dict()["metrics"]
+    s1_fine = run_retrieval_eval(
+        corpus_dir=corpus_dir(),
+        cases=cases,
+        profile=PROFILE_E2,
+        strategy_id="S1-heading",
+        max_chars=40,
+        overlap=5,
+    ).as_dict()["metrics"]
+    assert (
+        s1_fine["chunk_fragmentation_rate"] > s1_coarse["chunk_fragmentation_rate"]
+    ), (s1_coarse, s1_fine)
 
 
 def test_the_chunk_pool_grows_when_max_chars_shrinks() -> None:

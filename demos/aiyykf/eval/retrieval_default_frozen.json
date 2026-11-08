@@ -1,0 +1,20 @@
+{
+  "protocol_id": "retrieval-v1",
+  "dev_groups_run": 29,
+  "dev_suite_hash": "24542b23436cc3a10fd3d6308526e4b5d0566ef4ee9cf0a839c28202ec228bf5",
+  "default": {
+    "profile_id": "E0-bm25",
+    "embedding_profile": null,
+    "rerank_profile": null,
+    "chunking": {
+      "strategy_id": "S1-heading",
+      "max_chars": 600,
+      "overlap": 0
+    },
+    "top_k": 5,
+    "rrf_k": 60,
+    "param_fingerprint": "mode=E0#embed=-#rerank=-#tok=bigram#k1=1.5#b=0.75#fusion=rrf#rrfk=60#norm=minmax#w=-#depth=0#topn=0"
+  },
+  "default_fingerprint": "617b41f6100e53c05427fad07374112466ac7e9b73197b5fae42a29178381060",
+  "frozen_at": "2026-11-08"
+}

@@ -11,6 +11,19 @@
 - reports/eval/rag-retrieval-grid-20261108.json —— 网格原始数据
 - stdout —— Markdown 对比表（**全部行，包括更差的行**）
 
+**这个脚本只跑开发集。**
+
+调参在开发集上做，这是它该待的地方。
+**保留集有另一条路**：`scripts/run_retrieval_eval.py --split holdout` ——
+那条路受协议约束（默认已冻结、只跑登记过的对照、题面有哈希）。
+
+为什么分开：
+
+- 这个脚本**可以**随便调 —— 它就是为了找出最优配置而存在的。
+- 保留集那条路**不可以**随便调 —— 一旦看着保留集调参，
+  它就不是保留集了，报出去的就不是泛化能力。
+
+`--cases` 可以指定别的题集文件名，但**默认只指开发集**。
 """
 
 from __future__ import annotations
@@ -36,13 +49,28 @@ from aiyykf.improvement.retrieval_tuner import (  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description="检索参数网格扫描")
     parser.add_argument("--eval-dir", default=str(REPO_ROOT / "eval"))
-    parser.add_argument("--cases", default="rag_dev_cases.json")
+    parser.add_argument(
+        "--cases",
+        default="rag_dev_cases.json",
+        help="题集文件名。默认开发集；保留集请走 run_retrieval_eval.py --split holdout",
+    )
     parser.add_argument("--k", type=int, default=5)
     parser.add_argument(
         "--out",
         default=str(REPO_ROOT / "reports" / "eval" / "rag-retrieval-grid-20261108.json"),
     )
     args = parser.parse_args()
+
+    if args.cases == "rag_holdout_cases.json":
+        # **不给「在调参脚本里跑保留集」留后门** ——
+        # 保留集必须走 run_retrieval_eval.py --split holdout，
+        # 那条路会核对冻结记录与题面哈希。
+        print(
+            "拒绝：调参脚本不接受保留集。"
+            "请用 scripts/run_retrieval_eval.py --split holdout",
+            file=sys.stderr,
+        )
+        return 2
 
     cases = load_retrieval_cases(Path(args.eval_dir), filename=args.cases)
     grid = build_grid()

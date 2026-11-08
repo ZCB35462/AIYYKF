@@ -2,7 +2,7 @@
 
 > 用途：面试官或验收人按图索骥核对「说到的有没有落盘」。  
 > 原则：**可点击、可复跑、不夸大**。占位项显式标注 `PENDING`。  
-> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1505 passed** / 前端 **117 vitest**，轨迹 **6** 份）。  
+> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1548 passed** / 前端 **117 vitest**，轨迹 **6** 份）。  
 > **本文所有数字都是实跑出来的**，不是抄来的 —— 复核方式见每节的「怎么复跑」。  
 > 验收总表：[`acceptance-matrix.md`](./acceptance-matrix.md)。
 
@@ -12,7 +12,7 @@
 
 | 证据类别 | 状态 | 入口 |
 |----------|------|------|
-| 确定性测试（后端） | ✅ **1505 tests passed**（2026-11-08 实跑，272.13s；A13/A14/A15 后） | `demos/aiyykf/backend/` → `pytest -q` |
+| 确定性测试（后端） | ✅ **1548 tests passed**（2026-11-08 实跑，276.80s；A16 检索保留集协议后） | `demos/aiyykf/backend/` → `pytest -q` |
 | 确定性测试（前端） | ✅ **117 vitest passed**（17 文件） | `demos/aiyykf/frontend/` → `npm test -- --run` |
 | 交付自检（T18） | ✅ **OK 14 / PENDING 3 / MISSING 0** | `demos/aiyykf/scripts/verify-delivery.ps1` |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
@@ -42,7 +42,7 @@
 
 | 项 | 值 |
 |----|-----|
-| 后端收集/通过用例 | **1505 passed**（`pytest -q`，2026-11-08 实跑，272.13s） |
+| 后端收集/通过用例 | **1548 passed**（`pytest -q`，2026-11-08 实跑，276.80s） |
 | 前端用例 | **117 passed / 17 文件**（`npm test -- --run`，2026-11-08 实跑） |
 | 后端测试文件数 | 90 个（`backend/tests/`） |
 | 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ 300（T19 +42）→ 548 → 589（T31）→ 614（T44）→ 979（T36）→ 1042（T34 + T53 复核）→ **1068**（2026-11-08：分层加工门禁 +7 / 线程安全 +4 / 摘要恒为合法 JSON +15）→ **1073**（2026-11-08：API 层摘要 JSON 契约 +5）→ **1099**（2026-11-08，A8：策略文件变成真控件 +26）→ **1485**（2026-11-08，A9：补齐计划点名的 11 个测试文件 + 按实际模块名补的 8 个，共 +386）→ **1486**（2026-11-08，A13：运行层数字接地闸门）→ **1505**（2026-11-08，A14 偏好开关竞态 + A15 截断闸门 + A10 worker，共 +19） |
@@ -55,7 +55,7 @@
 
 ```bash
 cd demos/aiyykf/backend
-PYTHONPATH=src python -m pytest -q          # 期望 1505 passed
+PYTHONPATH=src python -m pytest -q          # 期望 1548 passed
 
 cd ../frontend
 npm test -- --run                            # 期望 117 passed (17 files)
@@ -192,6 +192,39 @@ powershell -ExecutionPolicy Bypass -File scripts/verify-delivery.ps1
 
 **分数怎么读（别只看总分）**：holdout 20/20 的执行路径分布是 direct 8 · retrieval 5 · harness 6 · model 1 ——
 **九类任务里凡是能解析为受控查询的都走工具直取**，不冒称「全靠模型推理」。
+
+### 4.4b 检索层保留集协议（A16，2026-11-08 新建）
+
+**为什么要有**：计划 05 第 77 行明写「检索实验在开发集完成 8 组后冻结默认；保留集用默认及必要对照验证，不无限窥题调参」。此前 `eval/` 下**只有开发集** —— 调完在开发集好看，被当成了泛化能力。
+
+| 套件 | 文件 | 规模 | 实跑结果（2026-11-08，确定性评测，非真模型） |
+|------|------|------|------|
+| rag-dev-v1（开发集，可调） | `eval/rag_dev_cases.json` | 36（27 可答 + 9 拒答） | E0-bm25 macro Recall@5 **1.0000** / Precision@5 0.2370 / MRR@5 0.9352 / nDCG@5 0.7993 |
+| **rag-holdout-v1（保留集，受约束）** | `eval/rag_holdout_cases.json` | **52**（47 可答 + 5 拒答），**59 个源区间锚点** | 冻结默认 E0-bm25 macro Recall@5 **1.0000** / AnchorRecall@5 **1.0000** / Precision@5 0.2213 / MRR@5 **0.9787** / nDCG@5 **0.9263** |
+
+**冻结记录**：`eval/retrieval_default_frozen.json` —— 冻结默认 `E0-bm25`（bigram/k1=1.5/b=0.75）+ `S1-heading` 切片（600/0，剔除「代表任务」），开发集跑了 **29 组**后冻结（协议门槛 8 组），记默认指纹 + 开发集 `suite_hash`。
+
+**协议机制**（`eval/retrieval_protocol.yaml` + `backend/src/aiyykf/improvement/retrieval_protocol.py`）：
+
+| 门 | 实现 | 触发时 |
+|---|---|---|
+| 开发集/保留集不重叠 | `assert_disjoint_splits()` 三查：case_id / 题面 / **金标准关键词** | `ProtocolError` |
+| 跑不满 8 组不许冻结 | `freeze_default()` 检查 `min_dev_groups` | `ProtocolError` |
+| 冻结后不许改默认 | `verify_frozen()` 比对默认指纹 | `ProtocolError` |
+| 保留集题面不许改 | `verify_holdout_hashes()` 比对 52 条题面哈希 | `ProtocolError` |
+| 只跑登记过的对照 | `allowed_controls` 白名单（E2/E3 各写明理由） | `ProtocolError` |
+| 调参脚本不许碰保留集 | `scripts/tune_retrieval.py` 直接拒绝 `rag_holdout_cases.json` | 非零退出 |
+
+**复跑**：
+
+```bash
+cd demos/aiyykf/backend
+PYTHONPATH=src python ../scripts/build_rag_holdout.py --check   # 保留集可复现
+PYTHONPATH=src python ../scripts/run_retrieval_eval.py --split dev       # 开发集
+PYTHONPATH=src python ../scripts/run_retrieval_eval.py --split holdout   # 保留集
+```
+
+**诚实局限**：语料只有 9 篇文档 / 52 个块，保留集**接近饱和** —— E0/E2/E3 三个 profile 的 Recall 全是 1.0000，区分力主要体现在 MRR（0.9787 / 0.9787 / 0.9894）。首版 40 题时保留集**完全无法区分配置**（全 1.0），补了 12 道**多锚点题**（跨章节）后才具备区分力 —— **小语料上的保留集很容易是「假保留集」**。保留集哈希锁的是「题面没被改过」，不是保密。
 
 ### 4.5 业务场景 fixture（S01–S10，fixture 层 only）
 
@@ -332,7 +365,11 @@ eval/
   holdout_cases.json        ✅ 20 例（无明文答案）
   holdout_hashes.json       ✅ 答案哈希
   rag_dev_cases.json        ✅ 36 例（27 可答 + 9 拒答，42 gold chunk）
-backend/tests/              ✅ 118 个测试文件 / 1505 tests passed
+  rag_holdout_cases.json     ✅ 52 例（47 可答 + 5 拒答，59 个源区间锚点，A16）
+  rag_holdout_hashes.json    ✅ 52 条题面哈希（冻结后不许改）
+  retrieval_protocol.yaml    ✅ 检索协议（冻结默认 + 对照白名单 + 门槛）
+  retrieval_default_frozen.json ✅ 冻结记录（默认指纹 + 开发集哈希 + 29 组）
+backend/tests/              ✅ 121 个测试文件 / 1548 tests passed
 frontend/src/               ✅ 17 个测试文件 / 117 vitest passed
 scripts/
   acceptance-smoke.ps1      ✅ 验收冒烟（T18：pytest + 可选探针）
@@ -344,6 +381,8 @@ scripts/
   probe-trajectories.ps1    ✅ 真模型轨迹
   tune_retrieval.py         ✅ 检索网格（29 点）
   tune_chunking.py          ✅ 切片网格（13 点）
+  run_retrieval_eval.py      ✅ 检索评测（--split dev / holdout，holdout 受协议约束）
+  build_rag_holdout.py       ✅ 重建检索保留集（锚点现算，--check 可校验）
 ```
 
 （完）

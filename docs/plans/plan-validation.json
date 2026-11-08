@@ -58,13 +58,13 @@
     },
     {
       "file": "05-验收与学习证据计划.md",
-      "lines": 155,
+      "lines": 238,
       "local_links_checked": 3,
       "tasks": [
         "T17",
         "T18"
       ],
-      "sha256": "a9296b5508cba24e152aff707e96ab7bee4f5386afa260c211590e6bb373d53d"
+      "sha256": "e75700e99ceeeab11b31e3a4243c372dedba74b4006852f8697d4aff9d710841"
     },
     {
       "file": "06-影刀数据来源扩展计划.md",
@@ -202,8 +202,8 @@
   "python_example_syntax_checked": 17,
   "source_files_and_mockups_unchanged": true,
   "source_hash_count": 13,
-  "product_source_file_count": 541,
-  "product_files_added_since_baseline": 157,
+  "product_source_file_count": 554,
+  "product_files_added_since_baseline": 170,
   "product_files_removed_since_baseline": 2,
   "product_directory_unchanged": false,
   "product_drift_recorded_not_blocking": true,

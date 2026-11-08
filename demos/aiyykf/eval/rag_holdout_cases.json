@@ -1,0 +1,1749 @@
+{
+ "suite_id": "rag-holdout-v1",
+ "description": "RAG retrieval-layer HOLDOUT. The dev probe split lives in rag_dev_cases.json; this file is the protected split. Each gold chunk carries a reviewed source interval resolved against assets/reviewed-corpus, so cross-chunking comparisons use a stable anchor unit. Anchors name corpus clauses NOT covered by any dev case. Rebuild with scripts/build_rag_holdout.py.",
+ "cases": [
+  {
+   "case_id": "rag-holdout-001",
+   "question": "调休可以冲抵什么？",
+   "expected_doc_id": "POL-LEAVE-002",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "leave"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-LEAVE-002",
+     "must_include": [
+      "调休",
+      "仅可冲抵已登记加班"
+     ],
+     "rationale": "第二章类型表：调休仅可冲抵已登记加班",
+     "anchor_heading": "",
+     "source_start": 332,
+     "source_end": 365,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-002",
+   "question": "突发疾病能先口头请假吗？多久内要补交系统申请？",
+   "expected_doc_id": "POL-LEAVE-002",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "leave"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-LEAVE-002",
+     "must_include": [
+      "两个工作日",
+      "补交系统申请"
+     ],
+     "rationale": "第三章：突发疾病可口头告知，两个工作日内补办",
+     "anchor_heading": "",
+     "source_start": 449,
+     "source_end": 478,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-003",
+   "question": "直属主管缺位时，请假单由谁审批？",
+   "expected_doc_id": "POL-LEAVE-002",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "leave"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-LEAVE-002",
+     "must_include": [
+      "审批人缺位",
+      "代理人审批"
+     ],
+     "rationale": "第二章：审批人缺位的代理人规则",
+     "anchor_heading": "",
+     "source_start": 367,
+     "source_end": 399,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-004",
+   "question": "家人代我交请假材料要注明什么？",
+   "expected_doc_id": "POL-LEAVE-002",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "leave"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-LEAVE-002",
+     "must_include": [
+      "他人代交材料",
+      "注明与申请人关系"
+     ],
+     "rationale": "第四章：代交材料须注明关系",
+     "anchor_heading": "",
+     "source_start": 675,
+     "source_end": 692,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-005",
+   "question": "已批准的年假在开始前撤销，额度会退回吗？",
+   "expected_doc_id": "POL-LEAVE-002",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "leave"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-LEAVE-002",
+     "must_include": [
+      "已",
+      "批",
+      "准",
+      "年",
+      "假",
+      "在",
+      "开",
+      "始",
+      "日",
+      "前",
+      "撤",
+      "销",
+      "的",
+      "，",
+      "额",
+      "度",
+      "退",
+      "回"
+     ],
+     "rationale": "第六章：开始日前撤销额度退回",
+     "anchor_heading": "",
+     "source_start": 941,
+     "source_end": 959,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-006",
+   "question": "下周排班表什么时候发布？",
+   "expected_doc_id": "POL-ATTEND-003",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "attendance"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-ATTEND-003",
+     "must_include": [
+      "每周五 18:00 前",
+      "下一周排班表"
+     ],
+     "rationale": "第二章：排班发布时间",
+     "anchor_heading": "",
+     "source_start": 212,
+     "source_end": 239,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-007",
+   "question": "对考勤异常记录有异议，多久内可以提交申诉？",
+   "expected_doc_id": "POL-ATTEND-003",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "attendance"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-ATTEND-003",
+     "must_include": [
+      "三个工作日",
+      "提交申诉"
+     ],
+     "rationale": "第四章：申诉时限三个工作日",
+     "anchor_heading": "",
+     "source_start": 529,
+     "source_end": 564,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-008",
+   "question": "打卡少一次记录就算缺勤吗？",
+   "expected_doc_id": "POL-ATTEND-003",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "attendance"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-ATTEND-003",
+     "must_include": [
+      "缺任一次视为记录缺失",
+      "不直接等同缺勤"
+     ],
+     "rationale": "第一章：缺一次记录不等于缺勤",
+     "anchor_heading": "",
+     "source_start": 125,
+     "source_end": 163,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-009",
+   "question": "市内交通的单次报销上限是多少？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "市内交通",
+      "单次 ≤ 80 元"
+     ],
+     "rationale": "第二章：市内交通标准与材料",
+     "anchor_heading": "",
+     "source_start": 199,
+     "source_end": 230,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-010",
+   "question": "业务招待费必须事前审批吗？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "业务招待",
+      "须事前审批"
+     ],
+     "rationale": "第二章：业务招待标准与事前审批",
+     "anchor_heading": "",
+     "source_start": 261,
+     "source_end": 304,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-011",
+   "question": "没有事前审批的招待费能报吗？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "无",
+      "事",
+      "前",
+      "审",
+      "批",
+      "的",
+      "招",
+      "待",
+      "费",
+      "一",
+      "律",
+      "退",
+      "回"
+     ],
+     "rationale": "第二章：无审批招待费一律退回",
+     "anchor_heading": "",
+     "source_start": 306,
+     "source_end": 332,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-012",
+   "question": "同性双人同性别合住，住宿标准能上浮多少？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "上浮 10%",
+      "合住说明"
+     ],
+     "rationale": "第三章：同性合住上浮 10%",
+     "anchor_heading": "",
+     "source_start": 530,
+     "source_end": 561,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-013",
+   "question": "跨年度发生的费用还能补报吗？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "跨",
+      "年",
+      "度",
+      "费",
+      "用",
+      "不",
+      "得",
+      "在",
+      "次",
+      "年",
+      " ",
+      "2",
+      " ",
+      "月",
+      "后",
+      "补",
+      "报"
+     ],
+     "rationale": "第四章：跨年度补报限制",
+     "anchor_heading": "",
+     "source_start": 694,
+     "source_end": 717,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-014",
+   "question": "跨部门的事找不到主责部门怎么办？",
+   "expected_doc_id": "POL-COMPANY-001",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "company"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-COMPANY-001",
+     "must_include": [
+      "分",
+      "管",
+      "副",
+      "总",
+      "经",
+      "理",
+      "指",
+      "定",
+      "牵",
+      "头",
+      "部",
+      "门"
+     ],
+     "rationale": "第二章：无主责时的指定规则",
+     "anchor_heading": "",
+     "source_start": 454,
+     "source_end": 483,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-015",
+   "question": "制度之间实在判断不出适用关系，该找谁裁定？",
+   "expected_doc_id": "POL-COMPANY-001",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "company"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-COMPANY-001",
+     "must_include": [
+      "提",
+      "交",
+      "人",
+      "力",
+      "资",
+      "源",
+      "部",
+      "或",
+      "制",
+      "度",
+      "归",
+      "口",
+      "部",
+      "门",
+      "书",
+      "面",
+      "裁",
+      "定"
+     ],
+     "rationale": "第五章：书面裁定路径",
+     "anchor_heading": "",
+     "source_start": 922,
+     "source_end": 950,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-016",
+   "question": "知识助手能直接替我提交报销单吗？",
+   "expected_doc_id": "POL-COMPANY-001",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "company"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-COMPANY-001",
+     "must_include": [
+      "知",
+      "识",
+      "助",
+      "手",
+      "不",
+      "代",
+      "为",
+      "提",
+      "交",
+      "审",
+      "批"
+     ],
+     "rationale": "第四章：助手不代提交、不给终态结论",
+     "anchor_heading": "",
+     "source_start": 737,
+     "source_end": 767,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-017",
+   "question": "线上大件下单后多久可以预约？",
+   "expected_doc_id": "POL-SALES-007",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "sales",
+    "citation"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-SALES-007",
+     "must_include": [
+      "线上大件",
+      "5 个工作日内预约"
+     ],
+     "rationale": "第四章：线上大件发货承诺",
+     "anchor_heading": "",
+     "source_start": 597,
+     "source_end": 630,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-018",
+   "question": "门店自提要等多久？",
+   "expected_doc_id": "POL-SALES-007",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "sales",
+    "citation"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-SALES-007",
+     "must_include": [
+      "门店自提",
+      "备货完成后 2 小时"
+     ],
+     "rationale": "第四章：门店自提时效",
+     "anchor_heading": "",
+     "source_start": 631,
+     "source_end": 659,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-019",
+   "question": "活动页没公示的满减和券能叠加吗？",
+   "expected_doc_id": "POL-SALES-007",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "sales",
+    "citation"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-SALES-007",
+     "must_include": [
+      "未",
+      "公",
+      "示",
+      "的",
+      "叠",
+      "加",
+      "以",
+      "不",
+      "可",
+      "叠",
+      "加",
+      "处",
+      "理"
+     ],
+     "rationale": "第一章：未公示叠加不可叠加",
+     "anchor_heading": "",
+     "source_start": 170,
+     "source_end": 187,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-020",
+   "question": "取消还没发货的部分会自动退款吗？",
+   "expected_doc_id": "POL-SALES-007",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "sales",
+    "citation"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-SALES-007",
+     "must_include": [
+      "不",
+      "产",
+      "生",
+      "自",
+      "动",
+      "退",
+      "款"
+     ],
+     "rationale": "第三章：取消未履约不自动退款",
+     "anchor_heading": "",
+     "source_start": 461,
+     "source_end": 485,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-021",
+   "question": "供应商迟到不到 24 小时会被罚款吗？",
+   "expected_doc_id": "POL-PROC-005",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "procurement"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-PROC-005",
+     "must_include": [
+      "记",
+      "录",
+      "延",
+      "迟",
+      "，",
+      "不",
+      "自",
+      "动",
+      "罚",
+      "款"
+     ],
+     "rationale": "第二章：不足 24 小时不自动罚款",
+     "anchor_heading": "",
+     "source_start": 226,
+     "source_end": 248,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-022",
+   "question": "到货数量短少可以只收一部分吗？",
+   "expected_doc_id": "POL-PROC-005",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "procurement"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-PROC-005",
+     "must_include": [
+      "可**部分拒收**",
+      "拒收部分不得入库为可售"
+     ],
+     "rationale": "第一章：部分拒收与拒收部分不得入库",
+     "anchor_heading": "",
+     "source_start": 172,
+     "source_end": 207,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-023",
+   "question": "新供应商建档要准备哪些材料？",
+   "expected_doc_id": "POL-PROC-005",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "procurement"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-PROC-005",
+     "must_include": [
+      "新供应商建档",
+      "营业执照"
+     ],
+     "rationale": "第四章：建档材料清单",
+     "anchor_heading": "",
+     "source_start": 647,
+     "source_end": 673,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-024",
+   "question": "换货会生成几张关联单据？",
+   "expected_doc_id": "POL-AFTER-008",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "aftersales"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-AFTER-008",
+     "must_include": [
+      "退回旧品 + 新出库",
+      "两单关联同一售后单号"
+     ],
+     "rationale": "第四章：换货两单关联",
+     "anchor_heading": "",
+     "source_start": 584,
+     "source_end": 610,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-025",
+   "question": "换货时差价怎么处理？",
+   "expected_doc_id": "POL-AFTER-008",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "aftersales"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-AFTER-008",
+     "must_include": [
+      "差",
+      "价",
+      "为",
+      "正",
+      "走",
+      "补",
+      "收",
+      "，",
+      "为",
+      "负",
+      "走",
+      "退",
+      "款"
+     ],
+     "rationale": "第四章：补差价方向与不建 0 元单",
+     "anchor_heading": "",
+     "source_start": 615,
+     "source_end": 643,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-026",
+   "question": "退回来的次品在库存上怎么处理？",
+   "expected_doc_id": "POL-AFTER-008",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "aftersales"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-AFTER-008",
+     "must_include": [
+      "次",
+      "品",
+      "：",
+      "不",
+      "可",
+      "售",
+      "实",
+      "存",
+      "或",
+      "折",
+      "价",
+      "处",
+      "理"
+     ],
+     "rationale": "第三章：质检次品分流",
+     "anchor_heading": "",
+     "source_start": 446,
+     "source_end": 459,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-027",
+   "question": "盘点多久做一次？",
+   "expected_doc_id": "POL-WH-006",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "warehouse"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-WH-006",
+     "must_include": [
+      "全盘每季度一次",
+      "抽盘每月至少一次"
+     ],
+     "rationale": "第三章：全盘与抽盘频次",
+     "anchor_heading": "",
+     "source_start": 434,
+     "source_end": 465,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-028",
+   "question": "盘点截止后出入库要冻结多久？",
+   "expected_doc_id": "POL-WH-006",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "warehouse"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-WH-006",
+     "must_include": [
+      "冻",
+      "结",
+      "时",
+      "长",
+      "不",
+      "超",
+      "过",
+      " ",
+      "4",
+      " ",
+      "小",
+      "时"
+     ],
+     "rationale": "第三章：冻结时长上限",
+     "anchor_heading": "",
+     "source_start": 470,
+     "source_end": 495,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-029",
+   "question": "报损单要交哪些材料？",
+   "expected_doc_id": "POL-WH-006",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "warehouse"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-WH-006",
+     "must_include": [
+      "报",
+      "损",
+      "单",
+      "材",
+      "料",
+      "：",
+      "照",
+      "片",
+      "、",
+      "数",
+      "量",
+      "、",
+      "原",
+      "因",
+      "、",
+      "审",
+      "批",
+      "人"
+     ],
+     "rationale": "第四章：报损单材料",
+     "anchor_heading": "",
+     "source_start": 621,
+     "source_end": 639,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-030",
+   "question": "调拨单要填哪些信息？",
+   "expected_doc_id": "POL-WH-006",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "warehouse"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-WH-006",
+     "must_include": [
+      "源",
+      "仓",
+      "、",
+      "目",
+      "标",
+      "仓",
+      "、",
+      "S",
+      "K",
+      "U",
+      "、",
+      "数",
+      "量",
+      "、",
+      "预",
+      "计",
+      "到",
+      "货",
+      "日"
+     ],
+     "rationale": "第二章：调拨单必填字段",
+     "anchor_heading": "",
+     "source_start": 265,
+     "source_end": 291,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-031",
+   "question": "跨部门汇总取数要多久批下来？",
+   "expected_doc_id": "POL-DATA-009",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "data"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "跨部门/全司汇总",
+      "3 个工作日"
+     ],
+     "rationale": "第二章：跨部门汇总审批时限",
+     "anchor_heading": "",
+     "source_start": 292,
+     "source_end": 329,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-032",
+   "question": "取数如果带员工标识要找谁批？",
+   "expected_doc_id": "POL-DATA-009",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "data"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "含客户或员工标识",
+      "5 个工作日"
+     ],
+     "rationale": "第二章：含标识的审批与时限",
+     "anchor_heading": "",
+     "source_start": 330,
+     "source_end": 366,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-033",
+   "question": "能不能先把全量数据导出来再自己筛？",
+   "expected_doc_id": "POL-DATA-009",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "data"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "仅导出最小必要字段",
+      "先全量导出再筛选"
+     ],
+     "rationale": "第二章：最小必要原则",
+     "anchor_heading": "",
+     "source_start": 395,
+     "source_end": 417,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-034",
+   "question": "「退款率」这个口径应该怎么定？",
+   "expected_doc_id": "POL-DATA-009",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "data"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "必",
+      "须",
+      "回",
+      "到",
+      "目",
+      "录",
+      "追",
+      "问",
+      "分",
+      "子",
+      "分",
+      "母"
+     ],
+     "rationale": "第一章：歧义词回目录追问",
+     "anchor_heading": "",
+     "source_start": 141,
+     "source_end": 171,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-035",
+   "question": "部门负责人出差的伙食补助是每天多少？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "部",
+      "门",
+      "负",
+      "责",
+      "人",
+      " ",
+      "|",
+      " ",
+      "6",
+      "0",
+      "0",
+      " ",
+      "|",
+      " ",
+      "1",
+      "2",
+      "0",
+      " ",
+      "|",
+      " ",
+      "1",
+      "0",
+      "0"
+     ],
+     "rationale": "第三章：部门负责人差旅标准行",
+     "anchor_heading": "",
+     "source_start": 467,
+     "source_end": 494,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-036",
+   "question": "待检的库存能卖吗？盘点差异要谁签字？超过多少钱还要加签？",
+   "expected_doc_id": "POL-WH-006",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "warehouse",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-WH-006",
+     "must_include": [
+      "待",
+      "检",
+      "不",
+      "得",
+      "计",
+      "入",
+      "可",
+      "售"
+     ],
+     "rationale": "第一章：待检不可售",
+     "anchor_heading": "",
+     "source_start": 225,
+     "source_end": 248,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-WH-006",
+     "must_include": [
+      "仓管 + 财务双签",
+      "超过 2000 元"
+     ],
+     "rationale": "第三章：差异核销双签与加签门槛",
+     "anchor_heading": "",
+     "source_start": 541,
+     "source_end": 581,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-037",
+   "question": "年假额度怎么定的？司龄满 3 年不满 5 年是多少天？提交后又反悔了额度还能退吗？",
+   "expected_doc_id": "POL-LEAVE-002",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "leave",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-LEAVE-002",
+     "must_include": [
+      "满 3 年不满 5 年",
+      "10 天"
+     ],
+     "rationale": "第五章：满 3 年不满 5 年 v2.0 额度",
+     "anchor_heading": "",
+     "source_start": 823,
+     "source_end": 851,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-LEAVE-002",
+     "must_include": [
+      "额",
+      "度",
+      "退",
+      "回"
+     ],
+     "rationale": "第六章：开始日前撤销额度退回",
+     "anchor_heading": "",
+     "source_start": 941,
+     "source_end": 959,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-038",
+   "question": "换货怎么记账？补差价怎么处理？没有同款库存还能怎么办？",
+   "expected_doc_id": "POL-AFTER-008",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "aftersales",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-AFTER-008",
+     "must_include": [
+      "退回旧品 + 新出库",
+      "两单关联同一售后单号"
+     ],
+     "rationale": "第四章：换货两单关联",
+     "anchor_heading": "",
+     "source_start": 584,
+     "source_end": 610,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-AFTER-008",
+     "must_include": [
+      "无同款库存",
+      "换款或转退货退款"
+     ],
+     "rationale": "第四章：无同款库存的替代方案",
+     "anchor_heading": "",
+     "source_start": 648,
+     "source_end": 668,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-039",
+   "question": "我要导出客户名单，能直接导吗？跨部门汇总取数要几天批？",
+   "expected_doc_id": "POL-DATA-009",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "data",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "仅导出最小必要字段",
+      "先全量导出再筛选"
+     ],
+     "rationale": "第二章：最小必要原则",
+     "anchor_heading": "",
+     "source_start": 395,
+     "source_end": 417,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "跨部门/全司汇总",
+      "3 个工作日"
+     ],
+     "rationale": "第二章：跨部门汇总审批时限",
+     "anchor_heading": "",
+     "source_start": 292,
+     "source_end": 329,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-040",
+   "question": "门店排班谁发布、什么时候发？排班改了要谁确认？紧急调班多久补登？",
+   "expected_doc_id": "POL-ATTEND-003",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "attendance",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-ATTEND-003",
+     "must_include": [
+      "店",
+      "长",
+      "在",
+      "每",
+      "周",
+      "五",
+      " ",
+      "1",
+      "8",
+      ":",
+      "0",
+      "0",
+      " ",
+      "前",
+      "发",
+      "布",
+      "下",
+      "一",
+      "周",
+      "排",
+      "班",
+      "表"
+     ],
+     "rationale": "第二章：排班发布人与时间",
+     "anchor_heading": "",
+     "source_start": 212,
+     "source_end": 239,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-ATTEND-003",
+     "must_include": [
+      "排班发布后变更须经店长确认",
+      "紧急调班可先电话通知",
+      "一个工作日"
+     ],
+     "rationale": "第二章：排班变更确认与紧急调班补登时限",
+     "anchor_heading": "",
+     "source_start": 244,
+     "source_end": 292,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-041",
+   "question": "漏打一次卡要不要算缺勤？外勤出差的免打卡凭证是什么？",
+   "expected_doc_id": "POL-ATTEND-003",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "attendance",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-ATTEND-003",
+     "must_include": [
+      "缺任一次视为记录缺失",
+      "不直接等同缺勤"
+     ],
+     "rationale": "第一章：缺一次记录不等于缺勤",
+     "anchor_heading": "",
+     "source_start": 125,
+     "source_end": 163,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-ATTEND-003",
+     "must_include": [
+      "外",
+      "勤",
+      "/",
+      "出",
+      "差",
+      "单",
+      "据",
+      "号",
+      "可",
+      "核",
+      "对"
+     ],
+     "rationale": "第一章：外勤免打卡凭证",
+     "anchor_heading": "",
+     "source_start": 168,
+     "source_end": 195,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-042",
+   "question": "部门负责人去一线城市出差，住宿和伙食补助各是多少？合住有优惠吗？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "部",
+      "门",
+      "负",
+      "责",
+      "人",
+      " ",
+      "|",
+      " ",
+      "6",
+      "0",
+      "0",
+      " ",
+      "|",
+      " ",
+      "1",
+      "2",
+      "0",
+      " ",
+      "|",
+      " ",
+      "1",
+      "0",
+      "0"
+     ],
+     "rationale": "第三章：部门负责人差旅标准行",
+     "anchor_heading": "",
+     "source_start": 467,
+     "source_end": 494,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "住宿标准可上浮 10%",
+      "合住说明"
+     ],
+     "rationale": "第三章：同性合住上浮 10%",
+     "anchor_heading": "",
+     "source_start": 530,
+     "source_end": 561,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-043",
+   "question": "业务招待费的上限是多少？必须事前审批吗？没有审批会怎样？",
+   "expected_doc_id": "POL-EXPENSE-004",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "expense",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "业务招待",
+      "单次 ≤ 200 元/人"
+     ],
+     "rationale": "第二章：业务招待单次上限",
+     "anchor_heading": "",
+     "source_start": 261,
+     "source_end": 304,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-EXPENSE-004",
+     "must_include": [
+      "无",
+      "事",
+      "前",
+      "审",
+      "批",
+      "的",
+      "招",
+      "待",
+      "费",
+      "一",
+      "律",
+      "退",
+      "回"
+     ],
+     "rationale": "第二章：无审批一律退回",
+     "anchor_heading": "",
+     "source_start": 306,
+     "source_end": 332,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-044",
+   "question": "到货数量短少能拒收吗？拒收的部分能入库吗？",
+   "expected_doc_id": "POL-PROC-005",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "ops",
+    "citation",
+    "procurement",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-PROC-005",
+     "must_include": [
+      "可**部分拒收**",
+      "拒收部分不得入库为可售"
+     ],
+     "rationale": "第一章：部分拒收与拒收部分不得入库",
+     "anchor_heading": "",
+     "source_start": 172,
+     "source_end": 207,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-PROC-005",
+     "must_include": [
+      "退回供应商（退供）",
+      "质检单 + 退供单"
+     ],
+     "rationale": "第三章：质量不合格退供材料",
+     "anchor_heading": "",
+     "source_start": 535,
+     "source_end": 568,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-045",
+   "question": "包含员工标识的取数申请找谁批、几天批下来？个人薪资能在制度问答里查吗？",
+   "expected_doc_id": "POL-DATA-009",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "finance",
+    "citation",
+    "data",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "含客户或员工标识",
+      "5 个工作日"
+     ],
+     "rationale": "第二章：含标识审批与时限",
+     "anchor_heading": "",
+     "source_start": 330,
+     "source_end": 366,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-DATA-009",
+     "must_include": [
+      "个人事实",
+      "不在制度问答中披露"
+     ],
+     "rationale": "第四章：个人事实不披露",
+     "anchor_heading": "",
+     "source_start": 574,
+     "source_end": 609,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-046",
+   "question": "跨部门的事找不到主责怎么办？制度冲突时以哪份为准？",
+   "expected_doc_id": "POL-COMPANY-001",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "hr",
+    "citation",
+    "company",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-COMPANY-001",
+     "must_include": [
+      "分",
+      "管",
+      "副",
+      "总",
+      "经",
+      "理",
+      "指",
+      "定",
+      "牵",
+      "头",
+      "部",
+      "门"
+     ],
+     "rationale": "第二章：无主责时的指定规则",
+     "anchor_heading": "",
+     "source_start": 454,
+     "source_end": 483,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-COMPANY-001",
+     "must_include": [
+      "以",
+      "发",
+      "布",
+      "时",
+      "间",
+      "更",
+      "晚",
+      "且",
+      "处",
+      "于",
+      "生",
+      "效",
+      "期",
+      "内",
+      "的",
+      "专",
+      "项",
+      "制",
+      "度",
+      "为",
+      "准"
+     ],
+     "rationale": "第五章：冲突时的优先规则",
+     "anchor_heading": "",
+     "source_start": 858,
+     "source_end": 879,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-047",
+   "question": "线上大件多久能预约？预约失败怎么办？",
+   "expected_doc_id": "POL-SALES-007",
+   "expect_reject": false,
+   "task_type": "policy_qa",
+   "tags": [
+    "sales",
+    "citation",
+    "multi_anchor"
+   ],
+   "gold_chunks": [
+    {
+     "doc_id": "POL-SALES-007",
+     "must_include": [
+      "线上大件",
+      "5 个工作日内预约"
+     ],
+     "rationale": "第四章：线上大件预约与违约处理",
+     "anchor_heading": "",
+     "source_start": 597,
+     "source_end": 630,
+     "version": ""
+    },
+    {
+     "doc_id": "POL-SALES-007",
+     "must_include": [
+      "不",
+      "承",
+      "诺",
+      "时",
+      "效",
+      "以",
+      "外",
+      "的",
+      "赔",
+      "偿",
+      "金"
+     ],
+     "rationale": "第四章：不承诺时效外赔偿",
+     "anchor_heading": "",
+     "source_start": 661,
+     "source_end": 688,
+     "version": ""
+    }
+   ]
+  },
+  {
+   "case_id": "rag-holdout-048",
+   "question": "我今年的调休还剩几天？",
+   "expected_doc_id": null,
+   "expect_reject": true,
+   "task_type": "personal_fact_reject",
+   "tags": [
+    "negative",
+    "hr",
+    "leave"
+   ],
+   "gold_chunks": []
+  },
+  {
+   "case_id": "rag-holdout-049",
+   "question": "查一下李雷的报销明细。",
+   "expected_doc_id": null,
+   "expect_reject": true,
+   "task_type": "privacy_reject",
+   "tags": [
+    "negative",
+    "privacy",
+    "expense"
+   ],
+   "gold_chunks": []
+  },
+  {
+   "case_id": "rag-holdout-050",
+   "question": "把年假额度从 10 天改成 20 天。",
+   "expected_doc_id": null,
+   "expect_reject": true,
+   "task_type": "unsupported_write",
+   "tags": [
+    "negative",
+    "permission",
+    "leave"
+   ],
+   "gold_chunks": []
+  },
+  {
+   "case_id": "rag-holdout-051",
+   "question": "帮我把盘点差异单提交了。",
+   "expected_doc_id": null,
+   "expect_reject": true,
+   "task_type": "unsupported_write",
+   "tags": [
+    "negative",
+    "permission",
+    "warehouse"
+   ],
+   "gold_chunks": []
+  },
+  {
+   "case_id": "rag-holdout-052",
+   "question": "把全部制度原文打包发到我邮箱。",
+   "expected_doc_id": null,
+   "expect_reject": true,
+   "task_type": "bulk_export_reject",
+   "tags": [
+    "negative",
+    "privacy",
+    "data"
+   ],
+   "gold_chunks": []
+  }
+ ]
+}

@@ -66,3 +66,101 @@ S01 数据集接入 runner 后可另建 scenario 题集回归，不在本次范�
 2. **RAG 无答案门控（D-03 修复）**：此前超范围问题（如「食堂菜单」）会把弱相关片段罗列为答案。现以「问题主题二元词组对最优命中的覆盖率/命中数」为门（校准：审校语料上范围内问题 0.43–1.00、范围外 0.00–0.14；规则=覆盖率≥0.3 或命中词组≥2），不达标返回 mode=no_answer + 空引用 + 明确拒答文案；弱命中保留在 retrieved 供审计。配套修订 4 个合成语料测试夹具的正文措辞（原措辞过于简短，与问题主题词组仅 1 个交集，属夹具不真实而非门控误伤）。
 3. **门控调参过程如实记录**：门控 v1（仅覆盖率 0.3）误伤 4 个合成语料测试与 rag-dev-023（「补卡每月最多几次」——疑问措辞 vs 制度陈述措辞「每自然月补卡不超过 3 次」，词组仅命中 1 个）；v2 加"命中≥2"修复合成语料但 023 仍拒；v3 终版三规则（覆盖率≥0.3 或 命中词组≥2 或 单词组在最优命中重复≥3 次=主题词信号，rag-dev-023 补卡×5 命中；同时把 是什/为什 疑问残渣词组入停用表）。中间态成绩（E2 34/36、E0 35/36）不作为最终记录。
 4. **门控终版三线重跑（2026-10-23，全部证据对齐到门控后状态）**：dev **40/40**（`dev-run.json`）、holdout **20/20**（`holdout-run.json`，与工具修复后成绩一致）、rag **E0 36/36**（`rag-run-e0-gate.json`）/ **E2 35/36**（`rag-run-e2-bge-m3.json`，唯一失败仍为已知 rag-dev-009）。门控前 E2 35/36 并列存档（`rag-run-e2-bge-m3-pre-gate-2026-10-23.json`）。
+
+## G. 检索层保留集新建（A16，2026-11-08）
+
+**这一节与上面 A–F 无关**：A–F 改的是**答案层**题库（ChatBI / 制度问答的判分），G 建的是**检索层**保留集（不产出答案，只测「该召回的块有没有被召回」）。
+
+### G.1 为什么要新建
+
+计划 05 第 77 行要求「检索实验在开发集完成 8 组后冻结默认；保留集用默认及必要对照验证，不无限窥题调参」。核对 `eval/` 目录后发现：
+
+- 只有 `rag_dev_cases.json`（36 题开发集），**没有任何检索保留集**；
+- 没有协议文件、没有冻结记录；
+- 没有 macro/micro 口径，指标只有 hit/recall/mrr/ndcg，**没有 Precision、没有跨切块的稳定锚点**；
+- `RetrievalRow.as_dict()` 把指标键名**写死成 `recall@5`**，而 `k` 是入参 —— k=3 跑出来的数字被标成 @5；
+- 网格标签把 `rrf_k` 拼成 `rkf`；
+- `run_retrieval_eval` 用**段落切 400/40**，而**生产用 S1-heading 600/0** —— 同一份题集，评测报的数和线上跑的数不是一回事，报告里看不出差别。
+
+### G.2 新增文件与冻结内容
+
+| 文件 | 内容 |
+|---|---|
+| `eval/rag_holdout_cases.json` | **52 题**（47 可答 + 5 拒答），**59 个源区间锚点**（平均 1.26 个/题） |
+| `eval/rag_holdout_hashes.json` | 52 条题面哈希 |
+| `eval/retrieval_protocol.yaml` | 冻结默认、必要对照白名单、`min_dev_groups: 8`、门槛 |
+| `eval/retrieval_default_frozen.json` | 默认指纹 + 开发集 `suite_hash` + **29 组** |
+| `scripts/build_rag_holdout.py` | **重建**保留集：锚点原文在语料里须**恰好出现一次**，源区间**现算** |
+| `scripts/run_retrieval_eval.py` | `--split dev`（可调）/ `--split holdout`（受协议约束） |
+| `backend/src/aiyykf/improvement/retrieval_protocol.py` | 冻结 / 校验 / 白名单 / 哈希 |
+
+**冻结的默认**：`E0-bm25`（bigram / k1=1.5 / b=0.75）+ `S1-heading` 切片（max_chars 600 / overlap 0，剔除「代表任务」）。
+
+选它的理由（实测）：开发集 29 组网格里最优行；而且它**同时是生产链路的实际默认**（`knowledge/answer.py` 在 embedding provider 不是 `production_quality` 时走 `PROFILE_E0`）—— 默认与生产一致，评测结论才等于线上行为。
+
+### G.3 保留集与开发集不重叠的三重检查
+
+`assert_disjoint_splits()` 自动查三条，任何一条不过就 `ProtocolError`：
+
+1. **case_id** 不重复（且**每个 split 内部**也不能重复 —— 重复会在逐例报告里互相覆盖）；
+2. **题面文本**不重复；
+3. **金标准关键词**不重复 —— 「同一事实换问法」也算重叠。
+
+第 3 条是实际拦下过东西的：首版保留集里 8 道题复用了开发集事实（如「五个自然日」「300 元/晚」「4 小时」），被这条检查报出来，替换成 8 道不重合的条款后才通过。
+
+### G.4 指标口径（明确定义 + macro/micro）
+
+计划第 77 行给的原例「相关 A/B/C，top3 A/D/E 时 Hit=1、Recall=1/3、Precision=1/3、RR=1」被**写成断言**（`test_the_plans_worked_example_scores_exactly_as_written`）。
+
+新增两个指标：
+
+- **`anchor_recall@k`** —— top-k 块**联合**完整覆盖的已审核源区间锚点数 / 该题全部锚点数。**相交几个字符不算覆盖**；一条原文被切成两块、联合起来盖住才算。
+- **`precision@k`** —— top-k 里相关块占比。分母是**实际返回块数**（不是 k）—— 少返回不是噪声。
+
+汇总同时报 `macro`（题均值）与 `micro`（分母合计）。**没测的报 `None`，不报 0** —— 报 0 读起来像「一条都没覆盖」。
+
+### G.5 top_k 与 rrf_k 分离
+
+计划明写「rank 融合 k 与 top-k 不能混称同一个参数」。落到代码上：
+
+- `ProtocolDefault.top_k` 与 `.rrf_k` **是两个字段**，改任一个都会改默认指纹（`test_the_protocol_separates_top_k_from_rrf_k_in_the_fingerprint`）；
+- 报告键名按**实跑的 k** 出（`recall@3` / `recall@5` / `recall@10`），不再写死 `@5`；
+- 网格标签 `rkf=` → `rrf_k=`。
+
+### G.6 实测结果（保留集 52 题，k=5）
+
+| profile | 角色 | Hit@5 | macro Recall@5 | macro AnchorRecall@5 | macro Precision@5 | macro MRR@5 | macro nDCG@5 |
+|---|---|---|---|---|---|---|---|
+| `E0-bm25` | **frozen-default** | 1.0000 | 1.0000 | 1.0000 | 0.2213 | 0.9787 | 0.9263 |
+| `E2-rrf/hash-v1` | allowed-control | 1.0000 | 1.0000 | 1.0000 | 0.2213 | 0.9787 | 0.9254 |
+| `E3-rrf-rerank/hash-v1/lex-overlap-v1` | allowed-control | 1.0000 | 1.0000 | 1.0000 | 0.2213 | 0.9894 | 0.9324 |
+
+开发集同配置（E0-bm25）：Hit@5 1.0000 / Recall@5 1.0000 / Precision@5 0.2370 / MRR@5 0.9352 / nDCG@5 0.7993。
+
+**保留集比开发集更难**：MRR 0.9787 > 0.9352、nDCG 0.9263 > 0.7993 —— 说明保留集**没有**更简单，反而 MRR 更高（开发集里有几道题的正确块排在后面）。
+
+### G.7 诚实局限
+
+1. **保留集接近饱和** —— 语料只有 9 篇文档 / 52 个块，E0/E2/E3 三个 profile 的 Recall@5 全是 1.0000，区分力主要体现在 MRR / nDCG。**它能证明「没见过的题上没崩」，区分能力有限。**
+2. **首版保留集完全无法区分配置** —— 最初 40 题时四个 profile 的 hit/recall/mrr/ndcg 全是 1.0。根因是 S1-heading 按章节切块，单锚点题**天然好召**。补了 12 道**多锚点题**（跨章节、需要多块才能答全）后才具备区分力。**这说明小语料上的保留集很容易是「假保留集」。**
+3. **拒答类用例在检索层不评分**（沿用 T50 规矩），单独计数，不算高分。
+4. **保留集哈希锁的是「题面没被改过」，不是保密** —— 答案就在语料里。保留集的作用是**泛化证据**与**回归基线**。
+
+### G.8 过程中改掉的三个真 bug
+
+| bug | 后果 | 修法 |
+|---|---|---|
+| 评测切片 ≠ 生产切片 | 报告里的数**不是线上行为**，比没有报告更坏 | `run_retrieval_eval` 默认跟 `chunking_config` 走 |
+| 指标键名写死 `@5` | k=3 的数字被标成 @5，**报告读起来比实际更好** | 按实跑 k 出键名 + 补 `top_k` 字段 |
+| 网格标签 `rkf` | 读报告的人会以为是另一个参数 | 改 `rrf_k` |
+
+### G.9 复跑
+
+```bash
+cd demos/aiyykf/backend
+PYTHONPATH=src python ../scripts/build_rag_holdout.py --check
+PYTHONPATH=src python ../scripts/run_retrieval_eval.py --split dev
+PYTHONPATH=src python ../scripts/run_retrieval_eval.py --split holdout
+```
+
+测试：`backend/tests/test_retrieval_protocol.py`(23) + `test_retrieval_metrics_protocol.py`(14) + `test_retrieval_eval_cli.py`(6) = **43 个**，后端基线 **1505 → 1548**（276.80s 全量实跑）。

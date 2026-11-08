@@ -71,6 +71,7 @@ class GridRow:
     ndcg: float
     fragmentation: float
     cases: int
+    k: int = 5
     notes: list[str] = field(default_factory=list)
 
     def as_dict(self) -> dict[str, Any]:
@@ -81,10 +82,12 @@ class GridRow:
             "overlap": self.overlap,
             "keep_heading_path": self.keep_heading_path,
             "chunks": self.chunks,
-            "hit_rate@5": round(self.hit_rate, 4),
-            "recall@5": round(self.recall, 4),
-            "mrr@5": round(self.mrr, 4),
-            "ndcg@5": round(self.ndcg, 4),
+            # **键名里的 @N 是真跑的 top_k** —— 见 retrieval_tuner.RetrievalRow。
+            "top_k": self.k,
+            f"hit_rate@{self.k}": round(self.hit_rate, 4),
+            f"recall@{self.k}": round(self.recall, 4),
+            f"mrr@{self.k}": round(self.mrr, 4),
+            f"ndcg@{self.k}": round(self.ndcg, 4),
             "chunk_fragmentation_rate": round(self.fragmentation, 4),
             "cases": self.cases,
             "notes": list(self.notes),
@@ -161,6 +164,7 @@ def _evaluate_point(
         ndcg=float(agg["ndcg@k"]),
         fragmentation=float(agg["chunk_fragmentation_rate"]),
         cases=len(scores),
+        k=k,
         notes=notes,
     )
 
