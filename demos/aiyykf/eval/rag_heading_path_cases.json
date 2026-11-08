@@ -1,0 +1,196 @@
+{
+  "suite_id": "rag-heading-path-v1",
+  "description": "T52 负向实验专用：查询词主要出现在标题里的用例。用来量化 keep_heading_path 的因果效果 —— 在主评测集上这个变量不敏感，所以单独造一套。",
+  "cases": [
+    {
+      "case_id": "rag-hp-001",
+      "question": "证明材料",
+      "expected_doc_id": "POL-LEAVE-002",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "第四章 证明材料",
+            "医疗机构"
+          ],
+          "rationale": "「证明材料」只出现在第四章标题里，正文没有这两个词组合"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    },
+    {
+      "case_id": "rag-hp-002",
+      "question": "版本过渡",
+      "expected_doc_id": "POL-EXPENSE-004",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "第五章 版本过渡",
+            "普通员工住宿"
+          ],
+          "rationale": "「版本过渡」是第五章标题里的词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    },
+    {
+      "case_id": "rag-hp-003",
+      "question": "版本边界",
+      "expected_doc_id": "POL-ATTEND-003",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "第五章 权限与版本边界",
+            "补卡时限"
+          ],
+          "rationale": "「版本边界」是第五章标题里的词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    },
+    {
+      "case_id": "rag-hp-004",
+      "question": "年假额度",
+      "expected_doc_id": "POL-LEAVE-002",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "第五章 年假额度",
+            "司龄"
+          ],
+          "rationale": "「年假额度」是第五章标题里的词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    },
+    {
+      "case_id": "rag-hp-005",
+      "question": "请假类型",
+      "expected_doc_id": "POL-LEAVE-002",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "第二章 请假类型与审批路径",
+            "最小申请单位"
+          ],
+          "rationale": "「请假类型」是第二章标题里的词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    },
+    {
+      "case_id": "rag-hp-006",
+      "question": "补卡",
+      "expected_doc_id": "POL-ATTEND-003",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "第三章 补卡",
+            "五个自然日"
+          ],
+          "rationale": "「补卡」既是第三章标题也是正文词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "in_body"
+      ]
+    },
+    {
+      "case_id": "rag-hp-007",
+      "question": "调拨单需要哪些字段",
+      "expected_doc_id": "POL-WH-006",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "第二章 调拨",
+            "预计到货日"
+          ],
+          "rationale": "「调拨」是第二章标题里的词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    },
+    {
+      "case_id": "rag-hp-008",
+      "question": "报损单材料",
+      "expected_doc_id": "POL-WH-006",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "第四章 报损",
+            "报损单材料"
+          ],
+          "rationale": "「报损」是第四章标题里的词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    },
+    {
+      "case_id": "rag-hp-009",
+      "question": "盘点差异加签门槛",
+      "expected_doc_id": "POL-WH-006",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "盘点差异加签",
+            "2000"
+          ],
+          "rationale": "第五章版本差异表里的行"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "table_row"
+      ]
+    },
+    {
+      "case_id": "rag-hp-010",
+      "question": "库存状态有哪些",
+      "expected_doc_id": "POL-WH-006",
+      "gold_chunks": [
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "第一章 库存状态",
+            "是否可售"
+          ],
+          "rationale": "「库存状态」是第一章标题里的词"
+        }
+      ],
+      "tags": [
+        "heading_path",
+        "heading_only"
+      ]
+    }
+  ]
+}

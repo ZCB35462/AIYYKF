@@ -1,0 +1,229 @@
+{
+  "profile_id": "E2-rrf/hash-v1",
+  "embedding_profile": "hash-v1",
+  "rerank_profile": null,
+  "k": 5,
+  "rows": [
+    {
+      "label": "S0-paragraph/max_chars=400/overlap=40/path=0",
+      "strategy_id": "S0-paragraph",
+      "max_chars": 400,
+      "overlap": 40,
+      "keep_heading_path": false,
+      "chunks": 33,
+      "hit_rate@5": 1.0,
+      "recall@5": 0.9074,
+      "mrr@5": 0.7315,
+      "ndcg@5": 0.7145,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "含演示元内容（代表任务）"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=400/overlap=0/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 400,
+      "overlap": 0,
+      "keep_heading_path": true,
+      "chunks": 52,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.963,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.7833,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=600/overlap=0/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 600,
+      "overlap": 0,
+      "keep_heading_path": true,
+      "chunks": 52,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.963,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.7833,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=600/overlap=80/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 600,
+      "overlap": 80,
+      "keep_heading_path": true,
+      "chunks": 52,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.963,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.7833,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S2-table/max_chars=400/overlap=0/path=1",
+      "strategy_id": "S2-table",
+      "max_chars": 400,
+      "overlap": 0,
+      "keep_heading_path": true,
+      "chunks": 66,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.3333,
+      "mrr@5": 0.3889,
+      "ndcg@5": 0.3166,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "含演示元内容（代表任务）"
+      ]
+    },
+    {
+      "label": "S3-article/max_chars=500/overlap=0/path=1",
+      "strategy_id": "S3-article",
+      "max_chars": 500,
+      "overlap": 0,
+      "keep_heading_path": true,
+      "chunks": 52,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.963,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.7833,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=300/overlap=0/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 300,
+      "overlap": 0,
+      "keep_heading_path": true,
+      "chunks": 52,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.963,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.7833,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=240/overlap=0/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 240,
+      "overlap": 0,
+      "keep_heading_path": true,
+      "chunks": 55,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.9444,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.7833,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=200/overlap=30/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 200,
+      "overlap": 30,
+      "keep_heading_path": true,
+      "chunks": 60,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.9259,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.8207,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=160/overlap=20/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 160,
+      "overlap": 20,
+      "keep_heading_path": true,
+      "chunks": 67,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.9259,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.8263,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=120/overlap=20/path=1",
+      "strategy_id": "S1-heading",
+      "max_chars": 120,
+      "overlap": 20,
+      "keep_heading_path": true,
+      "chunks": 91,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.8889,
+      "mrr@5": 0.8889,
+      "ndcg@5": 0.8247,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S1-heading/max_chars=600/overlap=0/path=0",
+      "strategy_id": "S1-heading",
+      "max_chars": 600,
+      "overlap": 0,
+      "keep_heading_path": false,
+      "chunks": 52,
+      "hit_rate@5": 0.963,
+      "recall@5": 0.963,
+      "mrr@5": 0.9259,
+      "ndcg@5": 0.7833,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "已剔除演示元内容"
+      ]
+    },
+    {
+      "label": "S0-paragraph/max_chars=400/overlap=40/path=0",
+      "strategy_id": "S0-paragraph",
+      "max_chars": 400,
+      "overlap": 40,
+      "keep_heading_path": false,
+      "chunks": 33,
+      "hit_rate@5": 1.0,
+      "recall@5": 0.9074,
+      "mrr@5": 0.7315,
+      "ndcg@5": 0.7145,
+      "chunk_fragmentation_rate": 0.0,
+      "cases": 27,
+      "notes": [
+        "含演示元内容（代表任务）"
+      ]
+    }
+  ]
+}

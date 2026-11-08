@@ -1,0 +1,143 @@
+{
+  "strategy_id": "S1-heading",
+  "k": 5,
+  "cases": 10,
+  "keep_heading_path=True": {
+    "chunks": 52,
+    "hit_rate@k": 1.0,
+    "recall@k": 1.0,
+    "mrr@k": 1.0,
+    "ndcg@k": 1.0,
+    "per_case": [
+      {
+        "case_id": "rag-hp-001",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-002",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-003",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-004",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-005",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-006",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-007",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-008",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-009",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-010",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      }
+    ]
+  },
+  "keep_heading_path=False": {
+    "chunks": 52,
+    "hit_rate@k": 1.0,
+    "recall@k": 0.1,
+    "mrr@k": 0.1,
+    "ndcg@k": 0.1,
+    "per_case": [
+      {
+        "case_id": "rag-hp-001",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-002",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-003",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-004",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-005",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-006",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-007",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-008",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      },
+      {
+        "case_id": "rag-hp-009",
+        "hit": true,
+        "recall": 1.0,
+        "reciprocal_rank": 1.0
+      },
+      {
+        "case_id": "rag-hp-010",
+        "hit": true,
+        "recall": 0.0,
+        "reciprocal_rank": 0.0
+      }
+    ]
+  }
+}
