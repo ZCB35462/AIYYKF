@@ -137,19 +137,58 @@ def _run_one(
     conn: sqlite3.Connection,
     query: CompiledQuery,
     row_budget: int,
+    duration_budget_seconds: float | None = None,
 ) -> list[dict[str, Any]]:
+    """Run one compiled query under the row cap and the duration cap.
+
+    A8: the SQL duration cap used to be a number in a YAML file that
+    nothing read. It is now enforced by a SQLite progress handler: the
+    handler runs every N VM instructions, so a runaway query is
+    interrupted instead of holding the request open until the HTTP client
+    gives up.
+    """
     params = dict(query.params)
     # hard row cap from budget — never trust the compiled limit alone
     limit = params.get("row_limit")
     if not isinstance(limit, int) or limit < 1:
         limit = 1
     params["row_limit"] = min(limit, row_budget)
-    cur = conn.execute(query.sql, params)
-    cols = [d[0] for d in cur.description or []]
-    out: list[dict[str, Any]] = []
-    for row in cur.fetchall():
-        out.append({cols[i]: row[i] for i in range(len(cols))})
-    return out
+
+    use_guard = bool(duration_budget_seconds and duration_budget_seconds > 0)
+    timed_out = False
+    if use_guard:
+        deadline = time.perf_counter() + float(duration_budget_seconds)
+
+        def _guard() -> int:
+            nonlocal timed_out
+            if time.perf_counter() > deadline:
+                timed_out = True
+                # Returning a non-zero value asks SQLite to abort the
+                # statement. Raising here would be swallowed by sqlite3
+                # and surface as a bare "interrupted" error, which says
+                # nothing about why it stopped.
+                return 1
+            return 0
+
+        conn.set_progress_handler(_guard, 1000)
+
+    try:
+        cur = conn.execute(query.sql, params)
+        cols = [d[0] for d in cur.description or []]
+        out: list[dict[str, Any]] = []
+        for row in cur.fetchall():
+            out.append({cols[i]: row[i] for i in range(len(cols))})
+        return out
+    except sqlite3.OperationalError as exc:
+        if timed_out:
+            raise ExecutionError(
+                "BUDGET_EXCEEDED",
+                f"SQL 执行超时（上限 {duration_budget_seconds}s）",
+            ) from exc
+        raise
+    finally:
+        if use_guard:
+            conn.set_progress_handler(None, 0)
 
 
 def _merge_metric_value(
@@ -205,6 +244,8 @@ def execute_queries(
         )
 
     row_budget = ctx.budget.max_sql_rows
+    # A8: the SQL duration cap, now actually enforced (see _run_one).
+    sql_duration_budget = float(getattr(ctx.budget, "max_sql_duration_seconds", 0) or 0)
     conn = _open_readonly(database_path)
     plan_warnings: list[str] = []
     # T31: wall clock for guard + EXPLAIN dry-plan + the actual SELECTs.
@@ -225,7 +266,7 @@ def execute_queries(
             for k, v in query.params.items():
                 params_dump[f"q{qi}.{k}"] = v
             derived_ids.extend(query.derived_metric_ids)
-            rows = _run_one(conn, query, row_budget)
+            rows = _run_one(conn, query, row_budget, sql_duration_budget)
             fact_results.append((query, rows))
             for row in rows:
                 if query.layer == "ads":

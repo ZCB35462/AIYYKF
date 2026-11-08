@@ -93,6 +93,16 @@ def test_tool_roundtrip_then_complete() -> None:
 
 
 def test_unknown_tool_fails_closed() -> None:
+    """未注册的工具必须被拒，而且不能被执行。
+
+    A8 之后拒绝有两层，顺序是有意的：
+
+    1. 不在策略白名单   -> TOOL_NOT_ALLOWED（连注册表都不用查）
+    2. 在白名单但没注册 -> UNKNOWN_TOOL
+
+    两条都是「拒」。先查白名单是因为它更便宜，而且白名单是策略的
+    第一道闸 —— 不该让模型给的名字碰到注册表。
+    """
     registry = ToolRegistry()
     gateway = ScriptedGateway(
         [
@@ -118,4 +128,5 @@ def test_unknown_tool_fails_closed() -> None:
         ctx=make_ctx(),
     )
     assert result.observations[0].status == "rejected"
-    assert result.observations[0].error_code == "UNKNOWN_TOOL"
+    # "run_shell" 不在白名单里 —— 先被策略拦下。
+    assert result.observations[0].error_code == "TOOL_NOT_ALLOWED"

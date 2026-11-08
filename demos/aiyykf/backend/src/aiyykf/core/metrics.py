@@ -39,6 +39,9 @@ class TurnMetrics:
     tool_calls: int = 0
     sql_compilations: int = 0
     sql_executions: int = 0
+    # A8: outbound requests (embeddings / rerank / vector store). The
+    # policy caps them per turn, so they have to be counted.
+    external_calls: int = 0
     started_at: float = 0.0
 
     def add_stage(self, name: str, milliseconds: float) -> None:
@@ -79,6 +82,7 @@ class TurnMetrics:
             "tool_calls": self.tool_calls,
             "sql_compilations": self.sql_compilations,
             "sql_executions": self.sql_executions,
+            "external_calls": self.external_calls,
         }
 
 
@@ -153,6 +157,12 @@ class MetricsCollector:
         with self._lock:
             rec.add_stage("sql_exec", duration_ms)
             rec.sql_executions += 1
+
+    def record_external_call(self, trace_id: str | None = None) -> None:
+        """Count one outbound request (A8: the external-request cap)."""
+        rec = self.for_trace(trace_id)
+        with self._lock:
+            rec.external_calls += 1
 
     def record_total(self, duration_ms: float, trace_id: str | None = None) -> None:
         rec = self.for_trace(trace_id)

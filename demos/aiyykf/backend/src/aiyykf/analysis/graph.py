@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from pathlib import Path
 from typing import Any
 
@@ -382,6 +383,44 @@ def build_analysis_graph(
         ctx: RequestContext | None = state.ctx
         return ctx.budget if ctx is not None else None
 
+    def _turn_started(state: AnalysisState) -> float:
+        """Wall-clock anchor for the turn-duration cap."""
+        if state.turn_started_at is None:
+            state.turn_started_at = time.monotonic()
+        return state.turn_started_at
+
+    def _turn_expired(state: AnalysisState) -> bool:
+        """Has the turn exceeded its wall-clock budget?
+
+        A8: ``max_turn_duration_seconds`` used to be a number in a YAML file
+        that nothing read. Now it is checked before every model call:
+        a turn that has run out of time must stop, not keep calling the
+        model until the gateway happens to time out.
+        """
+        budget = _budget(state)
+        if budget is None:
+            return False
+        limit = getattr(budget, "max_turn_duration_seconds", 0) or 0
+        if limit <= 0:
+            return False
+        started = _turn_started(state)
+        return (time.monotonic() - started) > limit
+
+    def _evidence_tokens(state: AnalysisState) -> int:
+        """Approximate token size of the evidence handed back to the model.
+
+        Rough on purpose: a Chinese character is roughly one token, ASCII
+        roughly four characters per token. It only has to be a *bound*, and
+        a bound that is roughly right is far better than no bound at all.
+        """
+        total = 0
+        for item in state.evidence:
+            text = json.dumps(item, ensure_ascii=False, default=str)
+            ascii_chars = sum(1 for c in text if ord(c) < 128)
+            other_chars = len(text) - ascii_chars
+            total += other_chars + ascii_chars // 4
+        return total
+
     def select(state: AnalysisState) -> dict[str, Any]:
         budget = _budget(state)
         max_requests = budget.max_model_requests_per_turn if budget else 8
@@ -390,6 +429,31 @@ def build_analysis_graph(
                 "status": "budget_exceeded",
                 "error": "model request budget exceeded",
             }
+
+        # A8: the turn wall-clock cap. Checked *before* the model call,
+        # because the point of the cap is to not spend the time.
+        if _turn_expired(state):
+            return {
+                "status": "budget_exceeded",
+                "error": (
+                    f"turn duration budget exceeded "
+                    f"({budget.max_turn_duration_seconds}s)"
+                ),
+            }
+
+        # A8: the evidence token budget. If the evidence already fills the
+        # budget, another round trip cannot help — it would only add more.
+        if budget is not None:
+            limit = getattr(budget, "max_evidence_tokens", 0) or 0
+            used = _evidence_tokens(state)
+            if limit and used >= limit:
+                return {
+                    "status": "budget_exceeded",
+                    "error": (
+                        f"evidence token budget exceeded "
+                        f"({used} >= {limit} tokens)"
+                    ),
+                }
 
         messages = list(state.messages)
         if not messages:

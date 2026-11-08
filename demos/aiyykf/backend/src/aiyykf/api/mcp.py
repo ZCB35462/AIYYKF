@@ -19,7 +19,7 @@ from ..analysis.catalog import load_catalog
 from ..core.audit import AuditLog
 from ..core.contracts import RequestContext
 from ..core.identity import AccessDenied, AccountStore, Identity
-from ..core.settings import Budget
+from ..core.policy import policy_budget
 
 
 def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
@@ -228,7 +228,7 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 identity=identity,
                 release_id=None,
                 trace_id=secrets.token_hex(8),
-                budget=Budget(),
+                budget=policy_budget(),
             )
             spec = dict(args)
             spec.setdefault("filters", [])
@@ -257,7 +257,7 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 identity=identity,
                 release_id=None,
                 trace_id=secrets.token_hex(8),
-                budget=Budget(),
+                budget=policy_budget(),
             )
             tool = make_find_metric_periods_tool(
                 ctx=ctx,

@@ -32,7 +32,7 @@ import json
 import math
 import os
 import urllib.request
-from typing import TYPE_CHECKING, Protocol, Sequence
+from typing import TYPE_CHECKING, Any, Protocol, Sequence
 
 from .retrieval import _tokenize
 
@@ -96,12 +96,17 @@ class OpenAICompatibleEmbeddingProvider:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
+        # A8: the external-request cap. Every outbound call reserves one
+        # slot first, so a runaway loop cannot become an unbounded bill.
+        self.request_budget: Any = None
 
     @property
     def profile_id(self) -> str:
         return f"openai-compatible/{self.model}"
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        if self.request_budget is not None:
+            self.request_budget.require()
         body = json.dumps({"model": self.model, "input": list(texts)}).encode("utf-8")
         req = urllib.request.Request(
             f"{self.base_url}/embeddings",

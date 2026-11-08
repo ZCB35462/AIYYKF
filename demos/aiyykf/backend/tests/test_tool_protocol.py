@@ -27,7 +27,7 @@ def make_ctx(**budget_overrides) -> RequestContext:
 
 
 def test_unknown_tool_is_not_executed() -> None:
-    registry = ToolRegistry()
+    registry = ToolRegistry(enforce_policy=False)
     ctx = make_ctx()
     obs = registry.invoke("run_shell", {"cmd": "x"}, ctx, "call-1")
     assert obs.status == "rejected"
@@ -35,7 +35,7 @@ def test_unknown_tool_is_not_executed() -> None:
 
 
 def test_bad_schema_rejected() -> None:
-    registry = ToolRegistry()
+    registry = ToolRegistry(enforce_policy=False)
 
     def echo_tool(message: str) -> str:
         return message
@@ -56,7 +56,7 @@ def test_bad_schema_rejected() -> None:
 
 
 def test_tool_call_id_mismatch_recorded() -> None:
-    registry = ToolRegistry()
+    registry = ToolRegistry(enforce_policy=False)
 
     def ok_tool(x: int) -> int:
         return x
@@ -77,7 +77,7 @@ def test_tool_call_id_mismatch_recorded() -> None:
 
 
 def test_budget_blocks_excess_tool_calls() -> None:
-    registry = ToolRegistry()
+    registry = ToolRegistry(enforce_policy=False)
 
     def ok_tool(x: int) -> int:
         return x

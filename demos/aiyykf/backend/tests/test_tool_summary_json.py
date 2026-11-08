@@ -242,7 +242,7 @@ def test_json_like_recognizes_json_and_rejects_prose() -> None:
 
 def test_the_registry_publishes_a_parseable_summary() -> None:
     """The whole point: what the model and the UI receive must parse."""
-    registry = ToolRegistry()
+    registry = ToolRegistry(enforce_policy=False)
 
     def big_tool() -> dict:
         return query_payload(metrics=6, rows=300, caliber_items=6, sql_len=900)
@@ -260,7 +260,7 @@ def test_the_registry_publishes_a_parseable_summary() -> None:
 
 
 def test_a_string_tool_result_is_passed_through() -> None:
-    registry = ToolRegistry()
+    registry = ToolRegistry(enforce_policy=False)
     registry.register(
         name="echo",
         fn=lambda: "M01=30000",

@@ -27,6 +27,7 @@ from ..analysis.render import (
 from ..core.audit import AuditLog
 from ..core.identity import AccessDenied, AccountStore
 from ..core.metrics import MetricsCollector
+from ..core.policy import policy_budget
 
 SESSION_COOKIE = "session"
 
@@ -213,7 +214,6 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
 
             from ..core.contracts import RequestContext
-            from ..core.settings import Budget
 
             # T31: one collector per request; /query runs no model call, so
             # only the SQL stages are populated.
@@ -223,7 +223,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 identity=identity,
                 release_id=None,
                 trace_id=trace_id,
-                budget=Budget(),
+                budget=policy_budget(),
                 metrics=collector,
             )
             turn_started = time.perf_counter()
@@ -369,7 +369,6 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             from ..analysis.graph import run_analysis
             from ..analysis.tools import register_analysis_tools
             from ..core.contracts import RequestContext
-            from ..core.settings import Budget
 
             # T31: one collector per turn. Bound to the RequestContext so
             # the gateway and the tools report into the same record.
@@ -379,7 +378,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 identity=identity,
                 release_id=None,
                 trace_id=trace_id,
-                budget=Budget(),
+                budget=policy_budget(),
                 metrics=collector,
             )
             turn_started = time.perf_counter()
@@ -402,17 +401,33 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             )
             from ..core.runtime_config import resolve_model_settings
 
+            # A8: the external-request cap for this turn (model + embedding).
+            from ..core.policy import ExternalRequestBudget
+
+            external_budget = ExternalRequestBudget(
+                ctx.budget.max_external_requests_per_turn,
+                collector=collector,
+                trace_id=ctx.trace_id,
+            )
+
             if payload.use_real_model is False:
                 # Explicit offline/demo request — stub gateway regardless of config
-                gateway = ModelGateway(metrics=collector, trace_id=ctx.trace_id)
+                gateway = ModelGateway(
+                    metrics=collector,
+                    trace_id=ctx.trace_id,
+                    max_output_tokens=ctx.budget.output_token_reserve,
+                )
+                gateway.request_budget = external_budget
             else:
                 gateway = ModelGateway(
                     metrics=collector,
                     trace_id=ctx.trace_id,
+                    max_output_tokens=ctx.budget.output_token_reserve,
                     **resolve_model_settings(
                         getattr(request.app.state, "runtime_config", None)
                     ).as_gateway_kwargs(),
                 )
+                gateway.request_budget = external_budget
             # 交付包 V1.1 规则7 + 灰度建议：个人偏好关闭业务推演 → prompt 整块移除推演指令；
             # 未显式设置时按角色取默认（运营/门店岗默认开，分析师/风控类默认关——
             # 演示账号无 roles 字段，按 ops_* 约定判运营岗）

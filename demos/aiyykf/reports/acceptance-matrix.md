@@ -160,7 +160,19 @@ python scripts/perf_baseline.py --runs 20 --stream
 | ~~A5~~ | **已解决（T32）** —— 已有 `analysis/caliber.py`（`MetricVersion`/`CaliberChange`/`resolve_version`）+ 口径版本链 + 口径卡（T41） | `analysis/caliber.py`、`analysis/citation.py`、`core/contracts.py`；`tests/test_caliber*.py` | `grep -rn "caliber" backend/src/` → 20 个文件 |
 | ~~A6~~ | **已解决（T36）** —— `compare_periods`（跨期对比 + 口径漂移拦截）、`get_records`（单据下钻，授权字段投影）、`record_refs` 真正填充；MCP 补 `find_metric_periods` 并加**防漂移测试**（两份清单必须一致） | `analysis/compare.py`；`tests/test_compare_periods.py`(15)、`test_mcp_surface.py`(5)；`reports/tool-surface-t36.md` | `grep -rn "compare_periods\|get_records" backend/src/` → 有实现 |
 | ~~A7~~ | **已解决（T35）** —— `as_of=None` 现在意为**今日**（`_resolve_as_of`），不再返回全版本；`version_context` 声明所用版本 + `stale_refs` 警告过期引用 + `transition_rule` 上卡 | `knowledge/answer.py` `_resolve_as_of` / `_applicable_docs`；`tests/test_knowledge_caliber.py`；`frontend/.../versionContextView.test.ts` | 问一条跨版本生效日问题，观察引用版本 |
-| A8 | **`server-policy.yaml` 无代码读取**：真实预算来自 `Budget()` 默认值（模型 12 / 工具 20），与策略文件声明的（8 / 12）不一致 | `backend/src/aiyykf/core/settings.py:14-15` vs `assets/catalogs/server-policy.yaml:9-10` | `grep -rn "server-policy\|server_policy" backend/src/` → 0 |
+| ~~A8~~ |
+**已解决（A8，2026-11-08）** —— `server-policy.yaml` 现在是**唯一真相源**：`core/policy.py` 读 YAML → `Budget.from_policy()` → 运行时预算；`Settings.budget` 与所有 `Budget()` 调用点改为 `policy_budget()` |
+`backend/src/aiyykf/core/policy.py`（新建）；`core/settings.py`（`Budget.from_policy`）；`agents/registry.py`（白名单拦截）；`analysis/graph.py`（时长/证据预算）；`analysis/executor.py`（SQL 时长）；`agents/model_gateway.py`（输出预留 + 外呼计数）；`assets/catalogs/server-policy.yaml` |
+`grep -rn "server_policy\|policy_budget" backend/src/` → 有实现；`tests/test_server_policy_enforced.py`(13)、`test_policy_caps_enforced.py`(13) |
+
+**这次改的不是一个文档不一致，是「策略文件变成了控件」**：
+
+1. **预算对上了** —— 策略文件说模型 8 / 工具 12 / 总时长 90s，运行时就是这组数（原来跑的是 `Budget()` 默认的 12 / 20 / 120s）。
+2. **白名单开始拦人** —— 不在白名单的工具返回 `TOOL_NOT_ALLOWED`；白名单里的工具没注册返回 `UNKNOWN_TOOL`，两层分得清。
+3. **白名单本身是错的，一起修了** —— 策略文件里写着 `derive_facts`（**从来不存在的工具**），而真正存在的 `compare_periods` / `get_records` / `find_metric_periods` 一个都没列。没人读的文件就会烂掉；被人读的文件必须被维护。现在有测试断言「白名单 == 实际注册的工具」。
+4. **5 个只写在文件里、代码从不检查的上限，现在真的被检查了** —— `max_turn_duration_seconds`（每轮调模型前看表）、`max_sql_duration_seconds`（SQLite progress handler 打断长查询）、`max_evidence_tokens`（证据塞满就停）、`max_external_requests_per_turn`（外呼**在发出去之前**被拒，不是发完再算）、`output_token_reserve`（真的发给 provider 的 `max_tokens`）。
+
+**教训**：没人读的政策文件比没有政策文件更糟 —— 它看起来像个存在的控件。
 | A9 | **计划引用的若干测试文件不存在**：`test_generator.py` / `test_compiler.py` / `test_executor.py` / `test_sql_guard.py` / `test_splitters.py` / `test_rrf.py` / `test_rerank.py` / `test_citations.py` / `test_context.py` / `test_eval_isolation.py` / `test_eval_metrics.py` | `backend/tests/` 实际文件清单 | `ls backend/tests/` |
 | A10 | **计划引用的脚本/协议不存在**：`scripts/run-retrieval-eval.py` / `eval/retrieval_protocol.yaml` / `scripts/verify-delivery.ps1` / `backend/src/aiyykf/data/worker.py`（T03 的子进程 worker 入口未实现，实际是后台线程） | 目录清单 | `ls scripts/ eval/` |
 | ~~A11~~ | **已解决（2026-11-08 实测）** —— 「分层表存在」不等于「分层表里有数」：校验器只查 ADS 表**有没有列**，不查**有没有行**，编译器又优先查 ADS 层 → 空表让每次查询静默返回空，报表上看着像「这期间没业务」，实际是数仓没加工。已加 `QR-LAYER-012`（blocker：贴源非空时 ODS/DWD/DWS/ADS 四层必须有数据）+ 运行期护栏（命中空层表时 `limitations` 写明「0 结果不等于业务为 0」） | `assets/standards/data-standards-v1.yaml`（`QR-LAYER-012`）；`backend/src/aiyykf/data/validators.py`；`backend/src/aiyykf/analysis/executor.py`；`backend/tests/test_layer_population_gate.py`(7) | 空层表数据集：校验 `ok False, score 19, blocking ['QR-LAYER-012']`（修前 `ok True, score 99`）；查询 `status=no_data` + limitations 指名空表 |

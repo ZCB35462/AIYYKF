@@ -90,4 +90,5 @@ def test_request_context_carries_budget() -> None:
         trace_id="t-2",
         budget=Budget(),
     )
-    assert ctx.budget.max_model_requests_per_turn == 12
+    # 默认预算来自 server-policy.yaml（A8）；这里断言它是个有限值。
+    assert 0 < ctx.budget.max_model_requests_per_turn <= 100

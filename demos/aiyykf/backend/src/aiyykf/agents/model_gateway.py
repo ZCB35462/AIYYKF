@@ -67,6 +67,7 @@ class ModelGateway:
         metrics: Any = None,
         trace_id: str | None = None,
         stream: bool = False,
+        max_output_tokens: int | None = None,
     ) -> None:
         self.api_key = api_key or os.environ.get("AIYYKF_MODEL_API_KEY")
         self.base_url = (base_url or os.environ.get("AIYYKF_MODEL_BASE_URL") or "").rstrip(
@@ -83,6 +84,13 @@ class ModelGateway:
         # T31: opt-in streaming. Only the measurement harness turns this on —
         # the product path stays on plain requests so behaviour is unchanged.
         self.stream = stream
+        # A8: the output-token reserve from the server policy. The provider
+        # is told how many tokens it may spend on the answer, so a runaway
+        # generation cannot eat the whole window.
+        self.max_output_tokens = max_output_tokens
+        # A8: the external-request cap. A model round trip is an outbound
+        # request like any other, so it reserves a slot too.
+        self.request_budget: Any = None
 
     def _record_call(
         self,
@@ -114,6 +122,10 @@ class ModelGateway:
         *,
         deadline: float | None = None,
     ) -> ModelReply:
+        # A8: refuse the outbound call before it is made, not after it
+        # has already cost money.
+        if self.request_budget is not None:
+            self.request_budget.require()
         if self.is_stub:
             started = time.perf_counter()
             reply = self._stub_reply(messages, tool_schemas or [])
@@ -173,6 +185,8 @@ class ModelGateway:
             "stream": True,
             "stream_options": {"include_usage": True},
         }
+        if self.max_output_tokens:
+            payload["max_tokens"] = int(self.max_output_tokens)
         if tool_schemas:
             payload["tools"] = [{"type": "function", "function": s} for s in tool_schemas]
         data = json.dumps(payload).encode("utf-8")
@@ -266,6 +280,8 @@ class ModelGateway:
             "model": self.model,
             "messages": messages,
         }
+        if self.max_output_tokens:
+            payload["max_tokens"] = int(self.max_output_tokens)
         if tool_schemas:
             payload["tools"] = [
                 {"type": "function", "function": s} for s in tool_schemas

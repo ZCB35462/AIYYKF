@@ -6,10 +6,18 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Mapping
 
+from .policy import _CAP_FIELDS, ServerPolicy, load_server_policy
+
 
 @dataclass(frozen=True)
 class Budget:
-    """Hard caps for one Agent turn. Values are starting limits, not perf promises."""
+    """Hard caps for one Agent turn. Values are starting limits, not perf promises.
+
+    The numbers live in ``assets/catalogs/server-policy.yaml`` (A8). These
+    defaults are only the **fallback** for a deployment that ships the code
+    without the policy file. ``Budget.from_policy()`` is the path production
+    uses, so the file and the running server cannot drift apart.
+    """
 
     max_model_requests_per_turn: int = 12
     max_tool_calls_per_turn: int = 20
@@ -20,6 +28,25 @@ class Budget:
     max_sql_rows: int = 1000
     output_token_reserve: int = 2048
     max_evidence_tokens: int = 8192
+
+    @classmethod
+    def from_policy(cls, policy: "ServerPolicy | None" = None) -> "Budget":
+        """Build a budget from the server policy file.
+
+        A cap the policy does not state keeps the dataclass default, so a
+        partial policy file degrades to "unset cap = library default"
+        rather than to "cap = 0" (which would block every query).
+        """
+        if policy is None:
+            policy = load_server_policy()
+        if not policy.caps:
+            return cls()
+        kwargs = {
+            name: policy.caps[name]
+            for name in _CAP_FIELDS
+            if name in policy.caps
+        }
+        return cls(**kwargs)
 
 
 @dataclass(frozen=True)
@@ -33,7 +60,10 @@ class Settings:
     qdrant_host: str = "127.0.0.1"
     qdrant_port: int = 6333
     qdrant_grpc_port: int = 6334
-    budget: Budget = field(default_factory=Budget)
+    # A8: the budget comes from the server policy file, not from a
+    # dataclass default. `Budget` is the fallback for a deployment without
+    # the file; production always goes through `Budget.from_policy()`.
+    budget: Budget = field(default_factory=Budget.from_policy)
     _dependency_checker: Callable[[], Mapping[str, bool]] | None = field(
         default=None, repr=False, compare=False
     )

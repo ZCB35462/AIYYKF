@@ -30,13 +30,34 @@ def test_ready_when_dependencies_ready(tmp_path: Path) -> None:
 
 
 def test_settings_budget_hard_caps() -> None:
+    """The budget is finite — and it comes from the server policy file (A8).
+
+    The exact numbers live in ``assets/catalogs/server-policy.yaml``; what
+    matters here is that they are real, finite, and identical to what the
+    policy declares. ``test_server_policy_enforced.py`` pins the numbers
+    themselves; this test pins that Settings uses the policy at all.
+    """
+    from aiyykf.core.policy import load_server_policy
+
+    policy = load_server_policy()
     s = Settings.for_test(Path("unused"), dependencies_ready=True)
-    assert s.budget.max_model_requests_per_turn == 12
-    assert s.budget.max_tool_calls_per_turn == 20
-    assert s.budget.max_sql_executions_per_turn == 40
-    assert s.budget.max_external_requests_per_turn == 40
-    assert s.budget.max_turn_duration_seconds == 120
-    assert s.budget.max_sql_duration_seconds == 2
-    assert s.budget.max_sql_rows == 1000
-    assert s.budget.output_token_reserve == 2048
-    assert s.budget.max_evidence_tokens == 8192
+    assert s.budget.max_model_requests_per_turn == policy.cap(
+        "max_model_requests_per_turn"
+    )
+    assert s.budget.max_tool_calls_per_turn == policy.cap("max_tool_calls_per_turn")
+    assert s.budget.max_sql_executions_per_turn == policy.cap(
+        "max_sql_executions_per_turn"
+    )
+    assert s.budget.max_external_requests_per_turn == policy.cap(
+        "max_external_requests_per_turn"
+    )
+    assert s.budget.max_turn_duration_seconds == policy.cap("max_turn_duration_seconds")
+    assert s.budget.max_sql_duration_seconds == policy.cap("max_sql_duration_seconds")
+    assert s.budget.max_sql_rows == policy.cap("max_sql_rows")
+    assert s.budget.output_token_reserve == policy.cap("output_token_reserve")
+    assert s.budget.max_evidence_tokens == policy.cap("max_evidence_tokens")
+
+    # 硬上限必须是有限值 —— 「先不限制」不是限制。
+    assert 0 < s.budget.max_model_requests_per_turn <= 100
+    assert 0 < s.budget.max_tool_calls_per_turn <= 100
+    assert 0 < s.budget.max_turn_duration_seconds <= 3600

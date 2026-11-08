@@ -8,6 +8,7 @@ from typing import Any, Callable
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.contracts import RequestContext
+from ..core.policy import ServerPolicy, load_server_policy
 from .summary import compact_summary
 
 
@@ -35,9 +36,30 @@ class _Tool:
 
 
 class ToolRegistry:
-    def __init__(self) -> None:
+    """The registry of tools the model may call.
+
+    A8: the registry enforces the server policy's tool **allowlist**. A
+    policy that only lists the allowed tools in a YAML file is a promise
+    nobody checks; refusing the call here is what makes it a control.
+    """
+
+    def __init__(
+        self,
+        policy: ServerPolicy | None = None,
+        *,
+        enforce_policy: bool = True,
+    ) -> None:
         self._tools: dict[str, _Tool] = {}
         self._call_counts: dict[str, int] = {}
+        # Load lazily-but-once: the policy file is read at construction so a
+        # missing file is visible immediately (an empty allowlist means
+        # "no restriction recorded", not "nothing is allowed").
+        self._policy = policy if policy is not None else load_server_policy()
+        # A test that registers a fake tool name ("echo", "ok") needs to opt
+        # out of the allowlist. Making that opt-out explicit — and required —
+        # is the point: the allowlist is enforced everywhere else, so a test
+        # that disables it is visible in the diff.
+        self._enforce_policy = enforce_policy
 
     def register(
         self,
@@ -91,6 +113,18 @@ class ToolRegistry:
                 status="rejected",
                 error_code="BAD_TOOL_CALL_ID",
                 summary="tool_call_id missing",
+            )
+
+        if self._enforce_policy and not self._policy.allows(name):
+            return ToolObservation(
+                call_id=call_id,
+                tool=name,
+                status="rejected",
+                error_code="TOOL_NOT_ALLOWED",
+                summary=(
+                    f"tool not allowed by server policy: {name}"
+                    f" (allowed: {', '.join(self._policy.allowed_tools) or 'none'})"
+                ),
             )
 
         tool = self._tools.get(name)

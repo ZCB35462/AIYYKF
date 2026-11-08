@@ -51,6 +51,22 @@ class AnalysisState:
     step: int = 0
     ground_retries: int = 0
 
+    # A8: the caps that are counted *inside* the run, not on the context.
+    #
+    # The model-request and tool-call caps live on RequestContext.budget
+    # (they are per-turn limits the caller sets). These three are properties
+    # of the run itself, so they are counted here:
+    #
+    #   turn_started_at  - wall clock anchor for max_turn_duration_seconds
+    #   external_calls   - outbound requests (embeddings / rerank / HTTP)
+    #   evidence_tokens  - approximate token size of the evidence handed back
+    #
+    # A cap that lives only in a YAML file is a promise; a cap that is
+    # counted is a control.
+    turn_started_at: float | None = None
+    external_calls: int = 0
+    evidence_tokens: int = 0
+
     # RequestContext is bound per run and is NOT a serializable contract field
     ctx: Any = None
 

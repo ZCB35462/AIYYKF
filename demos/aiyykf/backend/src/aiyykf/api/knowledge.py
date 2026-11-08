@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from ..core.audit import AuditLog
 from ..core.identity import AccessDenied, AccountStore
 from ..knowledge.answer import answer_policy_question
+from ..core.policy import policy_budget
 
 SESSION_COOKIE = "session"
 
@@ -203,13 +204,12 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 )
 
             from ..core.contracts import RequestContext
-            from ..core.settings import Budget
 
             ctx = RequestContext(
                 identity=identity,
                 release_id=None,
                 trace_id=secrets.token_hex(8),
-                budget=Budget(),
+                budget=policy_budget(),
             )
             from ..core.runtime_config import resolve_embedding_settings
             from ..agents.model_gateway import ModelGateway
@@ -220,7 +220,14 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 settings=resolve_embedding_settings(
                     getattr(request.app.state, "runtime_config", None)
                 )
+            )            # A8: the external-request cap applies to the embedding call too.
+            from ..core.policy import ExternalRequestBudget
+
+            external_budget = ExternalRequestBudget(
+                ctx.budget.max_external_requests_per_turn
             )
+            if getattr(embedding, "request_budget", None) is None:
+                embedding.request_budget = external_budget
             if payload.use_real_model is False:
                 gateway: ModelGateway | None = None  # explicit offline request
             else:
@@ -308,13 +315,12 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 return _err("EMPTY_QUESTION", "问题不能为空", 400)
 
             from ..core.contracts import RequestContext
-            from ..core.settings import Budget
 
             ctx = RequestContext(
                 identity=identity,
                 release_id=None,
                 trace_id=secrets.token_hex(8),
-                budget=Budget(),
+                budget=policy_budget(),
             )
             from ..agents.model_gateway import ModelGateway
             from ..core.runtime_config import (

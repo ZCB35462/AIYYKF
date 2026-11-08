@@ -494,7 +494,7 @@ def make_real_invoke(
     from ..core.contracts import RequestContext
     from ..core.identity import Identity
     from ..core.runtime_config import resolve_embedding_settings
-    from ..core.settings import Budget
+    from ..core.policy import policy_budget
     from ..knowledge.answer import answer_policy_question
     from ..knowledge.embeddings import get_embedding_provider
 
@@ -517,7 +517,7 @@ def make_real_invoke(
             ),
             release_id=None,
             trace_id="eval-runner",
-            budget=Budget(),
+            budget=policy_budget(),
         )
 
     def _direct_metric_lookup(

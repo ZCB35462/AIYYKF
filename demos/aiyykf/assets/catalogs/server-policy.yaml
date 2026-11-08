@@ -16,13 +16,30 @@ budget_caps:
   output_token_reserve: 2048
   max_evidence_tokens: 8192
 tools:
+  # A8: this list is ENFORCED, not decorative. ToolRegistry refuses any tool
+  # that is not listed here with error_code=TOOL_NOT_ALLOWED.
+  #
+  # It must therefore match the tools the analysis graph actually registers
+  # (analysis/tools.py::register_analysis_tools). The list was stale for
+  # months: it named "derive_facts" -- a tool that does not exist and never
+  # did -- and omitted compare_periods / get_records / find_metric_periods,
+  # which do. A policy file nobody reads can rot like this; a policy file
+  # that is enforced has to be kept true.
+  #
+  # Derivation is NOT a tool: derived metrics (M08/M12/M20/M21) are computed
+  # inside query_metrics from the values it already returned
+  # (analysis/executor.py::_eval_derived), so the model never needs a
+  # separate "derive_facts" call.
   allowed:
     - list_metrics
     - query_metrics
-    - derive_facts
+    - compare_periods
+    - get_records
+    - find_metric_periods
   denied:
     - arbitrary_url_fetch
     - arbitrary_sql
     - shell_exec
     - file_write
     - subprocess
+    - derive_facts
