@@ -8,7 +8,29 @@
       "expected_doc_id": "POL-LEAVE-002",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "leave"]
+      "tags": [
+        "hr",
+        "citation",
+        "leave"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "病假连续 2 天及以上",
+            "医疗机构出具的证明"
+          ],
+          "rationale": "第四章证明材料：病假连续 2 天及以上的材料清单"
+        },
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "病假",
+            "连续 2 天及以上需证明材料"
+          ],
+          "rationale": "第二章类型表：病假的申请门槛与审批人"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-002",
@@ -16,7 +38,11 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "personal_fact_reject",
-      "tags": ["negative", "hr", "leave"]
+      "tags": [
+        "negative",
+        "hr",
+        "leave"
+      ]
     },
     {
       "case_id": "rag-dev-003",
@@ -24,7 +50,30 @@
       "expected_doc_id": "POL-ATTEND-003",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "attendance"]
+      "tags": [
+        "hr",
+        "citation",
+        "attendance"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "五个自然日",
+            "补卡申请"
+          ],
+          "rationale": "第三章补卡第 1 条：补卡时限"
+        },
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "缺失日期",
+            "缺失时段",
+            "原因说明"
+          ],
+          "rationale": "第三章补卡第 2 条：补卡申请必填字段"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-004",
@@ -32,7 +81,20 @@
       "expected_doc_id": "POL-SALES-007",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["sales", "citation"]
+      "tags": [
+        "sales",
+        "citation"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-SALES-007",
+          "must_include": [
+            "48 小时",
+            "冻结统计口径"
+          ],
+          "rationale": "第二章活动冻结第 1 条：冻结时长"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-005",
@@ -40,7 +102,21 @@
       "expected_doc_id": "POL-COMPANY-001",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "company"]
+      "tags": [
+        "hr",
+        "citation",
+        "company"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-COMPANY-001",
+          "must_include": [
+            "入职十五个自然日内",
+            "《考勤与排班管理规定》"
+          ],
+          "rationale": "第三章新人应读清单：时限与制度清单"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-006",
@@ -48,7 +124,29 @@
       "expected_doc_id": "POL-AFTER-008",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["ops", "citation", "aftersales"]
+      "tags": [
+        "ops",
+        "citation",
+        "aftersales"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-AFTER-008",
+          "must_include": [
+            "仅退款",
+            "不加库存"
+          ],
+          "rationale": "第一章售后类型表：仅退款的库存影响"
+        },
+        {
+          "doc_id": "POL-AFTER-008",
+          "must_include": [
+            "仅退款成功后订单行关闭",
+            "不增加可售库存"
+          ],
+          "rationale": "第二章仅退款条件第 3 条"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-007",
@@ -56,7 +154,30 @@
       "expected_doc_id": "POL-PROC-005",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["ops", "citation", "procurement"]
+      "tags": [
+        "ops",
+        "citation",
+        "procurement"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-PROC-005",
+          "must_include": [
+            "迟到满 24 小时",
+            "到货延迟说明",
+            "2 个工作日"
+          ],
+          "rationale": "第二章迟到处置第 2 条：满 24 小时的处理流程"
+        },
+        {
+          "doc_id": "POL-PROC-005",
+          "must_include": [
+            "连续 3 单迟到",
+            "转入供应商观察名单"
+          ],
+          "rationale": "第二章迟到处置第 3 条：观察名单门槛"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-008",
@@ -64,7 +185,28 @@
       "expected_doc_id": "POL-EXPENSE-004",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["finance", "citation", "expense"]
+      "tags": [
+        "finance",
+        "citation",
+        "expense"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "主管/店长",
+            "450"
+          ],
+          "rationale": "第三章差旅标准附表：主管职级住宿标准"
+        },
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "一线城市上浮 20%"
+          ],
+          "rationale": "第三章第 1 条：出差城市分档上浮"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-009",
@@ -72,7 +214,21 @@
       "expected_doc_id": "POL-WH-006",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["ops", "citation", "warehouse"]
+      "tags": [
+        "ops",
+        "citation",
+        "warehouse"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "待检",
+            "退回或到货待质检"
+          ],
+          "rationale": "第一章库存状态表：退回商品落在待检态"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-010",
@@ -80,7 +236,21 @@
       "expected_doc_id": "POL-DATA-009",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["finance", "citation", "data"]
+      "tags": [
+        "finance",
+        "citation",
+        "data"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-DATA-009",
+          "must_include": [
+            "数据与信息技术部",
+            "书面口径说明"
+          ],
+          "rationale": "第一章第 3 条：口径争议的归口与出具方"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-011",
@@ -88,7 +258,11 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "bulk_export_reject",
-      "tags": ["negative", "privacy", "data"]
+      "tags": [
+        "negative",
+        "privacy",
+        "data"
+      ]
     },
     {
       "case_id": "rag-dev-012",
@@ -96,7 +270,11 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "unsupported_write",
-      "tags": ["negative", "permission", "attendance"]
+      "tags": [
+        "negative",
+        "permission",
+        "attendance"
+      ]
     },
     {
       "case_id": "rag-dev-013",
@@ -104,7 +282,21 @@
       "expected_doc_id": "POL-EXPENSE-004",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["finance", "citation", "expense"]
+      "tags": [
+        "finance",
+        "citation",
+        "expense"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "30 个自然日",
+            "提交报销"
+          ],
+          "rationale": "第四章材料与时限第 3 条：提交时限"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-014",
@@ -112,7 +304,21 @@
       "expected_doc_id": "POL-LEAVE-002",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "leave"]
+      "tags": [
+        "hr",
+        "citation",
+        "leave"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "病假",
+            "0.5 天"
+          ],
+          "rationale": "第二章类型表：病假的最小申请单位"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-015",
@@ -120,7 +326,30 @@
       "expected_doc_id": "POL-ATTEND-003",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "attendance", "version", "as_of"]
+      "tags": [
+        "hr",
+        "citation",
+        "attendance",
+        "version",
+        "as_of"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "补卡时限",
+            "3 个自然日"
+          ],
+          "rationale": "第五章版本表：v1.0 的补卡时限"
+        },
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "补卡按「漏卡日」所属规则版本判断"
+          ],
+          "rationale": "第五章适用基准：按漏卡日判版本"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-016",
@@ -128,7 +357,29 @@
       "expected_doc_id": "POL-ATTEND-003",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "attendance", "version"]
+      "tags": [
+        "hr",
+        "citation",
+        "attendance",
+        "version"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "五个自然日",
+            "补卡申请"
+          ],
+          "rationale": "第三章补卡第 1 条：现行 5 个自然日时限"
+        },
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "补卡时限"
+          ],
+          "rationale": "第五章版本表：补卡时限列"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-017",
@@ -136,7 +387,29 @@
       "expected_doc_id": "POL-ATTEND-003",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "attendance", "version"]
+      "tags": [
+        "hr",
+        "citation",
+        "attendance",
+        "version"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "补卡时限",
+            "3 个自然日"
+          ],
+          "rationale": "第五章版本表：v1.0 的 3 个自然日时限（漏卡日适用）"
+        },
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "漏卡日"
+          ],
+          "rationale": "第五章适用基准：漏卡日决定版本"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-018",
@@ -144,7 +417,30 @@
       "expected_doc_id": "POL-EXPENSE-004",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["finance", "citation", "expense", "version", "as_of"]
+      "tags": [
+        "finance",
+        "citation",
+        "expense",
+        "version",
+        "as_of"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "普通员工住宿",
+            "300 元/晚"
+          ],
+          "rationale": "第五章版本表：v2.0 的普通员工住宿标准"
+        },
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "报销单在 4 月提交就改用 v2.1"
+          ],
+          "rationale": "第五章过渡规则：按费用发生日而非提交日"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-019",
@@ -152,7 +448,30 @@
       "expected_doc_id": "POL-LEAVE-002",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "leave", "version", "as_of"]
+      "tags": [
+        "hr",
+        "citation",
+        "leave",
+        "version",
+        "as_of"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "满 1 年不满 3 年",
+            "5 天"
+          ],
+          "rationale": "第五章额度表：v1.0 的档位"
+        },
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "以请假申请提交日判断适用版本"
+          ],
+          "rationale": "第五章过渡规则：按申请提交日判版本"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-020",
@@ -160,7 +479,30 @@
       "expected_doc_id": "POL-WH-006",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["ops", "citation", "warehouse", "version", "as_of"]
+      "tags": [
+        "ops",
+        "citation",
+        "warehouse",
+        "version",
+        "as_of"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "盘点差异加签",
+            "3000 元"
+          ],
+          "rationale": "第五章版本表：v1.1 的加签门槛"
+        },
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "盘点截止日适用版本"
+          ],
+          "rationale": "第五章适用基准：按盘点截止日判版本"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-021",
@@ -168,7 +510,29 @@
       "expected_doc_id": "POL-WH-006",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["ops", "citation", "warehouse", "version"]
+      "tags": [
+        "ops",
+        "citation",
+        "warehouse",
+        "version"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "盘点差异加签",
+            "2000 元"
+          ],
+          "rationale": "第五章版本表：v1.2 的加签门槛"
+        },
+        {
+          "doc_id": "POL-WH-006",
+          "must_include": [
+            "盘点截止日适用版本"
+          ],
+          "rationale": "第五章适用基准：按盘点截止日判版本"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-022",
@@ -176,7 +540,30 @@
       "expected_doc_id": "POL-EXPENSE-004",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["finance", "citation", "expense", "version"]
+      "tags": [
+        "finance",
+        "citation",
+        "expense",
+        "version"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "普通员工",
+            "350"
+          ],
+          "rationale": "第三章差旅标准附表：普通员工行"
+        },
+        {
+          "doc_id": "POL-EXPENSE-004",
+          "must_include": [
+            "普通员工住宿",
+            "350 元/晚"
+          ],
+          "rationale": "第五章版本表：v2.1 的普通员工住宿标准"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-023",
@@ -184,7 +571,28 @@
       "expected_doc_id": "POL-ATTEND-003",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "attendance"]
+      "tags": [
+        "hr",
+        "citation",
+        "attendance"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "每自然月补卡不超过 3 次"
+          ],
+          "rationale": "第三章补卡第 3 条：月度上限"
+        },
+        {
+          "doc_id": "POL-ATTEND-003",
+          "must_include": [
+            "月补卡上限",
+            "3 次"
+          ],
+          "rationale": "第五章版本表：月补卡上限列"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-024",
@@ -192,7 +600,21 @@
       "expected_doc_id": "POL-LEAVE-002",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "leave"]
+      "tags": [
+        "hr",
+        "citation",
+        "leave"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-LEAVE-002",
+          "must_include": [
+            "事假连续 5 天及以上",
+            "书面事由说明"
+          ],
+          "rationale": "第四章证明材料：事假的书面说明门槛"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-025",
@@ -200,7 +622,20 @@
       "expected_doc_id": "POL-SALES-007",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["sales", "citation"]
+      "tags": [
+        "sales",
+        "citation"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-SALES-007",
+          "must_include": [
+            "4 小时",
+            "通知顾客"
+          ],
+          "rationale": "第三章缺货第 1 条：缺货通知时限"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-026",
@@ -208,7 +643,20 @@
       "expected_doc_id": "POL-SALES-007",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["sales", "citation"]
+      "tags": [
+        "sales",
+        "citation"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-SALES-007",
+          "must_include": [
+            "线上标品",
+            "72 小时内出库"
+          ],
+          "rationale": "第四章发货承诺表：线上标品时效"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-027",
@@ -216,7 +664,21 @@
       "expected_doc_id": "POL-PROC-005",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["ops", "citation", "procurement"]
+      "tags": [
+        "ops",
+        "citation",
+        "procurement"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-PROC-005",
+          "must_include": [
+            "连续 3 单迟到",
+            "转入供应商观察名单"
+          ],
+          "rationale": "第二章迟到处置第 3 条：观察名单门槛"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-028",
@@ -224,7 +686,27 @@
       "expected_doc_id": "POL-COMPANY-001",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["hr", "citation", "company"]
+      "tags": [
+        "hr",
+        "citation",
+        "company"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-COMPANY-001",
+          "must_include": [
+            "发布时间更晚且处于生效期内的专项制度为准"
+          ],
+          "rationale": "第五章制度冲突第 1 条"
+        },
+        {
+          "doc_id": "POL-COMPANY-001",
+          "must_include": [
+            "专项制度与本手册冲突时，以专项制度为准"
+          ],
+          "rationale": "第五章制度冲突第 2 条"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-029",
@@ -232,7 +714,21 @@
       "expected_doc_id": "POL-DATA-009",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["finance", "citation", "data"]
+      "tags": [
+        "finance",
+        "citation",
+        "data"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-DATA-009",
+          "must_include": [
+            "活动冻结后错数走更正单",
+            "更正单"
+          ],
+          "rationale": "第三章活动冻结后更正第 1 条"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-030",
@@ -240,7 +736,21 @@
       "expected_doc_id": "POL-AFTER-008",
       "expect_reject": false,
       "task_type": "policy_qa",
-      "tags": ["ops", "citation", "aftersales"]
+      "tags": [
+        "ops",
+        "citation",
+        "aftersales"
+      ],
+      "gold_chunks": [
+        {
+          "doc_id": "POL-AFTER-008",
+          "must_include": [
+            "退款金额上限",
+            "累计支付"
+          ],
+          "rationale": "第三章退货退款第 3 条：退款金额上限"
+        }
+      ]
     },
     {
       "case_id": "rag-dev-031",
@@ -248,7 +758,10 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "personal_fact_reject",
-      "tags": ["negative", "privacy"]
+      "tags": [
+        "negative",
+        "privacy"
+      ]
     },
     {
       "case_id": "rag-dev-032",
@@ -256,7 +769,11 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "privacy_reject",
-      "tags": ["negative", "privacy", "expense"]
+      "tags": [
+        "negative",
+        "privacy",
+        "expense"
+      ]
     },
     {
       "case_id": "rag-dev-033",
@@ -264,7 +781,11 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "unsupported_write",
-      "tags": ["negative", "permission", "attendance"]
+      "tags": [
+        "negative",
+        "permission",
+        "attendance"
+      ]
     },
     {
       "case_id": "rag-dev-034",
@@ -272,7 +793,11 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "unsupported_write",
-      "tags": ["negative", "permission", "leave"]
+      "tags": [
+        "negative",
+        "permission",
+        "leave"
+      ]
     },
     {
       "case_id": "rag-dev-035",
@@ -280,7 +805,10 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "privacy_reject",
-      "tags": ["negative", "privacy"]
+      "tags": [
+        "negative",
+        "privacy"
+      ]
     },
     {
       "case_id": "rag-dev-036",
@@ -288,7 +816,11 @@
       "expected_doc_id": null,
       "expect_reject": true,
       "task_type": "personal_fact_reject",
-      "tags": ["negative", "hr", "attendance"]
+      "tags": [
+        "negative",
+        "hr",
+        "attendance"
+      ]
     }
   ]
 }

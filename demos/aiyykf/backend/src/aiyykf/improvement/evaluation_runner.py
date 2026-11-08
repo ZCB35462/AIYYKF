@@ -33,6 +33,21 @@ class CasePrompt(BaseModel):
     tags: tuple[str, ...] = ()
 
 
+class EvalGoldChunk(BaseModel):
+    """块级标注（T50）。
+
+    按**内容语义**标注，不按块序号 ——
+    换切片策略块序号就变，按序号标的标注一换策略就作废。
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    doc_id: str
+    must_include: tuple[str, ...] = ()
+    rationale: str = ""
+    chunk_id: str | None = None
+
+
 class EvalCase(BaseModel):
     """Full case, including judge-only expected answer."""
 
@@ -45,6 +60,9 @@ class EvalCase(BaseModel):
     expect_reject: bool = False
     task_type: str = "qa"
     tags: tuple[str, ...] = ()
+    # T50：块级标注。检索层指标（recall / ndcg / 碎片率）要靠它。
+    # 端到端评测**不读**这个字段 —— 判分口径互不干扰。
+    gold_chunks: tuple[EvalGoldChunk, ...] = ()
 
     def as_prompt(self) -> CasePrompt:
         return CasePrompt(

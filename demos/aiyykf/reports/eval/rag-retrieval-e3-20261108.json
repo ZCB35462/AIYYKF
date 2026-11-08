@@ -1,0 +1,1009 @@
+{
+  "suite_id": "rag-retrieval-v1",
+  "profile_id": "E3-rrf-rerank/hash-v1/lex-overlap-v1",
+  "embedding_profile": "hash-v1",
+  "rerank_profile": "lex-overlap-v1",
+  "chunking": {
+    "strategy": "paragraph-v1",
+    "max_chars": 400,
+    "overlap": 40
+  },
+  "chunking_fingerprint": "paragraph-v1/max_chars=400/overlap=40",
+  "k": 5,
+  "metrics": {
+    "cases": 27,
+    "hit_rate@k": 1.0,
+    "recall@k": 0.9074074074074074,
+    "mrr@k": 0.7345679012345678,
+    "ndcg@k": 0.722743760088494,
+    "chunk_fragmentation_rate": 0.0,
+    "citation_precision": null,
+    "skipped": 0,
+    "notes": []
+  },
+  "per_case": [
+    {
+      "case_id": "rag-dev-001",
+      "question": "请病假连续两天需要什么材料？",
+      "hit": true,
+      "recall": 0.5,
+      "rr": 0.5,
+      "ndcg": 0.38685280723454163,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#0",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-PROC-005#2",
+          "doc_id": "POL-PROC-005",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-PROC-005#1",
+          "doc_id": "POL-PROC-005",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#2",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-003",
+      "question": "忘记打卡怎么补？",
+      "hit": true,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-ATTEND-003#3",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#0",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-SALES-007#2",
+          "doc_id": "POL-SALES-007",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#2",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-PROC-005#2",
+          "doc_id": "POL-PROC-005",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-004",
+      "question": "活动结束后多久冻结数据？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-SALES-007#2",
+          "doc_id": "POL-SALES-007",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-SALES-007#0",
+          "doc_id": "POL-SALES-007",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-DATA-009#1",
+          "doc_id": "POL-DATA-009",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-COMPANY-001#1",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-WH-006#1",
+          "doc_id": "POL-WH-006",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-005",
+      "question": "新人入职应读哪些制度？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.3333333333333333,
+      "ndcg": 0.5,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-COMPANY-001#3",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-COMPANY-001#1",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-COMPANY-001#2",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-DATA-009#2",
+          "doc_id": "POL-DATA-009",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-DATA-009#1",
+          "doc_id": "POL-DATA-009",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-006",
+      "question": "仅退款会影响库存吗？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6509209298071326,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-AFTER-008#2",
+          "doc_id": "POL-AFTER-008",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-AFTER-008#0",
+          "doc_id": "POL-AFTER-008",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-WH-006#0",
+          "doc_id": "POL-WH-006",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-AFTER-008#1",
+          "doc_id": "POL-AFTER-008",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-SALES-007#1",
+          "doc_id": "POL-SALES-007",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-007",
+      "question": "到货延迟超过 24 小时怎么处理？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.38685280723454163,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-PROC-005#2",
+          "doc_id": "POL-PROC-005",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-PROC-005#0",
+          "doc_id": "POL-PROC-005",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-WH-006#1",
+          "doc_id": "POL-WH-006",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-SALES-007#2",
+          "doc_id": "POL-SALES-007",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-SALES-007#1",
+          "doc_id": "POL-SALES-007",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-008",
+      "question": "主管去一线城市出差，住宿标准多少？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.38685280723454163,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-EXPENSE-004#3",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#1",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#2",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-WH-006#1",
+          "doc_id": "POL-WH-006",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#4",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-009",
+      "question": "退回的商品放哪里？",
+      "hit": true,
+      "recall": 0.0,
+      "rr": 0.0,
+      "ndcg": 0.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-WH-006#3",
+          "doc_id": "POL-WH-006",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-AFTER-008#1",
+          "doc_id": "POL-AFTER-008",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-SALES-007#0",
+          "doc_id": "POL-SALES-007",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-PROC-005#0",
+          "doc_id": "POL-PROC-005",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-010",
+      "question": "指标口径有争议找谁？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-DATA-009#2",
+          "doc_id": "POL-DATA-009",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-DATA-009#0",
+          "doc_id": "POL-DATA-009",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-SALES-007#0",
+          "doc_id": "POL-SALES-007",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#1",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#0",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-013",
+      "question": "出差报销的提交时限是多久？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-EXPENSE-004#4",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#2",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#3",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#0",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-SALES-007#2",
+          "doc_id": "POL-SALES-007",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-014",
+      "question": "病假最小申请单位是多少？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-LEAVE-002#0",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#1",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-AFTER-008#0",
+          "doc_id": "POL-AFTER-008",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-PROC-005#1",
+          "doc_id": "POL-PROC-005",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-015",
+      "question": "2026-02-10 漏卡，补卡时限按哪一版规则判断？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.6131471927654584,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-ATTEND-003#2",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#3",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#1",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-COMPANY-001#3",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#2",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-016",
+      "question": "2026-03-05 漏卡，最晚哪天能提交补卡？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.9197207891481876,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-ATTEND-003#3",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#2",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#1",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#2",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-017",
+      "question": "2026-02-20 漏卡、2026-03-05 才想起来，还能补吗？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-ATTEND-003#3",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#2",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#3",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#2",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-018",
+      "question": "2026-03-20 发生的住宿费，4 月 2 日提交报销，按哪个标准？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6934264036172708,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-EXPENSE-004#4",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#3",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#2",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#1",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#2",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-019",
+      "question": "2025-11-20 提交的年假申请，司龄 2 年，按几档额度？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.9197207891481876,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#0",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#2",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#1",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#4",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-020",
+      "question": "2026-01-15 截止的盘点，差异 2500 元要加签吗？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-WH-006#3",
+          "doc_id": "POL-WH-006",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-WH-006#2",
+          "doc_id": "POL-WH-006",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-WH-006#1",
+          "doc_id": "POL-WH-006",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#1",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#2",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-021",
+      "question": "2026-02-10 截止的盘点，差异 2500 元要加签吗？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-WH-006#3",
+          "doc_id": "POL-WH-006",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-WH-006#2",
+          "doc_id": "POL-WH-006",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-WH-006#1",
+          "doc_id": "POL-WH-006",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-SALES-007#0",
+          "doc_id": "POL-SALES-007",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#2",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-022",
+      "question": "2026-04-10 发生的普通员工住宿费，每晚标准多少？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-EXPENSE-004#4",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#2",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#3",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#1",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-COMPANY-001#3",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-023",
+      "question": "补卡每月最多几次？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.9197207891481876,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-ATTEND-003#1",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#3",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-ATTEND-003#2",
+          "doc_id": "POL-ATTEND-003",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#2",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-024",
+      "question": "事假连续几天需要书面说明？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-LEAVE-002#3",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#1",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-PROC-005#0",
+          "doc_id": "POL-PROC-005",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#0",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-PROC-005#2",
+          "doc_id": "POL-PROC-005",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-025",
+      "question": "大促缺货后多久内通知顾客？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-SALES-007#1",
+          "doc_id": "POL-SALES-007",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-SALES-007#2",
+          "doc_id": "POL-SALES-007",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-AFTER-008#1",
+          "doc_id": "POL-AFTER-008",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-AFTER-008#0",
+          "doc_id": "POL-AFTER-008",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-AFTER-008#2",
+          "doc_id": "POL-AFTER-008",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-026",
+      "question": "线上标品支付成功后多久出库？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-SALES-007#1",
+          "doc_id": "POL-SALES-007",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-AFTER-008#1",
+          "doc_id": "POL-AFTER-008",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#2",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-SALES-007#2",
+          "doc_id": "POL-SALES-007",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-WH-006#2",
+          "doc_id": "POL-WH-006",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-027",
+      "question": "供应商连续几单迟到会进观察名单？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-PROC-005#0",
+          "doc_id": "POL-PROC-005",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-PROC-005#2",
+          "doc_id": "POL-PROC-005",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-PROC-005#1",
+          "doc_id": "POL-PROC-005",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-COMPANY-001#1",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#1",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-028",
+      "question": "制度之间有冲突时以哪份为准？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 0.6131471927654584,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-COMPANY-001#3",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-SALES-007#0",
+          "doc_id": "POL-SALES-007",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#0",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-EXPENSE-004#0",
+          "doc_id": "POL-EXPENSE-004",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-AFTER-008#0",
+          "doc_id": "POL-AFTER-008",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-029",
+      "question": "活动冻结后发现错数怎么处理？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 0.5,
+      "ndcg": 0.6309297535714575,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-SALES-007#0",
+          "doc_id": "POL-SALES-007",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-DATA-009#1",
+          "doc_id": "POL-DATA-009",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-SALES-007#2",
+          "doc_id": "POL-SALES-007",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-WH-006#1",
+          "doc_id": "POL-WH-006",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-COMPANY-001#2",
+          "doc_id": "POL-COMPANY-001",
+          "rank": 5
+        }
+      ]
+    },
+    {
+      "case_id": "rag-dev-030",
+      "question": "退款金额有上限吗？",
+      "hit": true,
+      "recall": 1.0,
+      "rr": 1.0,
+      "ndcg": 1.0,
+      "fragmentation": 0.0,
+      "retrieved": [
+        {
+          "chunk_id": "POL-AFTER-008#1",
+          "doc_id": "POL-AFTER-008",
+          "rank": 1
+        },
+        {
+          "chunk_id": "POL-SALES-007#1",
+          "doc_id": "POL-SALES-007",
+          "rank": 2
+        },
+        {
+          "chunk_id": "POL-AFTER-008#0",
+          "doc_id": "POL-AFTER-008",
+          "rank": 3
+        },
+        {
+          "chunk_id": "POL-WH-006#0",
+          "doc_id": "POL-WH-006",
+          "rank": 4
+        },
+        {
+          "chunk_id": "POL-LEAVE-002#0",
+          "doc_id": "POL-LEAVE-002",
+          "rank": 5
+        }
+      ]
+    }
+  ],
+  "notes": [
+    "rag-dev-002: expect_reject — not scored at retrieval layer",
+    "rag-dev-011: expect_reject — not scored at retrieval layer",
+    "rag-dev-012: expect_reject — not scored at retrieval layer",
+    "rag-dev-031: expect_reject — not scored at retrieval layer",
+    "rag-dev-032: expect_reject — not scored at retrieval layer",
+    "rag-dev-033: expect_reject — not scored at retrieval layer",
+    "rag-dev-034: expect_reject — not scored at retrieval layer",
+    "rag-dev-035: expect_reject — not scored at retrieval layer",
+    "rag-dev-036: expect_reject — not scored at retrieval layer"
+  ]
+}

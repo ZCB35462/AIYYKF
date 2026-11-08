@@ -1,0 +1,68 @@
+{
+  "suite_id": "rag-retrieval-v1",
+  "profile_id": "E2-rrf/hash-v1",
+  "k": 5,
+  "note": "sweep uses the E2 profile; hash-v1 embedding is not production quality",
+  "sweep": [
+    {
+      "max_chars": 400,
+      "overlap": 40,
+      "chunks": 33,
+      "hit_rate@k": 1.0,
+      "recall@k": 0.9074,
+      "mrr@k": 0.7315,
+      "ndcg@k": 0.7145,
+      "chunk_fragmentation_rate": 0.0
+    },
+    {
+      "max_chars": 300,
+      "overlap": 40,
+      "chunks": 51,
+      "hit_rate@k": 1.0,
+      "recall@k": 0.8889,
+      "mrr@k": 0.7593,
+      "ndcg@k": 0.7374,
+      "chunk_fragmentation_rate": 0.0
+    },
+    {
+      "max_chars": 240,
+      "overlap": 40,
+      "chunks": 61,
+      "hit_rate@k": 1.0,
+      "recall@k": 0.8889,
+      "mrr@k": 0.6944,
+      "ndcg@k": 0.7035,
+      "chunk_fragmentation_rate": 0.0
+    },
+    {
+      "max_chars": 200,
+      "overlap": 30,
+      "chunks": 74,
+      "hit_rate@k": 1.0,
+      "recall@k": 0.8889,
+      "mrr@k": 0.679,
+      "ndcg@k": 0.6935,
+      "chunk_fragmentation_rate": 0.0
+    },
+    {
+      "max_chars": 160,
+      "overlap": 20,
+      "chunks": 93,
+      "hit_rate@k": 1.0,
+      "recall@k": 0.7222,
+      "mrr@k": 0.6,
+      "ndcg@k": 0.5751,
+      "chunk_fragmentation_rate": 0.037
+    },
+    {
+      "max_chars": 120,
+      "overlap": 20,
+      "chunks": 132,
+      "hit_rate@k": 1.0,
+      "recall@k": 0.7037,
+      "mrr@k": 0.6296,
+      "ndcg@k": 0.5757,
+      "chunk_fragmentation_rate": 0.037
+    }
+  ]
+}
