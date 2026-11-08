@@ -29,19 +29,67 @@ _VALID_MODES = ("E0", "E1", "E2", "E3")
 
 @dataclass(frozen=True)
 class RetrievalProfile:
-    """Which E-mode to run, plus default labeling for the stack in use."""
+    """Which E-mode to run, plus default labeling for the stack in use.
+
+    **T53**：新增可扫参数（BM25 k1/b、中文分词策略、RRF k、融合方式与权重、
+    召回深度、重排输出条数）。
+
+    **E0–E3 四个常量保持原样** —— 默认值就是原来的行为，
+    改了默认值等于改了基线，那是另一回事。
+    """
 
     mode: str
     embedding_profile: str | None = None
     rerank_profile: str | None = None
+    # --- T53 可扫参数（默认值 = 原行为） ---
+    # BM25
+    bm25_k1: float = 1.5
+    bm25_b: float = 0.75
+    # 中文分词策略：bigram | unigram | maxmatch | keyword
+    tokenizer: str = "bigram"
+    # RRF 的 k
+    rrf_k: int = 60
+    # 融合方式：rrf | weighted
+    fusion: str = "rrf"
+    # 加权融合的权重与归一化方式
+    fusion_weights: tuple[tuple[str, float], ...] = ()
+    fusion_normalizer: str = "minmax"
+    # 召回深度（送进融合/重排的候选数）
+    recall_depth: int = 0        # 0 = 不限（用全部）
+    # 重排后取多少条
+    rerank_top_n: int = 0        # 0 = 不限
 
     def __post_init__(self) -> None:
         if self.mode not in _VALID_MODES:
             raise ValueError(f"unknown retrieval mode: {self.mode}")
+        if self.fusion not in ("rrf", "weighted"):
+            raise ValueError(f"unknown fusion: {self.fusion}")
 
     @property
     def profile_id(self) -> str:
+        """**规范化标签 —— 不随参数变化。**
+
+        这个字符串是**已有契约**（API 响应、评测报告、
+        回归测试都依赖它）。把参数塞进来会让标签随调参漂移，
+        存档的报告就再也对不上了。
+
+        参数指纹走另一个属性 `param_fingerprint`。
+        """
         return result_profile_id(self.mode, self.embedding_profile, self.rerank_profile)
+
+    @property
+    def param_fingerprint(self) -> str:
+        """**参数指纹** —— 把可扫参数拼进一个字符串。
+
+        用途：调参报告里每一行都要能追溯到具体配置。
+        它**不进** `profile_id`，因为 profile_id 是规范化标签。
+        """
+        return (
+            f"tok={self.tokenizer}#k1={self.bm25_k1}#b={self.bm25_b}"
+            f"#fusion={self.fusion}#rrfk={self.rrf_k}"
+            f"#norm={self.fusion_normalizer}"
+            f"#depth={self.recall_depth}#topn={self.rerank_top_n}"
+        )
 
 
 PROFILE_E0 = RetrievalProfile(mode="E0")
@@ -116,12 +164,36 @@ def hybrid_retrieve(
     if mode not in ("E2", "E3"):
         raise ValueError(f"unknown retrieval mode: {mode}")
 
+    bm25_pairs = _bm25_ranked(
+        query, pool, k1=profile.bm25_k1, b=profile.bm25_b, tokenizer=profile.tokenizer
+    )
+    dense_pairs = _dense_ranked(query, pool, provider, vector_store=vector_store)
+    depth = profile.recall_depth if profile.recall_depth > 0 else len(pool)
     rankings = {
-        "bm25": [cid for cid, _ in _bm25_ranked(query, pool)],
-        "dense": [cid for cid, _ in _dense_ranked(query, pool, provider, vector_store=vector_store)],
+        "bm25": [cid for cid, _ in bm25_pairs][:depth],
+        "dense": [cid for cid, _ in dense_pairs][:depth],
     }
-    scores = rrf_scores(rankings, k=rrf_k)
-    fused_ids = [d for d, _ in sorted(scores.items(), key=lambda item: (-item[1], item[0]))]
+    raw_scores = {
+        "bm25": {cid: float(s) for cid, s in bm25_pairs},
+        "dense": {cid: float(s) for cid, s in dense_pairs},
+    }
+    if profile.fusion == "weighted":
+        from .fusion import weighted_fuse
+
+        weights = dict(profile.fusion_weights) or None
+        fused_ids = weighted_fuse(
+            rankings,
+            raw_scores,
+            weights=weights,
+            normalizer=profile.fusion_normalizer,
+            k=rrf_k,
+        )
+        scores = {cid: 0.0 for cid in fused_ids}
+    else:
+        scores = rrf_scores(rankings, k=rrf_k)
+        fused_ids = [
+            d for d, _ in sorted(scores.items(), key=lambda item: (-item[1], item[0]))
+        ]
     # QA 回归（D3）：单腿断层第一的块被另一腿稀释 → 各腿前 2 名保底进池
     from ..knowledge.retrieval import rescue_leg_tops
 
@@ -140,9 +212,10 @@ def hybrid_retrieve(
     rr = reranker or LexicalOverlapReranker()
     by_id = {c.chunk_id: c for c in pool}
     reranked = rr.rerank(query, [(cid, by_id[cid].text) for cid in fused_ids])
+    top_n = profile.rerank_top_n if profile.rerank_top_n > 0 else len(reranked)
     return _hits_from_pairs(
         pool,
-        reranked[:k],
+        reranked[:top_n],
         "lex_overlap",
         "E3",
         provider.profile_id,
@@ -181,8 +254,16 @@ def _hits_from_pairs(
     return out
 
 
-def _bm25_ranked(query: str, pool: Sequence[Chunk]) -> list[tuple[str, float]]:
-    index = BM25Index()
+def _bm25_ranked(
+    query: str,
+    pool: Sequence[Chunk],
+    *,
+    k1: float = 1.5,
+    b: float = 0.75,
+    tokenizer: str = "bigram",
+) -> list[tuple[str, float]]:
+    """BM25 排序。**k1 / b / tokenizer 可注入** —— T53 用它们做参数扫描。"""
+    index = BM25Index(k1=k1, b=b, tokenizer=tokenizer)
     for c in pool:
         index.add(c.chunk_id, c.text)
     return [(h.doc_id, h.score) for h in index.search(query, k=len(pool))]

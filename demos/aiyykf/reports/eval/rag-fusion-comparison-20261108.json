@@ -1,0 +1,393 @@
+{
+  "note": "T53 RRF vs 加权融合对比。log(1+x) 是单调非线性变换；线性缩放对 min-max 归一化不变，所以必须用非线性才能暴露差异。",
+  "embedding_profile": "hash-v1",
+  "rows": [
+    {
+      "query": "退回的商品放哪里？",
+      "normalizer": "minmax",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-LEAVE-002#6",
+        "POL-PROC-005#2",
+        "POL-SALES-007#1",
+        "POL-PROC-005#4",
+        "POL-SALES-007#3"
+      ],
+      "weighted_top5": [
+        "POL-LEAVE-002#6",
+        "POL-AFTER-008#1",
+        "POL-AFTER-008#4",
+        "POL-SALES-007#3",
+        "POL-AFTER-008#5"
+      ],
+      "weighted_log_top5": [
+        "POL-LEAVE-002#6",
+        "POL-PROC-005#2",
+        "POL-SALES-007#3",
+        "POL-PROC-005#4",
+        "POL-AFTER-008#5"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-AFTER-008#1",
+        "POL-AFTER-008#4",
+        "POL-PROC-005#3",
+        "POL-WH-006#1",
+        "POL-EXPENSE-004#2"
+      ],
+      "bm25_top5_score_range": [
+        6.55,
+        8.07
+      ],
+      "dense_top5_score_range": [
+        0.2623,
+        0.3462
+      ]
+    },
+    {
+      "query": "退回的商品放哪里？",
+      "normalizer": "zscore",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-LEAVE-002#6",
+        "POL-PROC-005#2",
+        "POL-SALES-007#1",
+        "POL-PROC-005#4",
+        "POL-SALES-007#3"
+      ],
+      "weighted_top5": [
+        "POL-LEAVE-002#6",
+        "POL-PROC-005#2",
+        "POL-SALES-007#1",
+        "POL-SALES-007#3",
+        "POL-PROC-005#4"
+      ],
+      "weighted_log_top5": [
+        "POL-LEAVE-002#6",
+        "POL-PROC-005#2",
+        "POL-SALES-007#1",
+        "POL-PROC-005#4",
+        "POL-SALES-007#3"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-AFTER-008#1",
+        "POL-AFTER-008#4",
+        "POL-PROC-005#3",
+        "POL-WH-006#1",
+        "POL-EXPENSE-004#2"
+      ],
+      "bm25_top5_score_range": [
+        6.55,
+        8.07
+      ],
+      "dense_top5_score_range": [
+        0.2623,
+        0.3462
+      ]
+    },
+    {
+      "query": "退回的商品放哪里？",
+      "normalizer": "none",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-LEAVE-002#6",
+        "POL-PROC-005#2",
+        "POL-SALES-007#1",
+        "POL-PROC-005#4",
+        "POL-SALES-007#3"
+      ],
+      "weighted_top5": [
+        "POL-AFTER-008#1",
+        "POL-AFTER-008#4",
+        "POL-PROC-005#3",
+        "POL-WH-006#1",
+        "POL-EXPENSE-004#2"
+      ],
+      "weighted_log_top5": [
+        "POL-AFTER-008#1",
+        "POL-AFTER-008#4",
+        "POL-PROC-005#3",
+        "POL-LEAVE-002#6",
+        "POL-AFTER-008#5"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-AFTER-008#1",
+        "POL-AFTER-008#4",
+        "POL-PROC-005#3",
+        "POL-WH-006#1",
+        "POL-EXPENSE-004#2"
+      ],
+      "bm25_top5_score_range": [
+        6.55,
+        8.07
+      ],
+      "dense_top5_score_range": [
+        0.2623,
+        0.3462
+      ]
+    },
+    {
+      "query": "病假连续两天需要什么材料",
+      "normalizer": "minmax",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-LEAVE-002#4",
+        "POL-PROC-005#4",
+        "POL-WH-006#4",
+        "POL-EXPENSE-004#4",
+        "POL-LEAVE-002#6"
+      ],
+      "weighted_top5": [
+        "POL-LEAVE-002#4",
+        "POL-PROC-005#4",
+        "POL-LEAVE-002#2",
+        "POL-WH-006#4",
+        "POL-LEAVE-002#1"
+      ],
+      "weighted_log_top5": [
+        "POL-LEAVE-002#4",
+        "POL-PROC-005#4",
+        "POL-LEAVE-002#2",
+        "POL-WH-006#4",
+        "POL-LEAVE-002#1"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-LEAVE-002#4",
+        "POL-LEAVE-002#2",
+        "POL-LEAVE-002#1",
+        "POL-PROC-005#4",
+        "POL-LEAVE-002#5"
+      ],
+      "bm25_top5_score_range": [
+        6.78,
+        35.86
+      ],
+      "dense_top5_score_range": [
+        0.1034,
+        0.3138
+      ]
+    },
+    {
+      "query": "病假连续两天需要什么材料",
+      "normalizer": "zscore",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-LEAVE-002#4",
+        "POL-PROC-005#4",
+        "POL-WH-006#4",
+        "POL-EXPENSE-004#4",
+        "POL-LEAVE-002#6"
+      ],
+      "weighted_top5": [
+        "POL-LEAVE-002#4",
+        "POL-PROC-005#4",
+        "POL-LEAVE-002#2",
+        "POL-WH-006#4",
+        "POL-LEAVE-002#1"
+      ],
+      "weighted_log_top5": [
+        "POL-LEAVE-002#4",
+        "POL-PROC-005#4",
+        "POL-WH-006#4",
+        "POL-LEAVE-002#2",
+        "POL-LEAVE-002#1"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-LEAVE-002#4",
+        "POL-LEAVE-002#2",
+        "POL-LEAVE-002#1",
+        "POL-PROC-005#4",
+        "POL-LEAVE-002#5"
+      ],
+      "bm25_top5_score_range": [
+        6.78,
+        35.86
+      ],
+      "dense_top5_score_range": [
+        0.1034,
+        0.3138
+      ]
+    },
+    {
+      "query": "病假连续两天需要什么材料",
+      "normalizer": "none",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-LEAVE-002#4",
+        "POL-PROC-005#4",
+        "POL-WH-006#4",
+        "POL-EXPENSE-004#4",
+        "POL-LEAVE-002#6"
+      ],
+      "weighted_top5": [
+        "POL-LEAVE-002#4",
+        "POL-LEAVE-002#2",
+        "POL-LEAVE-002#1",
+        "POL-PROC-005#4",
+        "POL-LEAVE-002#5"
+      ],
+      "weighted_log_top5": [
+        "POL-LEAVE-002#4",
+        "POL-LEAVE-002#2",
+        "POL-LEAVE-002#1",
+        "POL-PROC-005#4",
+        "POL-WH-006#4"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-LEAVE-002#4",
+        "POL-LEAVE-002#2",
+        "POL-LEAVE-002#1",
+        "POL-PROC-005#4",
+        "POL-LEAVE-002#5"
+      ],
+      "bm25_top5_score_range": [
+        6.78,
+        35.86
+      ],
+      "dense_top5_score_range": [
+        0.1034,
+        0.3138
+      ]
+    },
+    {
+      "query": "差旅报销标准是什么",
+      "normalizer": "minmax",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#4",
+        "POL-SALES-007#4"
+      ],
+      "weighted_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#4",
+        "POL-EXPENSE-004#2"
+      ],
+      "weighted_log_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#4",
+        "POL-EXPENSE-004#0"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#2",
+        "POL-EXPENSE-004#4"
+      ],
+      "bm25_top5_score_range": [
+        13.82,
+        22.4
+      ],
+      "dense_top5_score_range": [
+        0.2744,
+        0.3969
+      ]
+    },
+    {
+      "query": "差旅报销标准是什么",
+      "normalizer": "zscore",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#4",
+        "POL-SALES-007#4"
+      ],
+      "weighted_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#4",
+        "POL-EXPENSE-004#2"
+      ],
+      "weighted_log_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#4",
+        "POL-EXPENSE-004#0"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#2",
+        "POL-EXPENSE-004#4"
+      ],
+      "bm25_top5_score_range": [
+        13.82,
+        22.4
+      ],
+      "dense_top5_score_range": [
+        0.2744,
+        0.3969
+      ]
+    },
+    {
+      "query": "差旅报销标准是什么",
+      "normalizer": "none",
+      "rrf_same_under_log": true,
+      "weighted_same_under_log": false,
+      "rrf_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#4",
+        "POL-SALES-007#4"
+      ],
+      "weighted_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#2",
+        "POL-EXPENSE-004#4"
+      ],
+      "weighted_log_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#2",
+        "POL-EXPENSE-004#4"
+      ],
+      "weighted_top5_equals_bm25_top5": true,
+      "bm25_top5": [
+        "POL-EXPENSE-004#1",
+        "POL-EXPENSE-004#5",
+        "POL-EXPENSE-004#3",
+        "POL-EXPENSE-004#2",
+        "POL-EXPENSE-004#4"
+      ],
+      "bm25_top5_score_range": [
+        13.82,
+        22.4
+      ],
+      "dense_top5_score_range": [
+        0.2744,
+        0.3969
+      ]
+    }
+  ]
+}
