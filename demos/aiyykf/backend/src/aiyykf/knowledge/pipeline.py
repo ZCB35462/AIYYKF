@@ -280,9 +280,18 @@ def _dense_ranked(
     qvec = provider.embed([query])[0]
     if vector_store is not None and vector_store.available():
         vector_store.ensure_collection(dim=len(qvec))
-        vector_store.upsert(
-            [(c.chunk_id, vec, {"doc_id": c.doc_id}) for c, vec in zip(pool, vectors)]
-        )
+        # **全量替换而不是只 upsert** ——
+        # 只 upsert 会把旧切片的点留在库里（实测踩过：策略切换后块数 33→52，
+        # Qdrant 里还留着 33 个旧点），dense 腿会拿过期向量参与排序。
+        # T54 的索引体检就是来挡这种脏索引的。
+        if hasattr(vector_store, "replace_all"):
+            vector_store.replace_all(
+                [(c.chunk_id, vec, {"doc_id": c.doc_id}) for c, vec in zip(pool, vectors)]
+            )
+        else:
+            vector_store.upsert(
+                [(c.chunk_id, vec, {"doc_id": c.doc_id}) for c, vec in zip(pool, vectors)]
+            )
         raw = vector_store.search(qvec, k=len(pool))
         return [(cid, float(score)) for cid, score, _meta in raw]
     scored = [

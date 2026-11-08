@@ -36,7 +36,12 @@ class KnowledgeProcedureIn(BaseModel):
     use_real_model: bool | None = None
 
 
-def _err(code: str, message: str, status: int) -> JSONResponse:
+def _err(code: str, message: str, status: int, **details: Any) -> JSONResponse:
+    """错误响应。
+
+    `**details` 放进 `safe_details` —— 只放**可安全展示**的内容
+    （规则编号、理由），不放内部路径。
+    """
     return JSONResponse(
         status_code=status,
         content={
@@ -45,7 +50,7 @@ def _err(code: str, message: str, status: int) -> JSONResponse:
                 "message": message,
                 "trace_id": secrets.token_hex(8),
                 "retryable": False,
-                "safe_details": {},
+                "safe_details": details,
             }
         },
     )
@@ -56,6 +61,17 @@ def _default_corpus_dir() -> Path:
     from ..core.assets import corpus_dir
 
     return corpus_dir()
+
+
+def _qdrant_point_count(store) -> int | None:
+    """读 Qdrant collection 的点数。读不到就返回 None（**测不到不等于 0**）。"""
+    try:
+        res = store._req("GET", f"/collections/{store.collection}")
+    except Exception:
+        return None
+    result = res.get("result") or {}
+    count = result.get("points_count")
+    return int(count) if isinstance(count, int) else None
 
 
 def _vector_store(request: Request):
@@ -96,6 +112,65 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         path = getattr(request.app.state, "corpus_dir", None)
         return Path(path) if path else _default_corpus_dir()
 
+    def _health(request: Request):
+        """跑一次知识库体检。
+
+        **体检是问答的前置门禁** —— 语料脏了/切分坏了/索引漏建了，
+        答出来的内容看着正常但不可信。
+        """
+        from ..knowledge.health import run_knowledge_health
+
+        vector_store = _vector_store(request)
+        point_count = None
+        if vector_store is not None:
+            try:
+                point_count = _qdrant_point_count(vector_store)
+            except Exception:
+                point_count = None
+        return run_knowledge_health(
+            _corpus_dir(request),
+            vector_point_count=point_count,
+            bm25_index_size=None,
+        )
+
+    def _gate(request: Request) -> dict[str, Any] | None:
+        """**体检门禁** —— 不过就拒答，不静默降级。
+
+        返回 None 表示放行；返回 dict 表示该拒答。
+        """
+        override = getattr(request.app.state, "knowledge_health_gate", None)
+        if override is not None:
+            # 测试注入：可以是 False（跳过门禁）或一个预置的报告
+            if override is False:
+                return None
+            report = override
+        else:
+            try:
+                report = _health(request)
+            except Exception as exc:
+                # **体检跑不起来不等于体检通过** ——
+                # 但也不能因此让整个问答不可用。
+                # 这里报的是「体检不可用」，不是「体检不通过」。
+                return {
+                    "code": "HEALTH_UNAVAILABLE",
+                    "message": f"知识库体检不可用：{exc}",
+                    "blocking": [],
+                }
+        if report.ok:
+            return None
+        blocking = report.blocking_findings
+        return {
+            "code": "KNOWLEDGE_HEALTH_FAILED",
+            "message": (
+                f"知识库体检未通过（{len(blocking)} 条阻断级问题），已拒答以避免返回不可信内容"
+            ),
+            "blocking": [
+                {"code": f.code, "name": f.name, "detail": f.detail,
+                 "rationale": f.rationale}
+                for f in blocking
+            ],
+        }
+
     @router.post("/ask")
     def ask(
         payload: KnowledgeAskIn,
@@ -116,6 +191,16 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             question = (payload.question or "").strip()
             if not question:
                 return _err("EMPTY_QUESTION", "问题不能为空", 400)
+
+            # T54 体检门禁 —— **不通过就明确拒答**，不静默降级。
+            blocked = _gate(request)
+            if blocked is not None:
+                return _err(
+                    blocked["code"],
+                    blocked["message"],
+                    503,
+                    blocking=blocked.get("blocking", []),
+                )
 
             from ..core.contracts import RequestContext
             from ..core.settings import Budget
@@ -187,6 +272,19 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
+
+    @router.get("/health")
+    def health(request: Request) -> JSONResponse:
+        """**知识库体检报告** —— 语料 / 切片 / 索引 三维。
+
+        只报不判的指标会明确标「只报不判」；
+        **测不到的显示「未测」，绝不显示 0**。
+        """
+        try:
+            report = _health(request)
+        except Exception as exc:
+            return _err("HEALTH_UNAVAILABLE", f"知识库体检不可用：{exc}", 503)
+        return JSONResponse(status_code=200, content=report.as_dict())
 
     @router.post("/procedure")
     def procedure(
