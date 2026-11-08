@@ -58,6 +58,9 @@ class RetrievalProfile:
     recall_depth: int = 0        # 0 = 不限（用全部）
     # 重排后取多少条
     rerank_top_n: int = 0        # 0 = 不限
+    # T55: 词典类分词策略（maxmatch / keyword）需要词典 ——
+    # **没有词典就报错，不静默降级**（降级了就测不出这个策略到底行不行）。
+    lexicon: frozenset[str] | None = None
 
     def __post_init__(self) -> None:
         if self.mode not in _VALID_MODES:
@@ -111,6 +114,8 @@ class RetrievedChunk:
     profile_id: str
     embedding_profile: str | None
     rerank_profile: str | None
+    # T55: 引用要带标题路径 —— 读者一眼看出「引的是哪一章哪一条」。
+    heading_path: tuple[str, ...] = ()
 
 
 def result_profile_id(
@@ -148,7 +153,26 @@ def hybrid_retrieve(
         return []
     mode = profile.mode
     if mode == "E0":
-        return _hits_from_pairs(pool, _bm25_ranked(query, pool)[:k], "bm25", "E0", None, None, None)
+        # T55 修：**E0 之前把 profile 里的 k1 / b / tokenizer 全丢了** ——
+        # 每次都用默认值。后果是「参数扫描」扫的其实是同一个配置，
+        # 结论必然是「参数之间没差别」。
+        # **这是个会骗人的 bug**：它让调参看起来像做了，其实没生效。
+        return _hits_from_pairs(
+            pool,
+            _bm25_ranked(
+                query,
+                pool,
+                k1=profile.bm25_k1,
+                b=profile.bm25_b,
+                tokenizer=profile.tokenizer,
+                lexicon=profile.lexicon,
+            )[:k],
+            "bm25",
+            "E0",
+            None,
+            None,
+            None,
+        )
     provider = embedding_provider or default_embedding_provider()
     if mode == "E1":
         pairs = _dense_ranked(query, pool, provider, vector_store=vector_store)[:k]
@@ -165,7 +189,12 @@ def hybrid_retrieve(
         raise ValueError(f"unknown retrieval mode: {mode}")
 
     bm25_pairs = _bm25_ranked(
-        query, pool, k1=profile.bm25_k1, b=profile.bm25_b, tokenizer=profile.tokenizer
+        query,
+        pool,
+        k1=profile.bm25_k1,
+        b=profile.bm25_b,
+        tokenizer=profile.tokenizer,
+        lexicon=profile.lexicon,
     )
     dense_pairs = _dense_ranked(query, pool, provider, vector_store=vector_store)
     depth = profile.recall_depth if profile.recall_depth > 0 else len(pool)
@@ -249,6 +278,7 @@ def _hits_from_pairs(
                 profile_id=label,
                 embedding_profile=embedding_profile,
                 rerank_profile=rerank_profile,
+                heading_path=tuple(c.heading_path),
             )
         )
     return out
@@ -261,9 +291,10 @@ def _bm25_ranked(
     k1: float = 1.5,
     b: float = 0.75,
     tokenizer: str = "bigram",
+    lexicon: frozenset[str] | None = None,
 ) -> list[tuple[str, float]]:
-    """BM25 排序。**k1 / b / tokenizer 可注入** —— T53 用它们做参数扫描。"""
-    index = BM25Index(k1=k1, b=b, tokenizer=tokenizer)
+    """BM25 排序。**k1 / b / tokenizer / lexicon 可注入** —— T53/T55 用它们做参数扫描。"""
+    index = BM25Index(k1=k1, b=b, tokenizer=tokenizer, lexicon=lexicon)
     for c in pool:
         index.add(c.chunk_id, c.text)
     return [(h.doc_id, h.score) for h in index.search(query, k=len(pool))]

@@ -9,6 +9,7 @@ embedding probe) so activation mistakes surface before they break answers.
 
 from __future__ import annotations
 
+import json
 import secrets
 
 from fastapi import APIRouter, Cookie, Header
@@ -58,6 +59,34 @@ class EmbeddingSettingsIn(BaseModel):
     model: str | None = None
 
 
+class RetrievalConfigIn(BaseModel):
+    """**检索配置** —— 切换前必须过回归门禁。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    mode: str | None = None
+    embedding_profile: str | None = None
+    rerank_profile: str | None = None
+    bm25_k1: float | None = None
+    bm25_b: float | None = None
+    tokenizer: str | None = None
+    rrf_k: int | None = None
+    fusion: str | None = None
+    fusion_normalizer: str | None = None
+    recall_depth: int | None = None
+    rerank_top_n: int | None = None
+
+
+class RetrievalSwitchIn(BaseModel):
+    """切换请求 —— 带回归门禁的结果。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    config: RetrievalConfigIn
+    max_regressions: int = 0
+    min_score_delta: float = 0.0
+
+
 class SettingsPutIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -65,7 +94,8 @@ class SettingsPutIn(BaseModel):
     embedding: EmbeddingSettingsIn | None = None
 
 
-def _err(code: str, message: str, status: int) -> JSONResponse:
+def _err(code: str, message: str, status: int, **details) -> JSONResponse:
+    """错误响应。`details` 放进 `safe_details`（只放可安全展示的内容）。"""
     return JSONResponse(
         status_code=status,
         content={
@@ -74,7 +104,7 @@ def _err(code: str, message: str, status: int) -> JSONResponse:
                 "message": message,
                 "trace_id": secrets.token_hex(8),
                 "retryable": False,
-                "safe_details": {},
+                "safe_details": details,
             }
         },
     )
@@ -371,5 +401,97 @@ def build_admin_settings_router(
                 "error": str(exc)[:200],
             }
         return JSONResponse(status_code=200, content=result)
+
+    # ---- T55: 检索配置切换 + 回归门禁 -------------------------------------
+
+    @router.post("/retrieval/switch")
+    def switch_retrieval_config(
+        payload: RetrievalSwitchIn,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """**切换检索配置 —— 回归不通过就不许切。**
+
+        流程：
+        1. 把请求的配置变成 `RetrievalProfile`
+        2. 跑一遍回归评测（基线配置 vs 候选配置，**逐条用例对比**）
+        3. 有用例退化 → **拒绝**，并返回是哪几条退化了
+        4. 平均分没改善 → **拒绝**（没收益就不该切）
+        5. 全过 → 写进 runtime_config
+
+        **门禁的价值就在于它会挡人** —— 不放行才是它的正常状态。
+        """
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+
+        from ..improvement.retrieval_switch import (
+            gate_config_switch,
+            profile_from_overrides,
+        )
+        from ..knowledge.pipeline import PROFILE_E0
+
+        overrides = {
+            k: v for k, v in payload.config.model_dump().items() if v is not None
+        }
+        try:
+            candidate = profile_from_overrides(overrides)
+        except (ValueError, TypeError) as exc:
+            return _err("BAD_RETRIEVAL_CONFIG", str(exc), 400)
+
+        try:
+            from ..core.assets import corpus_dir, eval_root
+            from ..improvement.retrieval_eval import load_retrieval_cases
+
+            cases = load_retrieval_cases(eval_root(), filename="rag_dev_cases.json")
+            verdict = gate_config_switch(
+                corpus_dir=corpus_dir(),
+                cases=cases,
+                baseline=PROFILE_E0,
+                candidate=candidate,
+                max_regressions=payload.max_regressions,
+                min_score_delta=payload.min_score_delta,
+            )
+        except Exception as exc:
+            # **门禁跑不起来 != 门禁通过** —— 放行等于没有门禁
+            return _err(
+                "REGRESSION_UNAVAILABLE",
+                f"回归评测跑不起来，无法判断切换是否安全：{exc}",
+                503,
+            )
+
+        if not verdict.allowed:
+            audit.record(
+                action="retrieval.switch",
+                user_id=identity.user_id,
+                trace_id=secrets.token_hex(8),
+                outcome="rejected",
+                safe_details={"reason": verdict.reason[:200]},
+            )
+            return _err(
+                "REGRESSION_FAILED",
+                f"回归评测未通过，不允许切换：{verdict.reason}",
+                409,
+                **verdict.as_dict(),
+            )
+
+        runtime.set(
+            "retrieval_config",
+            json.dumps(overrides, ensure_ascii=False, sort_keys=True),
+            updated_by=identity.user_id,
+        )
+        audit.record(
+            action="retrieval.switch",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={"overrides": overrides},
+        )
+        return JSONResponse(
+            status_code=200,
+            content={"ok": True, "config": overrides, "regression": verdict.as_dict()},
+        )
 
     return router

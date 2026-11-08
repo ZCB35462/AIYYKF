@@ -17,6 +17,7 @@ Routes (plan 01):
 from __future__ import annotations
 
 import secrets
+from pathlib import Path
 
 from fastapi import APIRouter, Cookie, Header
 from fastapi.responses import JSONResponse
@@ -24,6 +25,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.audit import AuditLog
 from ..core.identity import AccessDenied, AccountStore
+from ..improvement.eval_candidates import (
+    CandidateEvalStore,
+    CandidateStatus,
+    FeedbackKind,
+)
 from ..improvement.feedback import FeedbackError, FeedbackService, RootCause
 from ..improvement.preferences import (
     PreferenceService,
@@ -55,6 +61,35 @@ class LinkFixIn(BaseModel):
 
     candidate_hash: str
     validation_ids: list[str] = Field(default_factory=list)
+
+
+class KnowledgeFeedbackIn(BaseModel):
+    """**知识库问答的三类反馈** —— 各自指向一个优化环节。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: str
+    kind: FeedbackKind
+    comment: str = ""
+    cited_chunk_ids: list[str] = Field(default_factory=list)
+
+
+class ConfirmCandidateIn(BaseModel):
+    """人工确认候选用例 **并标金标**。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    gold_doc_ids: list[str] = Field(default_factory=list)
+    gold_chunks: list[dict] = Field(default_factory=list)
+    note: str = ""
+
+
+class RejectCandidateIn(BaseModel):
+    """人工判定「不是真问题」—— **也要留痕**。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    note: str = ""
 
 
 class PreferenceIn(BaseModel):
@@ -91,10 +126,21 @@ def build_feedback_router(
     audit: AuditLog,
     feedback_service: FeedbackService | None = None,
     preference_service: PreferenceService | None = None,
+    candidate_store: CandidateEvalStore | None = None,
+    regression_path: Path | str | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api", tags=["feedback"])
     fb_svc = feedback_service or FeedbackService()
     pref_svc = preference_service or PreferenceService()
+    cand_svc = candidate_store or CandidateEvalStore()
+
+    def _regression_file() -> Path:
+        """回归评测集文件位置。**转正的动作是写进这个文件。**"""
+        if regression_path is not None:
+            return Path(regression_path)
+        from ..core.assets import eval_root
+
+        return Path(eval_root()) / "rag_regression_cases.jsonl"
 
     def _identity(session: str | None):
         identity = store.identity_for_session(session)
@@ -260,6 +306,179 @@ def build_feedback_router(
             },
         )
         return JSONResponse(status_code=200, content=view.model_dump())
+
+    # ---- 知识库反馈 → 候选评测集（T55） -----------------------------------
+
+    @router.post("/knowledge/feedback")
+    def submit_knowledge_feedback(
+        payload: KnowledgeFeedbackIn,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """**知识库问答反馈** —— 三类，分别路由到三个优化环节。
+
+        提交后**自动进候选评测集**（带 kind 标签）。
+
+        **注意**：进的是**候选池**，不是回归集 ——
+        回归集必须人工确认并标了金标才算数。
+        """
+        try:
+            identity = _identity(session)
+            _require_csrf(store.get_session(session), x_csrf_token)
+            authorize(identity, "submit_feedback")
+            q = (payload.question or "").strip()
+            if not q:
+                return _err("EMPTY_QUESTION", "问题不能为空", 400)
+            # 原反馈也留一份 —— 复核流程不受影响
+            fb = fb_svc.submit_feedback(
+                identity,
+                payload.kind.value,
+                f"knowledge:{payload.kind.value}",
+                payload.comment or payload.kind.label,
+            )
+            case = cand_svc.add(
+                question=q,
+                kind=payload.kind,
+                source_feedback_id=fb.feedback_id,
+                note=payload.comment,
+            )
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        audit.record(
+            action="knowledge.feedback.submit",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome=case.status.value,
+            safe_details={
+                "case_id": case.case_id,
+                "kind": payload.kind.value,
+                "lane": payload.kind.optimization_lane,
+            },
+        )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "feedback": fb.model_dump(),
+                "candidate": case.as_dict(),
+                "message": (
+                    f"已进候选评测集（{payload.kind.label} → {payload.kind.optimization_lane} 环节）",
+                    "人工确认并标金标后才会转正为回归用例"
+                ),
+            },
+        )
+
+    @router.get("/knowledge/feedback/candidates")
+    def list_candidates(
+        lane: str | None = None,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """**候选评测集列表**（需 review_feedback 能力）。
+
+        `?lane=retrieval` 只看召回环节的待办。
+        """
+        try:
+            identity = _identity(session)
+            authorize(identity, "review_feedback")
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        cases = cand_svc.list_all()
+        if lane:
+            cases = [c for c in cases if c.kind.optimization_lane == lane]
+        return JSONResponse(
+            status_code=200,
+            content={"candidates": [c.as_dict() for c in cases]},
+        )
+
+    @router.post("/knowledge/feedback/candidates/{case_id}/confirm")
+    def confirm_candidate(
+        case_id: str,
+        payload: ConfirmCandidateIn,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """**人工确认 + 标金标**。"""
+        try:
+            identity = _identity(session)
+            _require_csrf(store.get_session(session), x_csrf_token)
+            authorize(identity, "review_feedback")
+            case = cand_svc.confirm(
+                case_id,
+                gold_doc_ids=payload.gold_doc_ids,
+                gold_chunks=payload.gold_chunks,
+                note=payload.note,
+                reviewed_by=identity.user_id,
+            )
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        except KeyError:
+            return _err("NOT_FOUND", "候选用例不存在", 404)
+        audit.record(
+            action="knowledge.candidate.confirm",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="confirmed",
+            safe_details={"case_id": case_id, "has_gold": case.has_gold},
+        )
+        return JSONResponse(status_code=200, content=case.as_dict())
+
+    @router.post("/knowledge/feedback/candidates/{case_id}/reject")
+    def reject_candidate(
+        case_id: str,
+        payload: RejectCandidateIn,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """**人工判定不是真问题** —— 也留痕。"""
+        try:
+            identity = _identity(session)
+            _require_csrf(store.get_session(session), x_csrf_token)
+            authorize(identity, "review_feedback")
+            case = cand_svc.reject(
+                case_id, note=payload.note, reviewed_by=identity.user_id
+            )
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        except KeyError:
+            return _err("NOT_FOUND", "候选用例不存在", 404)
+        return JSONResponse(status_code=200, content=case.as_dict())
+
+    @router.post("/knowledge/feedback/candidates/{case_id}/promote")
+    def promote_candidate(
+        case_id: str,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """**一键转正** —— 写进回归评测集文件。
+
+        **门槛**：已确认 **且** 有金标。
+        没金标的用例算出来的分是假的，不许进回归集。
+        """
+        try:
+            identity = _identity(session)
+            _require_csrf(store.get_session(session), x_csrf_token)
+            authorize(identity, "review_feedback")
+            result = cand_svc.promote(case_id, regression_path=_regression_file())
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        except KeyError:
+            return _err("NOT_FOUND", "候选用例不存在", 404)
+        if not result.promoted:
+            return _err("PROMOTION_REJECTED", result.reason, 409,
+                        case_id=result.case_id)
+        audit.record(
+            action="knowledge.candidate.promote",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="promoted",
+            safe_details={"case_id": result.case_id},
+        )
+        return JSONResponse(status_code=200, content=result.as_dict())
 
     # ---- preferences -------------------------------------------------------
 

@@ -364,10 +364,18 @@ def answer_policy_question(
                 "transition_rule": (getattr(meta, "transition_rule", "") if meta else "") or "",
                 "snippet": _snippet(h.text, q),
                 "chunk_id": h.chunk_id,
+                # T55: 引用带标题路径 —— 读者能一眼看出「引的是哪一章哪一条」。
+                # **引用片段被切断是体验最差的问题之一** ——
+                # 光给一段文字，读者不知道它来自制度的哪个位置。
+                "heading_path": list(getattr(h, "heading_path", ()) or ()),
             }
         )
 
     if not hits:
+        # T55: 拒答要**说清是哪种拒答** ——
+        # 「没检索到」和「检索到了但相关性不足」用户的下一步动作完全不同。
+        #   前者 → 换个说法/补关键词
+        #   后者 → 系统召回了但排序不对，是我们的召回问题
         return {
             "answer": (
                 "制度库中未检索到与该问题直接相关的条款，无法在不编造的前提下作答。"
@@ -376,6 +384,11 @@ def answer_policy_question(
             "citations": [],
             "retrieved": [],
             "mode": "needs_clarification",
+            "refusal_reason": "no_candidate_retrieved",
+            "refusal_detail": {
+                "candidate_count": 0,
+                "hint": "换一个更具体的制度关键词再试，或改问已发布的制度条文",
+            },
             "version_context": version_context,
         }
 
@@ -445,11 +458,27 @@ def answer_policy_question(
             for cov, matched, repeat in (_hit_relevance(h.text) for h in hits)
         )
         if not passes:
+            # T55: 弱命中也要说清「检索到了但不够相关」——
+            # **这和「压根没检索到」是两种问题**：
+            # 前者是召回/排序的问题（该改参数），
+            # 后者是查询表达的问题（该让用户改措辞）。
+            best_cov = max(
+                (len([g for g in grams if g in h.text]) / len(grams) for h in hits),
+                default=0.0,
+            )
             return {
                 "answer": _NO_ANSWER_TEXT,
                 "citations": [],
                 "retrieved": retrieved,
                 "mode": "no_answer",
+                "refusal_reason": "insufficient_relevance",
+                "refusal_detail": {
+                    "candidate_count": len(hits),
+                    "best_coverage": round(best_cov, 4),
+                    "coverage_floor": _RELEVANCE_FLOOR,
+                    "min_matched_grams": _MIN_MATCHED_GRAMS,
+                    "hint": "召回到了候选但相关性不足 —— 这通常是召回或排序的问题，不是措辞问题",
+                },
                 "version_context": version_context,
             }
 

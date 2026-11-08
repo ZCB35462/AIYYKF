@@ -5,6 +5,7 @@ import { useAuth } from "../../app/auth";
 import { MarkdownText } from "../../app/MarkdownText";
 import { EvidenceDrawer, type EvidenceSource } from "../../app/EvidenceDrawer";
 import { VersionContextCard } from "./VersionContextCard";
+import { KnowledgeFeedbackPanel } from "./KnowledgeFeedbackPanel";
 import { readPrefill } from "../analysis/policyLink";
 import type { VersionContext } from "./versionContextView";
 
@@ -19,6 +20,8 @@ type Citation = {
   // T35: 过渡安排（之前后端解析了但从不返回）
   effective_range?: string;
   transition_rule?: string;
+  // T55: 标题路径 —— 让读者一眼看出「引的是哪一章哪一条」
+  heading_path?: string[];
 };
 
 type Retrieved = {
@@ -37,6 +40,9 @@ type AskBody = {
   mode: string;
   contains_sql?: boolean;
   version_context?: VersionContext;
+  // T55: 拒答要分「压根没检索到」和「检索到了但相关性不足」
+  refusal_reason?: string;
+  refusal_detail?: Record<string, unknown>;
 };
 
 type ProcedureItem = {
@@ -232,7 +238,18 @@ export function KnowledgePage() {
               <dd>{askMode === "qa" ? "制度问答" : "办理方案"}</dd>
               <dt>当前问题</dt>
               <dd>{question || "—"}</dd>
-              {askMode === "procedure" && procedure ? (
+              {/* T55: 反馈面板 —— 反馈按类型路由到召回/切片/版本三个环节 */}
+          {askMode === "qa" && answer ? (
+            <KnowledgeFeedbackPanel
+              question={question}
+              csrf={csrf}
+              citedChunkIds={citations
+                .map((c) => c.chunk_id)
+                .filter((x): x is string => Boolean(x))}
+            />
+          ) : null}
+
+          {askMode === "procedure" && procedure ? (
                 <>
                   <dt>抽取状态</dt>
                   <dd>{procedureModeLabel(procedure.mode)}</dd>
@@ -364,6 +381,18 @@ export function KnowledgePage() {
               </div>
               {/* T35: 制度版本上下文 —— 这份回答按哪一版制度作 */}
               <VersionContextCard context={answer.version_context} />
+              {/* T55: 拒答分两种 —— 用户/运维要知道下一步该做什么 */}
+              {answer.refusal_reason ? (
+                <div
+                  className="muted"
+                  style={{ fontSize: 12, marginTop: 6 }}
+                  data-testid="refusal-reason"
+                >
+                  {answer.refusal_reason === "insufficient_relevance"
+                    ? "召回到了候选但相关性不足 —— 这是召回/排序的问题，不是措辞问题"
+                    : "没有检索到相关条款 —— 换一个更具体的制度关键词再试"}
+                </div>
+              ) : null}
             </div>
           ) : null}
 
@@ -525,6 +554,15 @@ export function KnowledgePage() {
                         {c.version ? ` · v${c.version}` : ""}
                       </span>
                     </div>
+                    {c.heading_path && c.heading_path.length > 0 ? (
+                      <div
+                        className="muted"
+                        style={{ fontSize: 12, marginBottom: 4 }}
+                        data-testid="cite-heading-path"
+                      >
+                        {c.heading_path.join(" › ")}
+                      </div>
+                    ) : null}
                     <MarkdownText text={c.snippet} />
                   </li>
                 ))}
