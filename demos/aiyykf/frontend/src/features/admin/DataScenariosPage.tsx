@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, api } from "../../app/api";
 import { useAuth } from "../../app/auth";
 import { statusView } from "../../app/statuses";
+import { QualityRulesPage } from "./QualityRulesPage";
 
 type TabId = "datasets" | "generator" | "quality" | "packages";
 
@@ -86,12 +87,6 @@ const DATASETS = [
   },
 ];
 
-const QUALITY_CHECKS = [
-  { item: "孤儿退款检查", desc: "退款必须对应既有支付" },
-  { item: "超额退款检查", desc: "按单累计退款不得超过支付" },
-  { item: "重复事件检查", desc: "同单据同数量同时点不得重复" },
-  { item: "调拨守恒检查", desc: "transfer_in 不得超过 transfer_out" },
-];
 
 export function DataScenariosPage() {
   const { me } = useAuth();
@@ -564,30 +559,9 @@ export function DataScenariosPage() {
         </div>
       ) : null}
 
-      {tab === "quality" ? (
-        <div className="panel">
-          <h3>质量与对账</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>检查项</th>
-                <th>说明</th>
-              </tr>
-            </thead>
-            <tbody>
-              {QUALITY_CHECKS.map((c) => (
-                <tr key={c.item}>
-                  <td>{c.item}</td>
-                  <td className="muted">{c.desc}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="hint">
-            校验由独立校验器在生成任务完成后产出（validation.json），此处为检查项说明。
-          </p>
-        </div>
-      ) : null}
+      {/* T42: 质量规则库 —— 替掉原来硬编码的四条检查项说明，
+          界面上每一条都能追到 YAML 里的规则定义（编号 / 级别 / 理由） */}
+      {tab === "quality" ? <QualityRulesPage /> : null}
 
       {tab === "packages" ? (
         <div className="panel">

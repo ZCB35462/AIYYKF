@@ -822,6 +822,65 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             },
         )
 
+    @router.get("/semantic/quality-rules")
+    def semantic_quality_rules(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """数据标准与质量规则库（T42）：规则编号 / 级别 / 理由。
+
+        这一层回答的是「凭什么说这个数可信」。
+        规则有编号才可被引用，有级别才谈得上门禁，有理由才解释得了
+        「候选为什么被激活拦住」。
+        """
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        from ..data.quality import load_quality_rules
+
+        try:
+            library = load_quality_rules()
+        except Exception as exc:  # noqa: BLE001
+            return _err("STANDARDS_UNAVAILABLE", f"规则库不可用: {exc}", 503)
+
+        return JSONResponse(
+            status_code=200,
+            content=
+            {
+                "version": library.version,
+                "updated_at": library.updated_at,
+                "standards": [
+                    {
+                        "code": s.code,
+                        "name": s.name,
+                        "domain": s.domain,
+                        "rule": s.rule,
+                        "applies_to": list(s.applies_to),
+                        "severity": s.severity,
+                        "rationale": s.rationale,
+                    }
+                    for s in library.standards.values()
+                ],
+                "rules": [
+                    {
+                        "code": r.code,
+                        "name": r.name,
+                        "category": r.category,
+                        "severity": r.severity,
+                        "expression": r.expression,
+                        "rationale": r.rationale,
+                        "on_fail": r.on_fail,
+                        "blocks_activation": r.blocks_activation,
+                    }
+                    for r in library.rules.values()
+                ],
+                "severity_counts": {
+                    level: len(items) for level, items in library.by_severity().items()
+                },
+            },
+        )
+
     @router.get("/semantic/requirements")
     def semantic_requirements(
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
