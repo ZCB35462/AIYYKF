@@ -49,6 +49,10 @@ class ToolRegistry:
             name=name, fn=fn, parameters=parameters, description=description
         )
 
+    def names(self) -> list[str]:
+        """The registered tool names — used by the MCP drift guard."""
+        return list(self._tools)
+
     def schemas(self) -> list[dict[str, Any]]:
         out = []
         for t in self._tools.values():

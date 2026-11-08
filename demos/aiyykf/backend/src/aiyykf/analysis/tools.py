@@ -15,6 +15,12 @@ from ..agents.registry import ToolRegistry
 from ..core.contracts import AnalysisResult, RequestContext
 from ..core.identity import AccessDenied, authorize
 from .catalog import MetricCatalog, load_catalog
+from .compare import (
+    COMPARE_PERIODS_PARAMETERS,
+    GET_RECORDS_PARAMETERS,
+    make_compare_periods_tool,
+    make_get_records_tool,
+)
 from .executor import query_metrics
 from .state import (
     LIST_METRICS_TOOL_VERSION,
@@ -502,6 +508,35 @@ def register_analysis_tools(
         ),
         parameters=QUERY_METRICS_PARAMETERS,
         description="按指标/期间/范围执行受控只读查询，返回整数分单位的合计",
+    )
+    registry.register(
+        name="compare_periods",
+        fn=make_compare_periods_tool(
+            ctx=ctx,
+            database_path=database_path,
+            dataset_id=dataset_id,
+            catalog=catalog,
+            results=store,
+        ),
+        parameters=COMPARE_PERIODS_PARAMETERS,
+        description=(
+            "跨期对比：同一批指标在两个期间的值、差值与比值。"
+            "**两期口径版本不一致时不返回差值** —— 差值没有意义，"
+            "改为返回口径漂移警告与三条出路（按新口径重算 / 按旧口径重算 / 分别标注并列）。"
+        ),
+    )
+    registry.register(
+        name="get_records",
+        fn=make_get_records_tool(
+            ctx=ctx,
+            database_path=database_path,
+            results=store,
+        ),
+        parameters=GET_RECORDS_PARAMETERS,
+        description=(
+            "单据下钻：按 result_id 取本次运行产生的关联单据摘要。"
+            "只返回授权字段 —— 越权字段根本不查。"
+        ),
     )
     registry.register(
         name="find_metric_periods",

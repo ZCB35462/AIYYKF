@@ -312,6 +312,9 @@ def test_mcp_initialize_list_call(tmp_path: Path) -> None:
         "list_metrics",
         "list_data_products",
         "list_caliber_versions",
+        # T36: 新增 find_metric_periods —— MCP 侧原来只暴露了 2 个工具，
+        # 内部有的 find_metric_periods 漏在外面（两份清单各写各的，必然漂移）。
+        "find_metric_periods",
     }
 
     # tools/call list_metrics

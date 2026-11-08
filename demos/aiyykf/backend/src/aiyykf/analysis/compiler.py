@@ -99,11 +99,22 @@ _DIM_META: dict[str, dict[str, tuple[str, str | None, str | None, str | None]]] 
         "location": ("location_id", None, None, None),
         "region": ("region_code", "dim_region", "region_code", "region_name"),
     },
-    # DWD 明细事实层：快照类指标（M14/M15）在 ADS 没有对应物，留在 DWD 上算。
+
     DWD_INVENTORY_TABLE: {
         "sku": ("sku_id", "dim_sku", "sku_code", "sku_name"),
         "location": ("location_id", None, None, None),
         "region": ("region_code", "dim_region", "region_code", "region_name"),
+    },
+
+    # DWD 明细层：维度与原始事件层同义。
+    # **下钻要用它** —— ADS 的 business_date 是归属日，退款改按支付期归属时
+    # 它与 occurred_at 不同；下钻必须与主查询同一套日期语义，否则明细对不上总数。
+    DWD_CASH_TABLE: {
+        "channel": ("channel", None, None, None),
+        "region": ("region_code", "dim_region", "region_code", "region_name"),
+        "branch": ("branch_code", "dim_branch", "branch_code", "branch_name"),
+        "store": ("store_code", "dim_store", "store_code", "store_name"),
+        "sku": ("sku_code", "dim_sku", "sku_code", "sku_name"),
     },
     # ADS 应用层：维度编码与明细层同义，联查维表出中文名。
     ADS_CASH_TABLE: {
@@ -140,6 +151,15 @@ FILTER_COLUMNS: dict[str, dict[str, str]] = {
         "occurred_at": "occurred_at",
         **{dim: meta[0] for dim, meta in _DIM_META[INVENTORY_TABLE].items()},
     },
+    # T36: DWD 明细层要能被筛选 —— 下钻与主查询共用同一套 WHERE 编译。
+    # 现金侧的期间列是 attributed_date（归属日），与 ADS 口径一致。
+    DWD_CASH_TABLE: {
+        "amount_cent": "amount_cent",
+        "occurred_at": "attributed_date",
+        "pay_time": "attributed_date",
+        "refund_time": "attributed_date",
+        **{dim: meta[0] for dim, meta in _DIM_META[DWD_CASH_TABLE].items()},
+    },
     DWD_INVENTORY_TABLE: {
         "qty": "qty",
         "occurred_at": "occurred_at",
@@ -156,6 +176,18 @@ FILTER_COLUMNS: dict[str, dict[str, str]] = {
         "qty": "metric_value",
         **{dim: meta[0] for dim, meta in _DIM_META[ADS_INVENTORY_TABLE].items()},
     },
+}
+
+# 每张事实表的**期间列**。
+#
+# T36: 现金侧 ADS 的 business_date 是**归属日**（attributed_date），
+# 不是发生日 —— 退款改按支付期归属时两者就不同了。
+# 下钻查询必须与主查询用同一套日期语义，否则明细加总对不上总数。
+PERIOD_COLUMNS: dict[str, str] = {
+    CASH_TABLE: "occurred_at",
+    INVENTORY_TABLE: "occurred_at",
+    DWD_CASH_TABLE: "attributed_date",
+    DWD_INVENTORY_TABLE: "occurred_at",
 }
 
 # channel 筛选值中文名 → 编码（rows 已输出中文，柱图点击带着中文回来）
@@ -245,17 +277,26 @@ def _where_clause(
                 f"当前数据集 {table} 无 {col} 列（老 schema），拒绝编译",
             )
 
+    period_col = PERIOD_COLUMNS.get(table, "occurred_at")
+    _assert_ident(period_col)
+    if fact_columns is not None and period_col not in fact_columns.get(
+        table, frozenset()
+    ):
+        raise CompileError(
+            "PERIOD_COLUMN_MISSING",
+            f"当前数据集 {table} 无 {period_col} 列，无法按期间过滤；拒绝执行",
+        )
     if spec.period is not None:
         start = spec.period.get("start")
         end = spec.period.get("end")
         params["period_start"] = start
         params["period_end"] = end
         # left-closed right-open
-        conds.append("occurred_at >= :period_start")
-        conds.append("occurred_at < :period_end")
+        conds.append(f"{period_col} >= :period_start")
+        conds.append(f"{period_col} < :period_end")
     elif spec.as_of is not None:
         params["as_of"] = spec.as_of
-        conds.append("occurred_at <= :as_of")
+        conds.append(f"{period_col} <= :as_of")
 
     # C1: enforce identity data scopes at SQL level when region column exists.
     if spec.scope_data:
@@ -813,3 +854,57 @@ def compile_query(
             "MISSING_BASE", f"派生指标 {derived_ids} 缺少基础指标查询"
         )
     return queries
+
+
+# --- T36: record_refs 下钻查询 -------------------------------------------
+
+def compile_record_ref_query(
+    spec: ValidatedSpec,
+    *,
+    dim_tables: frozenset[str] = frozenset(),
+    fact_columns: dict[str, frozenset[str]] | None = None,
+) -> CompiledQuery:
+    """Compile a query that returns the **event ids** behind a query result.
+
+    这是 `get_records` 下钻的数据来源。
+
+    **关键：它复用完全相同的 `_where_clause`** —— 期间、筛选、身份数据范围
+    一字不差。所以下钻不可能超出授权范围：
+    如果主查询只能看到自己区域的数据，下钻也只能看到那些事件的 id。
+
+    口径的事实表优先用 DWD（有 `event_id` 与归属期），
+    没有 DWD 时回落到原始事件表。
+    """
+    table = CASH_TABLE
+    if fact_columns is not None and fact_columns.get(DWD_CASH_TABLE):
+        table = DWD_CASH_TABLE
+
+    params: dict[str, Any] = {}
+    conds, used_dim_tables = _where_clause(
+        table,
+        spec,
+        params,
+        dim_tables,
+        fact_columns,
+    )
+    where_sql = f" WHERE {' AND '.join(conds)}" if conds else ""
+    params["row_limit"] = 200
+    sql = (
+        f"SELECT event_id FROM {_assert_ident(table)}"
+        f"{where_sql} ORDER BY event_id LIMIT :row_limit"
+    )
+    payload = json.dumps(
+        {"sql": sql, "params": params, "kind": "record_refs"},
+        sort_keys=True,
+        default=str,
+    )
+    return CompiledQuery(
+        sql=sql,
+        params=params,
+        allowed_tables=(table,),
+        query_hash=hashlib.sha256(payload.encode("utf-8")).hexdigest(),
+        metric_ids=(),
+        kind="record_refs",
+        derived_metric_ids=(),
+        group_by=(),
+    )

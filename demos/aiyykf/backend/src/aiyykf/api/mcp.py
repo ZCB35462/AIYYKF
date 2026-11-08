@@ -64,6 +64,29 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "inputSchema": {"type": "object", "properties": {}},
             },
             {
+                "name": "find_metric_periods",
+                "description": (
+                    "反向期间查询：已知某指标的合计值（整数分），按月扫描数据集，"
+                    "返回合计等于该值的会计期间列表；适合「某值对应哪个期间」类问题。"
+                    "period 左闭右开如 {start:'2026-02-01', end:'2026-03-01'}。"
+                ),
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "metric_id": {"type": "string"},
+                        "target_cents": {
+                            "type": "integer",
+                            "description": "已知的指标合计值，整数分。",
+                        },
+                        "tolerance_cents": {
+                            "type": "integer",
+                            "description": "匹配容差（整数分），默认 0。",
+                        },
+                    },
+                    "required": ["metric_id", "target_cents"],
+                },
+            },
+            {
                 "name": "list_caliber_versions",
                 "description": (
                     "列出指标口径版本链（口径是业务决策，有版本、有生效日、有人审批）。"
@@ -226,6 +249,30 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             }
             return {
                 "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]
+            }
+        if name == "find_metric_periods":
+            from ..analysis.tools import make_find_metric_periods_tool
+
+            ctx = RequestContext(
+                identity=identity,
+                release_id=None,
+                trace_id=secrets.token_hex(8),
+                budget=Budget(),
+            )
+            tool = make_find_metric_periods_tool(
+                ctx=ctx,
+                database_path=request.app.state.business_db_path,
+                dataset_id=str(request.app.state.dataset_id),
+            )
+            result = tool(
+                metric_id=str(args.get("metric_id") or ""),
+                target_cents=int(args.get("target_cents") or 0),
+                tolerance_cents=int(args.get("tolerance_cents") or 0),
+            )
+            return {
+                "content": [
+                    {"type": "text", "text": json.dumps(result, ensure_ascii=False)}
+                ]
             }
         raise ValueError(f"unknown tool: {name}")
 

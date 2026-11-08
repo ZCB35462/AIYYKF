@@ -28,6 +28,7 @@ from .compiler import (
     CompiledQuery,
     CompileError,
     compile_query,
+    compile_record_ref_query,
 )
 from .query_spec import QuerySpec, ValidatedSpec, validate_spec
 from .sql_guard import guard_compiled
@@ -137,6 +138,9 @@ def execute_queries(
     scope_summary: str,
     metric_names: dict[str, str] | None = None,
     requested_metric_ids: tuple[str, ...] | None = None,
+    # T36: 下钻用的单据 id。**用与主查询完全相同的 WHERE 编译**，
+    # 所以下钻不可能超出授权范围。
+    record_ref_query: CompiledQuery | None = None,
     # T33: 口径引用从指标目录投影 —— 答案卡的口径不是模型写的。
     catalog: MetricCatalog | None = None,
 ) -> AnalysisResult:
@@ -295,6 +299,25 @@ def execute_queries(
         )
         metric_versions = {c.metric_id: c.semver for c in caliber_citations if c.semver}
 
+        # T36: 取单据 id（供 get_records 下钻）。失败不阻断主结果 ——
+        # 下钻是附加能力，不该让主查询白跑。
+        record_refs: list[str] = []
+        if record_ref_query is not None:
+            try:
+                guard_compiled(
+                    record_ref_query.sql,
+                    record_ref_query.params,
+                    allowed_tables=record_ref_query.allowed_tables,
+                )
+                ref_rows = _run_one(conn, record_ref_query, row_budget)
+                record_refs = [
+                    str(r.get("event_id"))
+                    for r in ref_rows
+                    if r.get("event_id")
+                ]
+            except (sqlite3.Error, CompileError):
+                record_refs = []
+
         return AnalysisResult(
             result_id=f"res-{uuid.uuid4().hex[:16]}",
             run_id=ctx.trace_id,
@@ -309,6 +332,7 @@ def execute_queries(
             data_cutoff=datetime.now(timezone.utc).isoformat(timespec="seconds"),
             status=status,  # type: ignore[arg-type]
             limitations=limitations,
+            record_refs=record_refs,
             metric_versions=metric_versions,
             caliber=caliber_citations,
             compiled_sql=";\n".join(sql_parts) if sql_parts else None,
@@ -372,6 +396,12 @@ def query_metrics(
     )
     _record_sql_compile(ctx, (time.perf_counter() - compile_started) * 1000.0)
 
+    # T36: 下钻查询与主查询同 WHERE —— 复用同一份编译结果，
+    # 保证「主查询看不到的，下钻也看不到」。
+    record_ref_query = compile_record_ref_query(
+        validated, dim_tables=dim_tables, fact_columns=fact_columns
+    )
+
     metric_names = {
         mid: catalog.get(mid).name
         for mid in validated.metric_ids
@@ -395,6 +425,7 @@ def query_metrics(
         metric_names=metric_names,
         requested_metric_ids=validated.metric_ids,
         catalog=catalog,
+        record_ref_query=record_ref_query,
     )
 
 
