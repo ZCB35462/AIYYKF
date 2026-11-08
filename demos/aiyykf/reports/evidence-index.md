@@ -2,7 +2,8 @@
 
 > 用途：面试官或验收人按图索骥核对「说到的有没有落盘」。  
 > 原则：**可点击、可复跑、不夸大**。占位项显式标注 `PENDING`。  
-> 生成：T24-interview-demo；**刷新：T18-acceptance**（测试基线 **300 passed**，轨迹已归档）。  
+> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1042 passed** / 前端 **107 vitest**，轨迹 **6** 份）。  
+> **本文所有数字都是实跑出来的**，不是抄来的 —— 复核方式见每节的「怎么复跑」。  
 > 验收总表：[`acceptance-matrix.md`](./acceptance-matrix.md)。
 
 ---
@@ -11,24 +12,27 @@
 
 | 证据类别 | 状态 | 入口 |
 |----------|------|------|
-| 确定性测试（后端） | ✅ **300 tests passed** | `demos/aiyykf/scripts/acceptance-smoke.ps1` / `verify-core.ps1` |
+| 确定性测试（后端） | ✅ **1042 tests passed**（2026-11-08 实跑） | `demos/aiyykf/backend/` → `pytest -q` |
+| 确定性测试（前端） | ✅ **107 vitest passed**（16 文件） | `demos/aiyykf/frontend/` → `npm test -- --run` |
+| 交付自检（T18） | ✅ **OK 14 / PENDING 3 / MISSING 0** | `demos/aiyykf/scripts/verify-delivery.ps1` |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
-| 独立 oracle 对账 | ✅ | `demos/aiyykf/backend/tests/test_oracle.py` |
+| 独立 oracle 对账 | ✅ | `backend/tests/test_oracle.py`（不 import generator/compiler） |
 | 环境探针 | ✅ 有落盘 | `demos/aiyykf/reports/environment.json` |
-| 真模型 roundtrip | ✅ 有记录（DeepSeek） | 同上 `model_probe`；脚本 `scripts/probe-model.ps1` |
+| 真模型 roundtrip | ✅ 有记录 | 同上 `model_probe`；`scripts/probe-model.ps1` |
+| 真模型评测（dev/holdout/rag） | ✅ dev **40/40**、holdout **20/20**、rag **35/36** | `reports/eval/*-real-20261024*.json` |
+| 真模型轨迹包 | ✅ **已归档 6 份** | `demos/aiyykf/reports/trajectories/` |
 | ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录 | `backend/tests/test_analysis_*.py`；`frontend/dist/` |
 | 知识 RAG + 引用 | ✅ | `backend/tests/test_knowledge_ask_api.py`；`assets/reviewed-corpus/` |
 | 检索 E0–E3 + profile 标签 | ✅ | `backend/tests/test_real_retrieval.py` |
-| 发布门禁（服务层） | ✅ | `backend/tests/test_release.py`；`core/releases.py` |
-| 发布门禁（HTTP） | ✅ 已挂载 | `tests/test_admin_config_api.py`；`api/admin_config.py` + `main.py` |
-| 反馈 / 偏好 / 共享修复（T19） | ✅ 42 tests | `tests/test_feedback.py` 等；`improvement/feedback.py` |
-| 场景 fixture S01–S10（T-S01-S10） | ⚠️ fixture 层 only | `assets/scenario-configs/retail-v1.json`；`tests/test_scenarios.py` |
-| 评测 runner + 保留集 hash | ✅ | `backend/tests/test_eval_runner.py`；`eval/` |
+| 检索层评测（T50–T56） | ✅ 6 指标 / 36 条块级标注 / 29 点网格 | `docs/rag-capability-map.md` |
+| 发布门禁（服务层 + HTTP） | ✅ | `tests/test_release.py`；`api/admin_config.py` + `main.py` |
+| 反馈 / 偏好 / 共享修复（T19） | ✅ | `improvement/feedback.py`；`tests/test_feedback.py` |
+| 口径变更治理（T34） | ✅ | `analysis/caliber_governance.py`；`tests/test_caliber_release.py` |
+| 场景 fixture S01–S10 | ⚠️ fixture 层 only | `assets/scenario-configs/retail-v1.json`；`tests/test_scenarios.py` |
 | 管理后台 UI（T15） | ✅ 代码+构建 / ✅ 截图已归档 / ⚠️ 代理签核（本人待做） | `frontend/src/features/admin/`；§5.2 |
-| 真模型轨迹包（T23） | ✅ **已归档 4/4**（含 change-hint） | `demos/aiyykf/reports/trajectories/` |
-| UI 截图 | ✅ 7/7+1（headless 实拍 2026-10-24） | `demos/aiyykf/reports/screenshots/`；§5.2 |
-| 人工 UI 验收 | ⚠️ 代理签核 2026-10-23 完成（有条件通过，D-01/D-02 已修、D-03/D-07 未修）；本人实操待做 | `manual-ui-2026-10-23.md`（已填）；模板 `manual-ui.md` |
-| 40/36 验收题库 | ✅ 已建并全量跑分（dev 40/40、rag 36/36；2026-10-24 修订版） | `reports/eval/`；`eval/revisions.md` |
+| UI 截图 | ✅ **16 张**（2026-10-23 / 2026-10-24 headless 实拍） | `demos/aiyykf/reports/screenshots/` |
+| 人工 UI 验收 | ⚠️ 代理签核 2026-10-23 完成（有条件通过，D-01/D-02 已修、D-03/D-07 未修）；**本人实操待做** | `manual-ui-2026-10-23.md`（已填）；模板 `manual-ui.md` |
+| 本人实操 / 学习 50 单元 / 模拟面试 | ❌ **未做**（AI 不能代签） | `docs/learning/04`；`verify-delivery.ps1` 的 PENDING 三项 |
 
 ---
 
@@ -38,18 +42,34 @@
 
 | 项 | 值 |
 |----|-----|
-| 收集/通过用例 | **300 passed**（`pytest tests/ -q`，T18 复跑 2026-10-23） |
-| 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ **300**（T19 +42） |
+| 后端收集/通过用例 | **1042 passed**（`pytest -q`，2026-11-08 实跑，319s） |
+| 前端用例 | **107 passed / 16 文件**（`npm test -- --run`，2026-11-08 实跑） |
+| 后端测试文件数 | 88 个（`backend/tests/`） |
+| 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ 300（T19 +42）→ 548 → 589（T31）→ 614（T44）→ 979（T36）→ **1042**（T34 + T53 复核） |
 | 一键脚本 | `demos/aiyykf/scripts/acceptance-smoke.ps1`（可选探针/构建） |
 | 纯回归脚本 | `demos/aiyykf/scripts/verify-core.ps1` |
+| 交付自检脚本 | `demos/aiyykf/scripts/verify-delivery.ps1`（**新**，T18） |
 | venv | `demos/.venv/Scripts/python.exe` |
+
+**怎么复跑**：
+
+```bash
+cd demos/aiyykf/backend
+PYTHONPATH=src python -m pytest -q          # 期望 1042 passed
+
+cd ../frontend
+npm test -- --run                            # 期望 107 passed (16 files)
+npm run build                                # tsc -b && vite build
+
+cd ..
+powershell -ExecutionPolicy Bypass -File scripts/verify-delivery.ps1
+```
 
 脚本**明确不覆盖**（不得计为通过）：
 - 真实模型轨迹（`scripts/probe-trajectories.ps1`）
 - Qdrant / Server 往返的生产可用性
 - 前端 build / E2E / 人工 UI 验收（build 成功 ≠ UI 验收）
-- holdout 套件配真实 `invoke_fn`
-- 40/36 题库得分（题库未建）
+- 本人实操签核 / 学习 50 单元 / 模拟面试
 
 ### 2.2 分域测试文件（抽样索引）
 
@@ -60,10 +80,18 @@
 | SQL 守卫 | `tests/test_review_fixes.py` | sqlglot 解析、表白名单、注释/UNION 拒绝 |
 | 分析图 / Agent | `tests/test_analysis_graph.py` | 工具闭包、缓存重授权、增长护栏 |
 | 对比 / ChangeHint | `tests/test_comparison.py`、`tests/test_t08_review_fixes.py` | 阈值、可比性、导出白名单 |
+| 工具面（T36） | `tests/test_compare_periods.py`(15)、`test_mcp_surface.py`(5) | 跨期口径不同 → 给 DriftWarning 不给差值；越权字段不进 SELECT |
 | API | `tests/test_analysis_api.py`、`test_analysis_ask_api.py` | query/ask/change-hint |
 | 知识问答 | `tests/test_knowledge_ask_api.py`、`test_corpus.py`、`test_real_retrieval.py` | 引用、scope、E0–E3 profile |
+| 检索层评测（T50） | `tests/test_retrieval_metrics.py`(25)、`test_retrieval_eval.py`(9) | 6 指标；36 条块级标注（42 gold chunk） |
+| 切片策略（T51/T52） | `tests/test_chunking_strategies.py`(23)、`test_chunk_tuner.py`(8) | 5 档策略；13 点网格 + 10 条标题路径探针 |
+| 检索调优（T53） | `tests/test_retrieval_tuner.py`(26) | 29 点网格；**指纹唯一性**（2026-11-08 修） |
+| 知识库体检（T54） | `tests/test_knowledge_health.py`(17)、`test_knowledge_health_gate.py`(6)、`test_vector_index_health.py`(5) | 三维 13 指标；不过 → 503 |
+| 反馈闭环（T55） | `tests/test_feedback_to_eval.py`(20)、`test_retrieval_switch.py`(11) | 反馈 → 候选 → 标金标 → 转正回归；切配置要过门禁 |
+| 口径治理（T34） | `tests/test_caliber_release.py`(22)、`test_caliber_drift_golden.py`(13)、`test_feedback_caliber_candidate.py`(6)、`test_caliber_gate.py`(7) | 候选 → 评测 → 激活 → 回滚；change_log 五字段缺一即拒 |
+| 口径排除项（T34 补齐） | `tests/test_caliber_excludes.py`(9) | 排除前后两个数（22,000,000 → 21,500,000 → 22,000,000） |
 | 场景 fixture | `tests/test_scenarios.py` | S01–S09b + 4 负例；80 tests |
-| 发布 | `tests/test_release.py`、`tests/test_admin_config_api.py`、`test_correction_release.py` | 无验证不得激活、revision、capability、回滚保反馈；HTTP 401/403/200 |
+| 发布 | `tests/test_release.py`、`test_admin_config_api.py`、`test_correction_release.py` | 无验证不得激活、revision、capability、回滚保反馈；HTTP 401/403/200 |
 | 反馈/偏好 | `tests/test_feedback.py`（25）、`test_preferences.py`（11） | 四路处理、个人偏好不改共享公式 |
 | 评测 runner | `tests/test_eval_runner.py` | skip≠pass、全拒不高分、hash gate、judge 隔离 |
 
@@ -81,10 +109,14 @@
 | `docker` | ok | Server 29.8.0 |
 | `qdrant` | ok | v1.12.4，readyz=200；SMOKE_OK（create/upsert/search/scroll/delete） |
 | `model_config` | ok | profile=`deepseek-flash` |
-| `model_probe` | ok | base `api.deepseek.com`；tool roundtrip ok（list_metrics → 有据回答） |
+| `model_probe` | ok | base `https://api.deepseek.com`；tool roundtrip ok（list_metrics → 有据回答） |
 | `app_state` | ok | `var/app_state.sqlite` accounts/sessions/app_meta；重启存活 |
 
 复跑：`powershell -File demos/aiyykf/scripts/probe-environment.ps1`（写回本文件）。
+
+**注**：本节数字是 **2026-10-23** 的探针留档（`recorded_at: 2026-10-23T05:09:28Z`）。
+当前 `.env` 的模型配置与探针留档**一致**（`deepseek-flash` @ `https://api.deepseek.com`），
+但**探针本身未重跑** —— 引用前建议重跑上面的脚本刷新，别把旧探针当成现状。
 
 ### 3.2 启动与端口
 
@@ -92,7 +124,7 @@
 |------|------|------|
 | API | `scripts/start-local.ps1` | **127.0.0.1:8765**（`AIYYKF_API_PORT` 可改；端口冲突明确失败且不杀进程） |
 | 前端 dev | `frontend/` → `npm run dev` | 5173，`/api` 代理到 8765 |
-| 前端产物 | `frontend/dist/` | 已构建（vite build ok；T15 管理后台后再次 build ok） |
+| 前端产物 | `frontend/dist/` | 已构建（2026-11-08 `tsc -b && vite build` ok） |
 | 业务库 | `var/toy-lifecycle-v1/business.sqlite` | seed=42 可复现 |
 | 身份库 | `var/app_state.sqlite` | 演示账号已 seed |
 
@@ -113,7 +145,7 @@
 | M02 | 成功退款金额 | **10000** | 同上 |
 | M03 | 期间净收款 | **20000** | derived：同范围 M01−M02 |
 
-指标目录：`assets/catalogs/metrics-v1.yaml`（M01–M21）。
+指标目录：`assets/catalogs/metrics-v1.yaml`（**21 个指标 / 5 个主题域**）。
 
 ### 4.2 制度语料（九类，虚构演示）
 
@@ -140,16 +172,26 @@
 | `E2-rrf/hash-v1` | BM25+dense RRF | **否** |
 | `E3-rrf-rerank/hash-v1/lex-overlap-v1` | E2 + 词法重排 | **否** |
 
-真实 embedding 插槽：`AIYYKF_EMBEDDING_*`（OpenAI 兼容）。当前默认 **hash-v1 占位**，DeepSeek 无 embeddings API。
+真实 embedding 插槽：`AIYYKF_EMBEDDING_*`（OpenAI 兼容）。
+**2026-10-23 探针实测到的是 `openai-compatible/bge-m3`（dim=1024，`production_quality=true`，本地 Ollama）**；
+但**当前 `.env` 的 embedding 配置是空的** —— 不配就回落到 **`hash-v1` 本地兜底（dim=128，非生产质量）**。
+**这两者不是一回事**：说「用的是 bge-m3」只在探针那次成立；
+**现在跑起来是 hash-v1**。要复现 bge-m3 的成绩，先把 `AIYYKF_EMBEDDING_*` 配上再跑。
 
-### 4.4 评测样例（fixture 级，非 40/36）
+### 4.4 评测题库（**已建并全量跑过分**）
 
-| 套件 | 文件 | 规模 | expected |
-|------|------|------|----------|
-| dev-v1 | `eval/dev_cases.json` | 5（含 2 负例） | 明文，仅调参 |
-| holdout-v1 | `eval/holdout_cases.json` | 6（含 2 负例/隐私） | **无明文**，见 `holdout_hashes.json` |
+| 套件 | 文件 | 规模 | 实跑结果（2026-10-24 真模型） |
+|------|------|------|------|
+| dev-v1 | `eval/dev_cases.json` | 40 | **40/40 = 1.000** |
+| holdout-v1 | `eval/holdout_cases.json` | 20 | **20/20 = 1.000**（答案哈希门禁，无明文入库） |
+| rag-dev-v1 | `eval/rag_dev_cases.json` | 36（27 可答 + 9 拒答） | **35/36 = 0.972**（E2+bge-m3）；**E0-bm25 36/36 = 1.000** |
+| 标题路径探针 | `eval/rag_heading_path_cases.json` | 10 | 切片策略探针（T52） |
 
-约束（`evaluation_runner.py`）：skip≠pass；全拒答不高分；`CasePrompt` judge 隔离；报告绑定 `candidate_hash`+`suite_hash`。
+约束（`evaluation_runner.py`）：skip≠pass；全拒答不高分；`CasePrompt` judge 隔离；报告绑定 `candidate_hash`+`suite_hash`；
+`can_claim_high_score` 仅在 profile=real、非全拒绝、score≥0.85 时为真。
+
+**分数怎么读（别只看总分）**：holdout 20/20 的执行路径分布是 direct 8 · retrieval 5 · harness 6 · model 1 ——
+**九类任务里凡是能解析为受控查询的都走工具直取**，不冒称「全靠模型推理」。
 
 ### 4.5 业务场景 fixture（S01–S10，fixture 层 only）
 
@@ -168,49 +210,64 @@
 | 个人偏好白名单 + expected_revision | ✅ | `improvement/preferences.py`；`tests/test_preferences.py` |
 | 可验证共享修复（不改共享目录 hash / 不随转交授阅读权） | ✅ | `tests/test_correction_release.py` |
 | HTTP 路由 | ✅ 已挂载 | `api/feedback.py`；`main.py` |
+| 反馈 → 候选口径变更（T34） | ✅ | `improvement/feedback.py::propose_caliber_change` |
+
+### 4.7 口径变更治理（T34）
+
+| 能力 | 状态 | 证据 |
+|------|------|------|
+| 口径变更 = candidate → 评测 → 有权者激活 → 可回滚 | ✅ | `analysis/caliber_governance.py` |
+| change_log 五字段缺一即拒（major 还需 migration_note） | ✅ | `analysis/caliber.py` |
+| 口径质量门禁内建（激活服务自己跑，调用方传 `passed=True` 绕不过） | ✅ | `improvement/eval_suites.py::run_caliber_gate` |
+| 跨版本同比：口径不同 → 给 DriftWarning + 三条出路，**不给差值** | ✅ | `analysis/drift.py`；`tests/test_caliber_drift_golden.py` |
+| `excludes` 有可执行的结构化条款（→ DWS/ADS 的 WHERE） | ✅ | `tests/test_caliber_excludes.py` |
+| 独立 oracle（不 import 编译器） | ✅ | `backend/tests/oracles/caliber_drift.py` |
 
 ---
 
 ## 5. 轨迹与截图
 
-### 5.1 真模型轨迹（T23）— ✅ 已归档
+### 5.1 真模型轨迹 —— ✅ 已归档 **6 份**
 
 目录：`demos/aiyykf/reports/trajectories/`  
-汇总：[`run-summary.json`](./trajectories/run-summary.json)（2026-10-23，3/3 ok）
+汇总：[`run-summary.json`](./trajectories/run-summary.json)
 
-| 文件 | 内容 | 状态 |
-|------|------|------|
-| `growth-ask.md` | 「为何下降？」问增长数据，最终答案**未**写「下降已确认」 | ✅ |
-| `decline-ask.md` | 区间 20000→0；正确拒绝业务下滑归因（第二期 no_data） | ✅（无独立 decline fixture 已注明） |
-| `refund-concentration.md` | 多步 `query_metrics` M02=10000/M01=30000，CN-ALL 33.3% | ✅ |
+| 文件 | 内容 |
+|------|------|
+| `growth-ask.md` | 「为何下降？」问增长数据，最终答案**未**写「下降已确认」 |
+| `decline-ask.md` | 区间 20000→0；正确拒绝业务下滑归因（第二期 no_data） |
+| `refund-concentration.md` | 多步 `query_metrics` M02=10000/M01=30000，CN-ALL 33.3% |
+| `change-hint.md` | 程序化规则出事实 + 真模型解读 |
+| `caliber-drift.md` | 跨口径版本同比 → **拒绝给差值**，给出三条出路 |
+| `caliber-ambiguity.md` | 期间歧义 → **显式声明期间**而非静默假设 |
 
 要求已满足：工具名、工具结果摘录（无密钥）、最终答案摘录；ScriptedGateway 未使用；无 key 时 `not_run` 路径存在。  
-复跑：`scripts/probe-trajectories.ps1`（需 `demos/aiyykf/.env`）。
+复跑：`scripts/probe-trajectories.ps1`（需 `demos/aiyykf/.env`）；口径轨迹 `scripts/probe_caliber_trajectories.py`。
 
 ### 5.2 UI 截图
 
-目录：`demos/aiyykf/reports/screenshots/` — **16 张已归档**（7 张主路径 + admin-settings-page.jpg + 8 张 2026-10-23 UI 收敛证据）。状态列 PENDING 为历史占位，实际以 2026-10-24 实拍 + 2026-10-23 代理签核为准。
+目录：`demos/aiyykf/reports/screenshots/` — **16 张已归档**（7 张主路径 + admin-settings-page.jpg + 8 张 2026-10-23 UI 收敛证据）。
 
-| 文件名（建议） | 画面 | 状态 |
+| 文件名 | 画面 | 状态 |
 |----------------|------|------|
 | `01-login.png` ✅ 2026-10-24 headless | 登录演示账号前后 | ✅ 已拍+代理核验 |
 | `02-chatbi-kpi.png` ✅ 2026-10-24 headless | M01/M02/M03 KPI + 表格 + 证据区 | ✅ 已拍+代理核验 |
-| `03-agent-ask.png` ✅ 2026-10-24 headless | 问真查（注意：拍摄时 D-01 未修，tool 事件未展示；修复后建议重拍） | ✅ 已拍（局限注明） |
+| `03-agent-ask.png` ✅ 2026-10-24 headless | 问真查（拍摄时 D-01 未修；修复后建议重拍） | ✅ 已拍（局限注明） |
 | `04-knowledge-cite.png` ✅ 2026-10-24 headless | 制度回答 + 引用列表 | ✅ 已拍+代理核验 |
 | `05-change-hint.png` ✅ 2026-10-24 headless | ChangeHint 卡片 | ✅ 已拍+代理核验 |
 | `06-scope-denied.png` ✅ 2026-10-24 headless | 越权/非法 QuerySpec 被拒 | ✅ 已拍+代理核验 |
 | `07-admin-ui.png` + `admin-settings-page.jpg` ✅ 2026-10-24 headless | 管理后台（发布/反馈/资产/健康/连接与密钥） | ✅ 已拍+代理核验 |
-| `08-knowledge-markdown.png` ✅ 2026-10-23 | RAG 引用片段 markdown 真渲染（表格/标题/徽章，无 `##`/管道残留） | ✅ UI 收敛 P1 |
-| `08a-analysis-p1.png` ✅ 2026-10-23 | P1 阶段分析页（真图表+工具轨迹+徽章，三栏改造前） | ✅ UI 收敛 P1 |
-| `09-analysis-workbench.png` ✅ 2026-10-23 | P2 三栏工作台（左历史/中对话/右看板，真柱状图，1440 实拍） | ✅ UI 收敛 P2 |
-| `10-knowledge-procedure.png` ✅ 2026-10-23 | 办理方案模式：真模型抽取步骤/材料 + 引用锚点 + 草稿生成（DOM 验证；图像分析对长图下部判读受限） | ✅ UI 收敛 P3 |
-| `11-analysis-conversations.png` ✅ 2026-10-23 | 多会话工作台（会话命名/切换/历史隔离，图表数据标签） | ✅ UI 收敛 P3 |
-| `12-feedback-review.png` ✅ 2026-10-23 | 反馈处理页（空态+评审表单；对照视图组件已上线，admin 身份下 /mine 为空是提交人隔离设计） | ✅ UI 收敛 P3 |
-| `13-knowledge-3col.png` ✅ 2026-10-23 | 知识页三栏（左上下文+材料进度/中办理方案/右原文依据），真模型抽取+勾选进度 | ✅ UI 收敛 P4 |
-| `14-review-workbench.png` ✅ 2026-10-23 | 复核工作台（复核员身份、跨用户列表、时间线+对照+就地评审，状态推进实测） | ✅ UI 收敛 P4 |
+| `08-knowledge-markdown.png` ✅ 2026-10-23 | RAG 引用片段 markdown 真渲染（表格/标题/徽章） | ✅ UI 收敛 P1 |
+| `08a-analysis-p1.png` ✅ 2026-10-23 | P1 阶段分析页（真图表+工具轨迹+徽章） | ✅ UI 收敛 P1 |
+| `09-analysis-workbench.png` ✅ 2026-10-23 | P2 三栏工作台（左历史/中对话/右看板，1440 实拍） | ✅ UI 收敛 P2 |
+| `10-knowledge-procedure.png` ✅ 2026-10-23 | 办理方案模式：真模型抽取步骤/材料 + 引用锚点 | ✅ UI 收敛 P3 |
+| `11-analysis-conversations.png` ✅ 2026-10-23 | 多会话工作台（会话命名/切换/历史隔离） | ✅ UI 收敛 P3 |
+| `12-feedback-review.png` ✅ 2026-10-23 | 反馈处理页（空态+评审表单） | ✅ UI 收敛 P3 |
+| `13-knowledge-3col.png` ✅ 2026-10-23 | 知识页三栏（左上下文+材料进度/中办理方案/右原文依据） | ✅ UI 收敛 P4 |
+| `14-review-workbench.png` ✅ 2026-10-23 | 复核工作台（复核员身份、跨用户列表、时间线+就地评审） | ✅ UI 收敛 P4 |
 
 采集建议：1280 与 1440 各一套；脱敏（无真实姓名/密钥）；截图不是生产规模证据。  
-管理后台代码已就绪（T15：AdminLayout + Releases/Feedback/Scenarios/Health），**截图未拍不等于功能未写，也不等于 UI 已验收**。
+**截图未拍不等于功能未写，也不等于 UI 已验收。**
 
 ---
 
@@ -227,6 +284,10 @@
 | 「发布需验证」 | `releases.py` `ReleaseBlocked` + `test_release.py` |
 | 「评测不污染」 | `CasePrompt` / holdout hash / `test_eval_runner.py` |
 | 「反馈不改共享语义」 | `test_feedback.py` must-test：共享目录 hash 不变 |
+| 「改口径要走治理」 | `caliber_governance.py` 候选→评测→激活→回滚；`test_caliber_release.py` |
+| 「口径卡写了排除 ≠ 排除生效了」 | `test_caliber_excludes.py`（22,000,000→21,500,000→22,000,000） |
+| 「跨版本不可比就不给差值」 | `drift.py` `DriftWarning.blocks_comparison` |
+| 「检索参数是扫出来的不是拍脑袋」 | `rag-retrieval-tuning.md`（29 点网格，全部行含更差的行） |
 | 「场景是 fixture 不是全量验收」 | `task-S01-S10-report.md` coverage matrix |
 | 「我知道没做完什么」 | 本文 §7 + `acceptance-matrix.md` + `interview-demo.md` 失败边界 |
 
@@ -234,13 +295,15 @@
 
 ## 7. 边界声明（引用本文即视为已知）
 
-1. **不宣称** ChatBI 40 题 / RAG 36 题评测得分——该题库未建；现有 5+6 为 fixture。
-2. **不宣称** 生产 embedding 或生产 RAG 质量——默认 `hash-v1` 明确标注非生产。
-3. **不宣称** 全量 S01–S10 业务场景质量验收——当前为 fixture 层 + toy-lifecycle-v1 演示集；S10 无事件 fixture。
-4. 发布门禁 HTTP **已挂载**（`test_admin_config_api.py` 401/403/200）；`EvaluationStore.validate` 仍为 always-pass **演示桩**。
+1. **embedding 是 `hash-v1` 本地兜底（128 维），不是生产 embedding** —— E0 优于 E2 是因为 dense 腿是噪声，**结论不能推广到真 embedding 场景**。
+2. **不宣称** 生产 RAG 质量 —— 无并发压测、无真实用户反馈规模。
+3. **不宣称** 全量 S01–S10 业务场景质量验收 —— 当前为 fixture 层；S10 无事件 fixture。
+4. **不宣称** 「参数扫描证明 E2 一定比 E0 好」 —— 本仓库实测结论恰恰相反，且已记录原因（dense 腿噪声 + 小语料）。
 5. 演示数据为**虚构**制度与合成业务数据；不构成法律/财务意见。
-6. 截图已归档；人工验收以 2026-10-23 代理签核为过渡记录，本人实操签字前仍不得宣称「验收全部通过」。
-7. 前端 `vite build` 成功只证明可构建，**不**等于 UI/交互验收通过。
+6. **本人实操签核 / 学习 50 单元 / 模拟面试三项未做** —— AI 不能代签，`verify-delivery.ps1` 永久标 PENDING。
+7. 截图已归档；人工验收以 2026-10-23 代理签核为过渡记录，本人实操签字前仍不得宣称「验收全部通过」。
+8. 前端 `vite build` 成功只证明可构建，**不**等于 UI/交互验收通过。
+9. 检索网格是 **29 个可区分配置**（去重后），不是「32 个」也不是「31 个」—— 报告里的数字以 `rag-retrieval-tuning.md` §1 为准。
 
 ---
 
@@ -250,29 +313,37 @@
 reports/
   environment.json          ✅ 环境探针
   interview-demo.md         ✅ 演示脚本（T24）
-  evidence-index.md         ✅ 本文件（T24 建，T18 刷新）
-  acceptance-matrix.md      ✅ 验收矩阵（T18）
+  evidence-index.md         ✅ 本文件（T24 建，2026-11-08 刷新）
+  acceptance-matrix.md      ✅ 验收矩阵（T18，2026-11-08 刷新）
   manual-ui-2026-10-23.md   ✅ 代理签核记录（有条件通过；D-01/D-02 已修）
   manual-ui.md              ⬜ 人工验收模板（T24，保留）
-  trajectories/             ✅ 真模型轨迹 3 份 + run-summary.json（T23）
-  screenshots/              ⬜ PENDING
+  trajectories/             ✅ 真模型轨迹 6 份 + run-summary.json
+  screenshots/              ✅ 16 张
+  rag-retrieval-tuning.md   ✅ 检索网格报告（29 点，2026-11-08 复核）
+  rag-chunking-tuning.md    ✅ 切片策略报告（13 点）
+  knowledge-health-baseline.md ✅ 知识库体检基线（13 指标）
+  eval/                     ✅ 真模型运行 JSON（dev/holdout/rag）+ 网格原始数据
 assets/
-  catalogs/metrics-v1.yaml  ✅ M01–M21
-  catalogs/server-policy.yaml ✅ 发布策略
+  catalogs/metrics-v1.yaml  ✅ 21 个指标 / 5 个主题域
   reviewed-corpus/*.md      ✅ 九类制度
   scenario-configs/retail-v1.json ✅ S01–S10 清单
 eval/
-  dev_cases.json            ✅ 5 例
-  holdout_cases.json        ✅ 6 例（无明文答案）
+  dev_cases.json            ✅ 40 例
+  holdout_cases.json        ✅ 20 例（无明文答案）
   holdout_hashes.json       ✅ 答案哈希
-backend/tests/              ✅ 300 tests passed
+  rag_dev_cases.json        ✅ 36 例（27 可答 + 9 拒答，42 gold chunk）
+backend/tests/              ✅ 88 个测试文件 / 1042 tests passed
+frontend/src/               ✅ 16 个测试文件 / 107 vitest passed
 scripts/
   acceptance-smoke.ps1      ✅ 验收冒烟（T18：pytest + 可选探针）
   verify-core.ps1           ✅ 确定性回归
+  verify-delivery.ps1       ✅ 交付自检（T18 新增）
   start-local.ps1           ✅ 本机 API
   probe-environment.ps1     ✅ 环境探针
   probe-model.ps1           ✅ 真模型探针
   probe-trajectories.ps1    ✅ 真模型轨迹
+  tune_retrieval.py         ✅ 检索网格（29 点）
+  tune_chunking.py          ✅ 切片网格（13 点）
 ```
 
 （完）
