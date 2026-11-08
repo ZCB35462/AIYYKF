@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "../../app/Badge";
 import { CaliberCard } from "../../app/CaliberCard";
+import { DataProductCard } from "../../app/DataProductCard";
 import { DomainNav } from "./domainNavView";
 import type { DomainIndex } from "./domainNav";
 import { ChartCard, ChartKindSwitch } from "../../app/ChartCard";
@@ -1624,6 +1625,11 @@ export function AnalysisPage() {
                   }}
                 />
               )}
+
+              {/* T42b 数据产品契约卡：这个数从哪来、什么口径版本、过了哪些门禁 */}
+              {view.data_products && view.data_products.length ? (
+                <DataProductCard products={view.data_products} />
+              ) : null}
 
               {/* T33 口径卡：答案卡上的口径来自后端结构化投影（带版本号），
                   不是模型写的自由文本。放在图表之后、关键发现之前 —— 

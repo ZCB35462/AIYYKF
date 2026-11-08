@@ -72,6 +72,8 @@ export interface AnalysisResultView {
   // T33
   metric_versions?: Record<string, string>;
   caliber?: CaliberCitation[];
+  // T42b: 数据产品契约（口径版本 / 质量门禁 / 新鲜度）
+  data_products?: DataProductSummary[];
 }
 
 // Normalized chart projection from /api/analysis/query (backend owns numbers).
@@ -118,6 +120,24 @@ export interface DriftWarningView {
   migration_note: string;
   blocks_comparison: boolean;
   options: Array<{ key: string; label: string; recommended: boolean }>;
+}
+
+// T42b 数据产品契约摘要（答案卡挂载）。
+export interface DataProductSummary {
+  id: string;
+  name: string;
+  domain: string;
+  layer: string;
+  serving_table: string;
+  grain: string;
+  metric_count: number;
+  metrics: string[];
+  consumers: string[];
+  freshness: string;
+  caliber_version: string;
+  // T32: 契约声明它服务的全部口径版本
+  caliber_versions?: string[];
+  quality_gate: string[];
 }
 
 export interface ToolSummary {

@@ -65,6 +65,9 @@ class DataProductContract:
     freshness: str = ""
     quality_gate: tuple[str, ...] = ()
     caliber_version: str = ""
+    # T32: 契约要声明它服务的**全部**口径版本 —— 一张只写 1.0.0 的卡，
+    # 却在服务表里躺着 2.0.0 的行，那是在骗下游。
+    caliber_versions: tuple[str, ...] = ()
     access: str = ""
     unit: str = ""
 
@@ -99,6 +102,7 @@ class DataProduct:
             "consumers": list(self.consumers),
             "freshness": self.contract.freshness,
             "caliber_version": self.contract.caliber_version,
+            "caliber_versions": list(self.contract.caliber_versions),
             "quality_gate": list(self.contract.quality_gate),
         }
 
@@ -111,6 +115,7 @@ class DataProduct:
                 "freshness": self.contract.freshness,
                 "quality_gate": list(self.contract.quality_gate),
                 "caliber_version": self.contract.caliber_version,
+                "caliber_versions": list(self.contract.caliber_versions),
                 "access": self.contract.access,
                 "unit": self.contract.unit,
             },
@@ -156,6 +161,9 @@ def _load_contract(raw: Any) -> DataProductContract:
         freshness=str(raw.get("freshness") or ""),
         quality_gate=tuple(str(x) for x in (raw.get("quality_gate") or ())),
         caliber_version=str(raw.get("caliber_version") or ""),
+        caliber_versions=tuple(
+            str(x) for x in (raw.get("caliber_versions") or ())
+        ),
         access=str(raw.get("access") or ""),
         unit=str(raw.get("unit") or ""),
     )
@@ -167,6 +175,8 @@ def load_data_products(
     known_metrics: set[str] | None = None,
     known_rules: set[str] | None = None,
     known_versions: set[str] | None = None,
+    # T32: 指标 → 它实际服务的口径版本集合。用来校验契约有没有漏声明版本。
+    metric_versions: dict[str, set[str]] | None = None,
     strict: bool = True,
 ) -> DataProductRegistry:
     """Load the data product cards.
@@ -220,6 +230,23 @@ def load_data_products(
             if product.contract.caliber_version not in known_versions:
                 violations.append(
                     ContractViolation(pid, "口径版本", product.contract.caliber_version)
+                )
+        # T32: 声明的版本集合必须真实存在。
+        for version in product.contract.caliber_versions:
+            if known_versions is not None and version not in known_versions:
+                violations.append(ContractViolation(pid, "口径版本", version))
+        # T32: 漏声明版本 = 契约在骗下游。
+        # 卡上写 1.0.0，但服务表里还躺着 2.0.0 的行 —— 下游按契约理解就会算错。
+        if metric_versions is not None:
+            served: set[str] = set()
+            for mid in product.metrics:
+                served |= metric_versions.get(mid, set())
+            declared = set(product.contract.caliber_versions)
+            if product.contract.caliber_version:
+                declared.add(product.contract.caliber_version)
+            for missing in sorted(served - declared):
+                violations.append(
+                    ContractViolation(pid, "未声明的口径版本", missing)
                 )
         if violations:
             if strict:

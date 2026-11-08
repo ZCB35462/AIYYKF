@@ -36,7 +36,10 @@ data_products:
         - QR-AMT-002
         - QR-DUP-004
         - QR-CAL-008
+      # 这张卡同时服务 M01/M04/M05/M06（单版本）与 M02/M03（两版口径链）——
+      # 契约必须把两版都写出来，只写 1.0.0 就是在骗下游。
       caliber_version: "1.0.0"
+      caliber_versions: ["1.0.0", "2.0.0"]
       access: 按 region_code 数据范围隔离
       unit: 分（展示层 ÷100 为元）
     consumers:
@@ -63,6 +66,7 @@ data_products:
         - QR-TRF-006
         - QR-CAL-008
       caliber_version: "1.0.0"
+      caliber_versions: ["1.0.0"]
       access: 按 region_code 数据范围隔离
       unit: 件
     consumers:
@@ -88,6 +92,7 @@ data_products:
         - QR-QTY-005
         - QR-CAL-008
       caliber_version: "1.0.0"
+      caliber_versions: ["1.0.0"]
       access: 按 region_code 数据范围隔离
       unit: 件
     consumers:
@@ -114,6 +119,7 @@ data_products:
         - QR-PART-007
         - QR-CAL-008
       caliber_version: "1.0.0"
+      caliber_versions: ["1.0.0"]
       access: 按 region_code 数据范围隔离
       unit: 件
     consumers:

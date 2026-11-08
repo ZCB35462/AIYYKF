@@ -174,6 +174,116 @@ def test_non_strict_mode_drops_the_bad_card_instead_of_raising(tmp_path: Path) -
     assert "dp-good" in reg.products
 
 
+# --- T32：契约必须声明它服务的全部口径版本 --------------------------------
+
+
+def test_every_product_declares_every_caliber_version_it_serves(catalog, rules) -> None:
+    """漏声明口径版本 = 契约在骗下游。
+
+    卡上写 1.0.0，但服务表里还躺着 2.0.0 的行 ——
+    下游按契约理解口径，就会拿旧口径去解释新口径的数据。
+    """
+    metric_versions = {
+        mid: {v.semver for v in m.versions} for mid, m in catalog.metrics.items()
+    }
+    known_versions = {v for s in metric_versions.values() for v in s}
+    reg = load_data_products(
+        known_metrics=set(catalog.metrics),
+        known_rules=set(rules.rules),
+        known_versions=known_versions,
+        metric_versions=metric_versions,
+        strict=True,
+    )
+    for pid, product in reg.products.items():
+        served: set[str] = set()
+        for mid in product.metrics:
+            served |= metric_versions.get(mid, set())
+        declared = set(product.contract.caliber_versions)
+        if product.contract.caliber_version:
+            declared.add(product.contract.caliber_version)
+        assert served <= declared, (pid, sorted(served - declared))
+
+
+def test_a_product_that_omits_a_version_is_rejected(tmp_path, catalog, rules) -> None:
+    """故意写一张漏声明版本的卡 —— 必须被拒。"""
+    import yaml
+
+    payload = {
+        "version": "v1",
+        "data_products": [
+            {
+                "id": "dp-liar",
+                "name": "漏声明版本的卡",
+                "domain": "营销域/支付",
+                "layer": "ads",
+                "serving_table": "ads_cash_metric",
+                "grain": "business_date",
+                "metrics": ["M02"],
+                "contract": {
+                    "freshness": "T+1",
+                    "quality_gate": ["QR-REF-001"],
+                    # 只声明 1.0.0，但 M02 实际服务 1.0.0 与 2.0.0
+                    "caliber_version": "1.0.0",
+                },
+            }
+        ],
+    }
+    target = tmp_path / "liar.yaml"
+    target.write_text(yaml.safe_dump(payload, allow_unicode=True), encoding="utf-8")
+    metric_versions = {
+        mid: {v.semver for v in m.versions} for mid, m in catalog.metrics.items()
+    }
+    with pytest.raises(ContractViolation) as exc:
+        load_data_products(
+            target,
+            known_metrics=set(catalog.metrics),
+            known_rules=set(rules.rules),
+            known_versions={v for s in metric_versions.values() for v in s},
+            metric_versions=metric_versions,
+            strict=True,
+        )
+    assert "未声明的口径版本" in str(exc.value)
+
+
+def test_a_declared_version_that_does_not_exist_is_rejected(tmp_path, catalog, rules) -> None:
+    """承诺了不存在的版本 —— 同样是骗人的契约。"""
+    import yaml
+
+    payload = {
+        "version": "v1",
+        "data_products": [
+            {
+                "id": "dp-fake",
+                "name": "承诺不存在的版本",
+                "domain": "营销域/支付",
+                "layer": "ads",
+                "serving_table": "ads_cash_metric",
+                "grain": "business_date",
+                "metrics": ["M01"],
+                "contract": {
+                    "freshness": "T+1",
+                    "quality_gate": ["QR-REF-001"],
+                    "caliber_version": "9.9.9",
+                },
+            }
+        ],
+    }
+    target = tmp_path / "fake.yaml"
+    target.write_text(yaml.safe_dump(payload, allow_unicode=True), encoding="utf-8")
+    metric_versions = {
+        mid: {v.semver for v in m.versions} for mid, m in catalog.metrics.items()
+    }
+    with pytest.raises(ContractViolation):
+        load_data_products(
+            target,
+            known_metrics=set(catalog.metrics),
+            known_rules=set(rules.rules),
+            known_versions={v for s in metric_versions.values() for v in s},
+            metric_versions=metric_versions,
+            strict=True,
+        )
+
+
 # --- 跨消费者口径一致性 ---------------------------------------------------
 
 

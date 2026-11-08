@@ -699,10 +699,16 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         known_versions = {
             v.semver for m in cat.metrics.values() for v in m.versions
         }
+        # T32: 指标 → 它实际服务的口径版本集合。
+        # 契约漏声明版本就是骗下游，必须挡住。
+        metric_versions = {
+            mid: {v.semver for v in m.versions} for mid, m in cat.metrics.items()
+        }
         return load_data_products(
             known_metrics=set(cat.metrics),
             known_rules=set(rules.rules),
             known_versions=known_versions,
+            metric_versions=metric_versions,
             strict=True,
         )
 
