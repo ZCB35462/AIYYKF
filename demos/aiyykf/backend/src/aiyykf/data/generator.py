@@ -548,11 +548,66 @@ def _retail_demo_rows() -> tuple[list[tuple], list[tuple]]:
     return inv, cash
 
 
+def _retail_excludes_rows() -> tuple[list[tuple], list[tuple]]:
+    """retail-excludes-v1（T32/T34）：演示故事 + **可被口径排除的测试订单**。
+
+    这个模板存在的唯一理由：让"排除项生效"从一句空话变成一个能算的数。
+
+    **没有可排除的行，"excludes 生效"就无从证明。**
+    所以这里造一份和 retail-demo-v1 同样的故事，**额外加上**
+    source_ref 以 "test-" 开头的测试订单：
+
+    - 2026-01 测试单支付：300,000 分（3 单）
+    - 2026-02 测试单支付：200,000 分（2 单）
+
+    指标目录里 M01/M02/M04 的 ``exclude_source_prefixes: ["test-"]``
+    会把它们排掉 —— 于是「同一批事件，排除前后两个数」能当场对出来。
+
+    金额写死，不参与随机拆分，**好让 oracle 手算**。
+    """
+    inv, cash = _retail_demo_rows()
+
+    extra: list[tuple] = []
+    for i, amt in enumerate((100_000, 100_000, 100_000)):
+        extra.append(
+            (
+                f"e-test-ord-t0{i + 1:02d}",
+                "payment",
+                amt,
+                f"2026-01-{10 + i:02d}T09:00:00",
+                f"test-ord-t0{i + 1:02d}",
+                "CN-EAST",
+                "online",
+                "BR-E1",
+                "ALL",
+                "SKU-A01",
+            )
+        )
+    for i, amt in enumerate((100_000, 100_000)):
+        extra.append(
+            (
+                f"e-test-ord-t1{i + 1:02d}",
+                "payment",
+                amt,
+                f"2026-02-{10 + i:02d}T09:00:00",
+                f"test-ord-t1{i + 1:02d}",
+                "CN-EAST",
+                "online",
+                "BR-E1",
+                "ALL",
+                "SKU-A01",
+            )
+        )
+
+    return inv, cash + extra
+
+
 # template_version -> row builder. "toy-v1" is the GeneratorConfig default alias.
 _ROW_BUILDERS: dict[str, Callable[[], tuple[list[tuple], list[tuple]]]] = {
     "toy-v1": _toy_rows,
     "toy-lifecycle-v1": _toy_rows,
     "retail-demo-v1": _retail_demo_rows,
+    "retail-excludes-v1": _retail_excludes_rows,
     "S01-normal": _s01_rows,
     "S02-stockout": _s02_rows,
     "S03-cross-period-refund": _s03_rows,

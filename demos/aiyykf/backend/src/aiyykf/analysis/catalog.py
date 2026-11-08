@@ -70,6 +70,10 @@ class MetricDef:
     refresh: str = ""
     # 口径版本链（T32）。旧 YAML（无 versions 段）自动包装为单版本 1.0.0。
     versions: tuple[MetricVersion, ...] = ()
+    # T32/T34：结构化排除项 —— **可执行**的口径约束。
+    # 与 caliber.excludes（说明性文本）不同，这里是能编译成 SQL 的条款。
+    # 支持的键：exclude_event_types / exclude_source_prefixes / exclude_channel。
+    excludes_rules: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     @property
     def domains(self) -> tuple[str, ...]:
@@ -263,6 +267,37 @@ def _load_versions(raw: dict[str, Any], metric_id: str) -> tuple[MetricVersion, 
     return tuple(ordered)
 
 
+# T32/T34：可执行的口径排除条款。
+# **只有列在这里的键会被读取** —— 目录里写别的键不会静默生效，
+# 也不会静默被忽略（拼错键会在这里被发现）。
+EXCLUDES_RULE_KEYS = (
+    "exclude_event_types",
+    "exclude_source_prefixes",
+    "exclude_channel",
+)
+
+
+def _load_excludes_rules(raw: dict[str, Any]) -> dict[str, tuple[str, ...]]:
+    """Parse the structured (executable) exclusion clauses of one metric.
+
+    The catalog may carry a ``caliber.excludes_rules`` block. Only the
+    whitelisted keys are read, and each value becomes a tuple of strings.
+    """
+    caliber = raw.get("caliber") or {}
+    if not isinstance(caliber, dict):
+        return {}
+    block = caliber.get("excludes_rules")
+    if not isinstance(block, dict):
+        return {}
+    out: dict[str, tuple[str, ...]] = {}
+    for key in EXCLUDES_RULE_KEYS:
+        values = block.get(key)
+        if not values:
+            continue
+        out[key] = tuple(str(v) for v in values)
+    return out
+
+
 def load_catalog(path: Path | str) -> MetricCatalog:
     data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     metrics: dict[str, MetricDef] = {}
@@ -291,6 +326,7 @@ def load_catalog(path: Path | str) -> MetricCatalog:
             refresh=str(raw.get("refresh") or ""),
             # —— T32 口径版本链 ——
             versions=_load_versions(raw, mid),
+            excludes_rules=_load_excludes_rules(raw),
         )
     domain_gov: dict[str, dict[str, str]] = {}
     for domain, gov in (data.get("domain_gov") or {}).items():

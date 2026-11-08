@@ -20,6 +20,14 @@ RETAIL_V1 = ASSETS_ROOT / "retail-v1.json"
 
 # Hand-computed constants (qty units / amount cents). Only non-isolated fixtures.
 EXPECTED_TOTALS: dict[str, dict[str, int]] = {
+    # T32/T34：演示故事 + 500,000 分测试订单。
+    # 净现金比 retail-demo-v1 多 500,000 —— 那正是测试订单的金额。
+    # （retail-demo-v1 不在 EXPECTED_TOTALS 里 —— 它的总数由 test_dim_tables 等断言）
+    "retail-excludes-v1": {
+        "physical_units": 80,
+        "net_cash_cents": 18500000,
+        "in_transit_units": 0,
+    },
     "toy-lifecycle-v1": {
         "physical_units": 14,
         "net_cash_cents": 20000,

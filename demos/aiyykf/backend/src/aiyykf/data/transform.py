@@ -55,6 +55,12 @@ class CaliberRules:
     version_by_metric_date: dict[str, dict[str, str]] = field(default_factory=dict)
     # 口径版本链本体（指标 -> 版本列表）。T32 从指标目录加载。
     version_chain: tuple[Any, ...] = ()
+    # T34/T32：结构化排除项。
+    # 形如 {"M01": {"exclude_source_prefixes": ("test-",)}}。
+    # **excludes 文本本身不可执行** —— 「测试订单」这句话没法编译成 SQL。
+    # 所以口径卡里除了说明性文本，还要有**结构化条款**；
+    # 这一层负责把结构化条款变成 ADS 层的 WHERE 条件。
+    excludes_rules: dict[str, dict[str, Any]] = field(default_factory=dict)
 
 
 @dataclass
@@ -252,7 +258,18 @@ def caliber_rules_from_catalog(
             return CaliberRules(refund_attribution=refund_attribution)
 
     version_by_metric_date: dict[str, dict[str, str]] = {}
+    excludes_rules: dict[str, dict[str, Any]] = {}
     for metric_id, metric in catalog.metrics.items():
+        # T32/T34：结构化排除项从目录读。
+        # **说明性 excludes 文本不可执行** —— 「测试订单」没法编译成 SQL。
+        # 只有带结构化条款的那些才是可执行的约束。
+        structured = getattr(metric, "excludes_rules", None) or {}
+        if structured:
+            excludes_rules[metric_id] = {
+                k: tuple(str(x) for x in (structured.get(k) or ()))
+                for k in _EXCLUDES_RULE_KEYS
+                if structured.get(k)
+            }
         if not metric.versions:
             continue
         mapping: dict[str, str] = {}
@@ -266,6 +283,7 @@ def caliber_rules_from_catalog(
     return CaliberRules(
         refund_attribution=refund_attribution,
         version_by_metric_date=version_by_metric_date,
+        excludes_rules=excludes_rules,
     )
 
 
@@ -337,7 +355,8 @@ _DWS_CASH_SQL = """
                    ?,
                    COALESCE(@@AGG@@, 0),
                    COUNT(*)
-            FROM dwd_cash_fact
+            FROM dwd_cash_fact f
+            WHERE 1=1@@EXCL@@
             GROUP BY business_date, region_code, channel, branch_code, store_code, sku_code
 """
 
@@ -366,6 +385,7 @@ _ADS_CASH_SQL = """
        COUNT(*),
        @@VERSION@@
             FROM dwd_cash_fact f
+            WHERE 1=1@@EXCL@@
             GROUP BY 1, 2, f.region_code, f.channel, f.branch_code, f.store_code, f.sku_code
 """
 
@@ -380,16 +400,80 @@ _ADS_INVENTORY_SQL = """
             GROUP BY 2, region_code, sku_id, location_id
 """
 
-def build_dws(conn: sqlite3.Connection) -> LayerCounts:
+# --- T32/T34：结构化 excludes -> ADS 层 WHERE -----------------------------
+
+# **excludes 文本不可执行** —— 「测试订单」这四个字没法编译成 SQL。
+# 所以口径卡除了说明性文本，还需要**结构化条款**；这一层把结构化条款
+# 变成 ADS 层的过滤条件。
+#
+# **为什么落在 ADS 而不是查询层**：
+# ADS 是口径的唯一出口（见 build_ads 的注释）。
+# 在查询层过滤意味着「同一个数在 ADS 里是全量、查出来才少」——
+# 那口径就没在数据里生效，只是被查询藏起来了。
+# 在 ADS 过滤，重算后数就变了，**口径变更的物理痕迹落在数据里**。
+
+# 支持的结构化条款（**只有这两种** —— 加新条款要同时改目录的白名单）：
+#   exclude_event_types: tuple[str, ...] —— 排除这些 event_type 的行
+#   exclude_source_prefixes: tuple[str, ...] —— 排除 source_ref 前缀匹配的行
+
+_EXCLUDES_RULE_KEYS = (
+    "exclude_event_types",
+    "exclude_source_prefixes",
+)
+
+
+def _exclusion_expression(
+    metric_id: str,
+    rules: "CaliberRules",
+) -> str:
+    """The WHERE fragment that applies this metric`s structured excludes.
+
+    Returns ``""`` when there is nothing to exclude.
+
+    **Everything here comes from the metric catalog, never from a user** —
+    literals are escaped by :func:`_sql_literal`, which rejects anything
+    that could break out of the string.
+    """
+    rule = (rules.excludes_rules or {}).get(metric_id) or {}
+    if not rule:
+        return ""
+
+    conds: list[str] = []
+
+    event_types = tuple(str(x) for x in (rule.get("exclude_event_types") or ()))
+    if event_types:
+        literals = ", ".join(_sql_literal(x) for x in event_types)
+        conds.append(f"f.event_type NOT IN ({literals})")
+
+    prefixes = tuple(str(x) for x in (rule.get("exclude_source_prefixes") or ()))
+    if prefixes:
+        # 每个前缀一个 NOT LIKE —— 前缀不是等值，不能合成一个 IN。
+        for prefix in prefixes:
+            conds.append(f"f.source_ref NOT LIKE {_sql_literal(prefix + chr(37))}")
+
+    if not conds:
+        return ""
+    return " AND " + " AND ".join(conds)
+
+
+def build_dws(conn: sqlite3.Connection, rules: "CaliberRules | None" = None) -> LayerCounts:
     """轻度汇总：按 (业务日期 × 维度组合 × 指标) 预聚合。
 
     这是"减少重复扫描"的物理体现 —— 维度组合是有限的，查询时优先命中预聚合。
+
+    T32/T34：结构化排除项在这里**也要生效** ——
+    DWS 是 ADS 的预聚合形态，两者必须对得上。
+    只在 ADS 排除的话，DWS 与 ADS 会因口径排除而永久对不齐，
+    那条"同一粒度上 DWS 与 ADS 一致"的不变量就成了假命题。
     """
+    rules = rules or CaliberRules()
     conn.execute("DELETE FROM dws_cash_daily_dim")
     conn.execute("DELETE FROM dws_inventory_daily_dim")
 
     for metric_id, agg in _CASH_DWS_METRICS:
-        conn.execute(_sql(_DWS_CASH_SQL, agg), (metric_id,))
+        sql = _sql(_DWS_CASH_SQL, agg)
+        sql = sql.replace("@@EXCL@@", _exclusion_expression(metric_id, rules))
+        conn.execute(sql, (metric_id,))
 
     for metric_id, agg in _INVENTORY_DWS_METRICS:
         conn.execute(_sql(_DWS_INVENTORY_SQL, agg), (metric_id,))
@@ -452,6 +536,9 @@ def build_ads(conn: sqlite3.Connection, rules: CaliberRules) -> LayerCounts:
         sql = _sql(_ADS_CASH_SQL, agg)
         sql = sql.replace("@@ATTRIB@@", attrib)
         sql = sql.replace("@@VERSION@@", version_expr)
+        # T32/T34：结构化 excludes 落到 ADS 的 WHERE ——
+        # **口径在数据里生效**，而不是在查询层被藏起来。
+        sql = sql.replace("@@EXCL@@", _exclusion_expression(metric_id, rules))
         conn.execute(sql, (metric_id, rules.refund_attribution))
 
     for metric_id, agg in _INVENTORY_DWS_METRICS:
@@ -479,7 +566,7 @@ def build_all(
     counts = LayerCounts()
     ods = load_ods(conn)
     dwd = build_dwd(conn, rules)
-    dws = build_dws(conn)
+    dws = build_dws(conn, rules)
     ads = build_ads(conn, rules)
     counts.ods_cash = ods.ods_cash
     counts.ods_inventory = ods.ods_inventory
@@ -500,7 +587,7 @@ def rebuild_ads(conn: sqlite3.Connection, rules: CaliberRules | None = None) -> 
     """
     rules = rules or CaliberRules()
     dwd = build_dwd(conn, rules)
-    dws = build_dws(conn)
+    dws = build_dws(conn, rules)
     ads = build_ads(conn, rules)
     counts = LayerCounts()
     counts.dwd_cash = dwd.dwd_cash

@@ -34,6 +34,16 @@ metrics:
         - 支付失败订单
         - 测试订单
         - 内部员工订单
+      # T32/T34：**可执行**的排除项。
+      # 上面那段 excludes 是给人和模型看的说明；这里是编译成 SQL 的约束。
+      # 只写得出「测试订单」这四个字是没用的 —— 得能落到 WHERE 上。
+      #
+      # source_ref 以 test- 开头的订单是测试单，**不计入本指标**。
+      # 排除发生在 ADS 层（口径的唯一出口）—— 重算后数就变了，
+      # 而不是查出来才少。
+      excludes_rules:
+        exclude_source_prefixes:
+          - "test-"
       unit: 分（存储），展示层除 100 转元
       grain_note: transaction，按支付发生期归属
       dedup_rule: 同一 source_ref 只计一次；退款单不计入本指标
@@ -69,6 +79,10 @@ metrics:
         - 退款失败
         - 测试订单退款
         - 内部员工订单退款
+      # T32/T34：**可执行**的排除项 —— 与 M01 同一套测试单排除。
+      excludes_rules:
+        exclude_source_prefixes:
+          - "test-"
       unit: 分（存储），展示层除 100 转元
       grain_note: transaction，按退款发生期归属
       dedup_rule: 同一 source_ref 只计一次；退款单与原支付单不得互相冲抵
@@ -234,6 +248,10 @@ metrics:
         - 未支付订单
         - 支付失败订单
         - 全额退款订单（订单已发生支付但已清退，由 M03 体现）
+      # T32/T34：**可执行**的排除项 —— 与 M01 同一套测试单排除。
+      excludes_rules:
+        exclude_source_prefixes:
+          - "test-"
       unit: 单
       grain_note: transaction，按支付发生期归属
       dedup_rule: 按 source_ref（订单号）去重

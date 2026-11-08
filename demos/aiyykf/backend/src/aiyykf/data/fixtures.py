@@ -53,6 +53,12 @@ SCENARIOS: dict[str, ScenarioSpec] = {
             tags=("demo", "channel"),
         ),
         _spec(
+            "retail-excludes-v1",
+            "零售演示故事 + 可被口径排除的测试订单（test- 前缀 500,000 分）",
+            seed=2,
+            tags=("demo", "excludes"),
+        ),
+        _spec(
             "toy-lifecycle-v1",
             "全流程手算金标准：物理14件/净现金20000分",
             seed=1,

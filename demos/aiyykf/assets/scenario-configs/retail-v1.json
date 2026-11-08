@@ -25,6 +25,20 @@
       }
     },
     {
+      "id": "retail-excludes-v1",
+      "title": "retail-excludes-v1 零售演示故事 + 可被口径排除的测试订单",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "retail-excludes-v1",
+      "summary": "与 retail-demo-v1 同一故事，另加 source_ref 以 test- 开头的测试订单共 500000 分（1月300000、2月200000）；指标目录 M01/M02/M04 的 exclude_source_prefixes 把它排掉，用于证明「口径排除真的改变数字」",
+      "expect": {
+        "physical_units": 80,
+        "net_cash_cents": 18500000,
+        "in_transit_units": 0
+      },
+      "caliber_excludes_note": "净现金 18500000 比演示故事的 18000000 多 500000 —— 那多出来的正是测试订单；口径排除后 M01/M02/M04 的 ADS 数值回到演示故事口径"
+    },
+    {
       "id": "toy-lifecycle-v1",
       "title": "toy-lifecycle-v1 全流程手算金标准",
       "isolated": false,
