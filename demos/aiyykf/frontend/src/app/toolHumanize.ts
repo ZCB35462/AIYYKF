@@ -1,6 +1,8 @@
 // Humanize agent tool summaries for business users: parse the controlled
 // tool JSON into one short Chinese line; raw JSON stays behind a <details>.
 
+import { parseToolSummary } from "../features/analysis/toolSummary";
+
 export interface HumanizedTool {
   tone: "ok" | "error" | "neutral";
   action: string;
@@ -60,20 +62,20 @@ function describeQuery(obj: Record<string, unknown>): string {
 }
 
 // Backend truncates long summaries, so JSON.parse often fails. Fall back to
-// regex extraction over the truncated text — enough for status/metrics/totals.
+// the shared salvage (same rule as the canvas: a summary is either valid
+// JSON or it is not - and a cut one still carries the facts).
 function describeQueryLoose(raw: string): { detail: string; tone: HumanizedTool["tone"] } {
-  const statusMatch = raw.match(/"status":\s*"(\w+)"/);
-  const status = statusMatch ? statusMatch[1] : "";
-  const ids = [...raw.matchAll(/"(M\d{2})"/g)].map((m) => m[1]);
+  const facts = parseToolSummary(raw);
+  const status = facts ? facts.status : "";
+  const ids = facts ? facts.metricIds : [];
   const names = [...new Set(ids)].map((id) => METRIC_SHORT[id] || id).join("、");
-  const totals = [...raw.matchAll(/"(M\d{2})":\s*(-?\d+)/g)];
-  const startMatch = raw.match(/"start":\s*"(\d{4}-\d{2})/);
-  const endMatch = raw.match(/"end":\s*"(\d{4}-\d{2})/);
-  const window =
-    startMatch && endMatch ? `${startMatch[1]} ~ ${endMatch[1].slice(5)}` : "";
+  const totals = facts ? Object.entries(facts.totals) : [];
+  const s = facts?.period?.start ? facts.period.start.slice(0, 7) : "";
+  const e = facts?.period?.end ? facts.period.end.slice(0, 7) : "";
+  const window = s && e ? `${s} ~ ${e.slice(5)}` : "";
   if (status === "completed" && totals.length) {
     const parts = totals.map(
-      ([, id, cents]) => `${METRIC_SHORT[id] || id} ${fmtCents(Number(cents))}`
+      ([id, cents]) => `${METRIC_SHORT[id] || id} ${fmtCents(Number(cents))}`
     );
     return {
       detail: `查得${names || "指标"}${window ? `（${window}）` : ""}：${parts.join("，")}`,

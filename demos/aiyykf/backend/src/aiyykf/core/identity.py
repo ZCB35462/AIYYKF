@@ -7,6 +7,7 @@ import hmac
 import os
 import secrets
 import sqlite3
+import threading
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -117,11 +118,30 @@ def _decode_set(raw: str) -> frozenset[str]:
 
 
 class AccountStore:
-    """SQLite-backed accounts/sessions (app_state.sqlite)."""
+    """SQLite-backed accounts/sessions (app_state.sqlite).
+
+    **线程安全**：本 store 全程只开一条连接，而 FastAPI 的同步端点跑在
+    anyio 线程池里 —— 同一个连接被多个线程同时用，sqlite3 会抛
+    "InterfaceError: bad parameter or other API misuse"，
+    或者让 row["col"] 取到半截数据（"IndexError: tuple index out of range"）。
+
+    2026-11-08 实测复现：
+    - 8 线程 × 200 次 identity_for_session -> 532 次异常
+      （InterfaceError 312 + IndexError 220）
+    - 同 6 个查询并发打到 HTTP 层 -> 5 个失败（403/500/401）
+    - 同 6 个查询串行 -> 6 个全部 200
+
+    所以这里用一把 RLock 把所有连接访问串行化 ——
+    **不是**改成 thread-local 连接（那会让 sessions 表分裂成多份，
+    登录态互相看不见）。用 RLock 而不是 Lock：identity_for_session
+    会调 get_session / _load_identity / revoke_session，是重入的。
+    """
 
     def __init__(self, db_path: Path | str | None = None) -> None:
         self._db_path = Path(db_path) if db_path else None
         self._conn: sqlite3.Connection | None = None
+        # 连接是进程级共享资源 —— 所有访问都必须持锁。
+        self._lock = threading.RLock()
         if self._db_path is not None:
             self._open(self._db_path)
 
@@ -129,14 +149,15 @@ class AccountStore:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
-        self._conn.executescript(_SCHEMA)
-        # 轻量迁移：已有 threads 表补 dataset_id 列
-        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(threads)")}
-        if "dataset_id" not in cols:
-            self._conn.execute(
-                "ALTER TABLE threads ADD COLUMN dataset_id TEXT NOT NULL DEFAULT ''"
-            )
-        self._conn.commit()
+        with self._lock:
+            self._conn.executescript(_SCHEMA)
+            # 轻量迁移：已有 threads 表补 dataset_id 列
+            cols = {r[1] for r in self._conn.execute("PRAGMA table_info(threads)")}
+            if "dataset_id" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE threads ADD COLUMN dataset_id TEXT NOT NULL DEFAULT ''"
+                )
+            self._conn.commit()
 
     def _require_conn(self) -> sqlite3.Connection:
         if self._conn is None:
@@ -144,9 +165,10 @@ class AccountStore:
         return self._conn
 
     def close(self) -> None:
-        if self._conn is not None:
-            self._conn.close()
-            self._conn = None
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
 
     def seed_demo_accounts(self) -> None:
         demo = {
@@ -156,42 +178,44 @@ class AccountStore:
             "technical_reviewer": ("demo-tech", set(), set()),
             "permission_admin": ("demo-admin", {"*"}, set()),
         }
-        conn = self._require_conn()
-        for user_id, (password, data_scopes, doc_scopes) in demo.items():
-            caps = _expand_caps(user_id)
+        with self._lock:
+            conn = self._require_conn()
+            for user_id, (password, data_scopes, doc_scopes) in demo.items():
+                caps = _expand_caps(user_id)
+                conn.execute(
+                    """
+                    INSERT INTO accounts(user_id, password_hash, capabilities, data_scopes, doc_scopes, grant_revision)
+                    VALUES (?,?,?,?,?,1)
+                    ON CONFLICT(user_id) DO NOTHING
+                    """,
+                    (
+                        user_id,
+                        hash_password(password),
+                        _encode_set(frozenset(caps)),
+                        _encode_set(frozenset(data_scopes)),
+                        _encode_set(frozenset(doc_scopes)),
+                    ),
+                )
             conn.execute(
-                """
-                INSERT INTO accounts(user_id, password_hash, capabilities, data_scopes, doc_scopes, grant_revision)
-                VALUES (?,?,?,?,?,1)
-                ON CONFLICT(user_id) DO NOTHING
-                """,
-                (
-                    user_id,
-                    hash_password(password),
-                    _encode_set(frozenset(caps)),
-                    _encode_set(frozenset(data_scopes)),
-                    _encode_set(frozenset(doc_scopes)),
-                ),
+                "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('seeded_at', datetime('now'))"
             )
-        conn.execute(
-            "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('seeded_at', datetime('now'))"
-        )
-        conn.commit()
+            conn.commit()
 
     def _load_identity(self, user_id: str) -> Identity | None:
-        conn = self._require_conn()
-        row = conn.execute(
-            "SELECT * FROM accounts WHERE user_id=?", (user_id,)
-        ).fetchone()
-        if row is None:
-            return None
-        return Identity(
-            user_id=row["user_id"],
-            capabilities=_decode_set(row["capabilities"]),
-            data_scopes=_decode_set(row["data_scopes"]),
-            doc_scopes=_decode_set(row["doc_scopes"]),
-            grant_revision=row["grant_revision"],
-        )
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                "SELECT * FROM accounts WHERE user_id=?", (user_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            return Identity(
+                user_id=row["user_id"],
+                capabilities=_decode_set(row["capabilities"]),
+                data_scopes=_decode_set(row["data_scopes"]),
+                doc_scopes=_decode_set(row["doc_scopes"]),
+                grant_revision=row["grant_revision"],
+            )
 
     # ---- threads（/history 本人问答记录） ------------------------------------
 
@@ -207,46 +231,52 @@ class AccountStore:
         state: str,
         dataset_id: str = "",
     ) -> None:
-        conn = self._require_conn()
-        conn.execute(
-            """
-            INSERT INTO threads(thread_id, user_id, workspace, title, question, answer, state, dataset_id)
-            VALUES (?,?,?,?,?,?,?,?)
-            ON CONFLICT(thread_id) DO UPDATE SET
-                answer=excluded.answer, state=excluded.state, dataset_id=excluded.dataset_id
-            """,
-            (thread_id, user_id, workspace, title, question, answer, state, dataset_id),
-        )
-        conn.commit()
+        with self._lock:
+            conn = self._require_conn()
+            conn.execute(
+                """
+                INSERT INTO threads(thread_id, user_id, workspace, title, question, answer, state, dataset_id)
+                VALUES (?,?,?,?,?,?,?,?)
+                ON CONFLICT(thread_id) DO UPDATE SET
+                    answer=excluded.answer, state=excluded.state, dataset_id=excluded.dataset_id
+                """,
+                (thread_id, user_id, workspace, title, question, answer, state, dataset_id),
+            )
+            conn.commit()
 
     def list_threads(self, user_id: str, limit: int = 50) -> list[dict]:
-        conn = self._require_conn()
-        rows = conn.execute(
-            """
-            SELECT thread_id, user_id, workspace, title, question, state, dataset_id, created_at
-            FROM threads WHERE user_id=? ORDER BY id DESC LIMIT ?
-            """,
-            (user_id, int(limit)),
-        ).fetchall()
-        return [dict(r) for r in rows]
+        with self._lock:
+            conn = self._require_conn()
+            rows = conn.execute(
+                """
+                SELECT thread_id, user_id, workspace, title, question, state, dataset_id, created_at
+                FROM threads WHERE user_id=? ORDER BY id DESC LIMIT ?
+                """,
+                (user_id, int(limit)),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def get_thread(self, thread_id: str, user_id: str) -> dict | None:
-        conn = self._require_conn()
-        row = conn.execute(
-            """
-            SELECT thread_id, user_id, workspace, title, question, answer, state, dataset_id, created_at
-            FROM threads WHERE thread_id=? AND user_id=?
-            """,
-            (thread_id, user_id),
-        ).fetchone()
-        return dict(row) if row else None
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                """
+                SELECT thread_id, user_id, workspace, title, question, answer, state, dataset_id, created_at
+                FROM threads WHERE thread_id=? AND user_id=?
+                """,
+                (thread_id, user_id),
+            ).fetchone()
+            return dict(row) if row else None
 
     def verify_login(self, username: str, password: str) -> Identity | None:
-        conn = self._require_conn()
-        row = conn.execute(
-            "SELECT password_hash FROM accounts WHERE user_id=?", (username,)
-        ).fetchone()
-        if row is None or not verify_password(password, row["password_hash"]):
+        # scrypt 校验很慢，**放在锁外面** —— 不然并发登录会互相排队。
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                "SELECT password_hash FROM accounts WHERE user_id=?", (username,)
+            ).fetchone()
+            stored = row["password_hash"] if row else None
+        if stored is None or not verify_password(password, stored):
             return None
         return self._load_identity(username)
 
@@ -257,29 +287,31 @@ class AccountStore:
             csrf_token=secrets.token_urlsafe(24),
             grant_revision=identity.grant_revision,
         )
-        conn = self._require_conn()
-        conn.execute(
-            "INSERT INTO sessions(session_id, user_id, csrf_token, grant_revision) VALUES (?,?,?,?)",
-            (session.session_id, session.user_id, session.csrf_token, session.grant_revision),
-        )
-        conn.commit()
+        with self._lock:
+            conn = self._require_conn()
+            conn.execute(
+                "INSERT INTO sessions(session_id, user_id, csrf_token, grant_revision) VALUES (?,?,?,?)",
+                (session.session_id, session.user_id, session.csrf_token, session.grant_revision),
+            )
+            conn.commit()
         return session
 
     def get_session(self, session_id: str | None) -> "Session | None":
         if not session_id:
             return None
-        conn = self._require_conn()
-        row = conn.execute(
-            "SELECT * FROM sessions WHERE session_id=?", (session_id,)
-        ).fetchone()
-        if row is None:
-            return None
-        return Session(
-            session_id=row["session_id"],
-            user_id=row["user_id"],
-            csrf_token=row["csrf_token"],
-            grant_revision=row["grant_revision"],
-        )
+        with self._lock:
+            conn = self._require_conn()
+            row = conn.execute(
+                "SELECT * FROM sessions WHERE session_id=?", (session_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            return Session(
+                session_id=row["session_id"],
+                user_id=row["user_id"],
+                csrf_token=row["csrf_token"],
+                grant_revision=row["grant_revision"],
+            )
 
     def identity_for_session(self, session_id: str | None) -> Identity | None:
         session = self.get_session(session_id)
@@ -294,25 +326,27 @@ class AccountStore:
     def revoke_session(self, session_id: str | None) -> None:
         if not session_id:
             return
-        conn = self._require_conn()
-        conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,))
-        conn.commit()
+        with self._lock:
+            conn = self._require_conn()
+            conn.execute("DELETE FROM sessions WHERE session_id=?", (session_id,))
+            conn.commit()
 
     def revoke_user_grants(self, user_id: str) -> None:
-        conn = self._require_conn()
-        current = self._load_identity(user_id)
-        if not current:
-            return
-        conn.execute(
-            """
-            UPDATE accounts
-            SET capabilities='', data_scopes='', doc_scopes='', grant_revision=grant_revision+1
-            WHERE user_id=?
-            """,
-            (user_id,),
-        )
-        conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
-        conn.commit()
+        with self._lock:
+            conn = self._require_conn()
+            current = self._load_identity(user_id)
+            if not current:
+                return
+            conn.execute(
+                """
+                UPDATE accounts
+                SET capabilities='', data_scopes='', doc_scopes='', grant_revision=grant_revision+1
+                WHERE user_id=?
+                """,
+                (user_id,),
+            )
+            conn.execute("DELETE FROM sessions WHERE user_id=?", (user_id,))
+            conn.commit()
 
 
 class Session:

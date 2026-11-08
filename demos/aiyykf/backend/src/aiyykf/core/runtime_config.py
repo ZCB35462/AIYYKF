@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import threading
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -118,11 +119,17 @@ class EmbeddingSettings:
 
 
 class RuntimeConfigStore:
-    """SQLite-backed admin overrides; additive table in app_state.sqlite."""
+    """SQLite-backed admin overrides; additive table in app_state.sqlite.
+
+    **线程安全**：同 AccountStore —— 一条连接 + FastAPI 线程池 = 并发崩。
+    2026-11-08 实测：AccountStore 在并发下 532 次异常，本 store 结构完全相同，
+    所以同样用 RLock 把连接访问串行化。
+    """
 
     def __init__(self, db_path: Path | str | None = None) -> None:
         self._db_path = Path(db_path) if db_path else None
         self._conn: sqlite3.Connection | None = None
+        self._lock = threading.RLock()
         if self._db_path is not None:
             self._open(self._db_path)
 
@@ -134,8 +141,9 @@ class RuntimeConfigStore:
         db_path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
-        self._conn.executescript(_SCHEMA)
-        self._conn.commit()
+        with self._lock:
+            self._conn.executescript(_SCHEMA)
+            self._conn.commit()
 
     def _require_conn(self) -> sqlite3.Connection:
         if self._conn is None:
@@ -143,52 +151,57 @@ class RuntimeConfigStore:
         return self._conn
 
     def get(self, key: str) -> str | None:
-        row = self._require_conn().execute(
-            "SELECT value FROM runtime_config WHERE key = ?", (key,)
-        ).fetchone()
-        return None if row is None else row["value"]
+        with self._lock:
+            row = self._require_conn().execute(
+                "SELECT value FROM runtime_config WHERE key = ?", (key,)
+            ).fetchone()
+            return None if row is None else row["value"]
 
     def set(self, key: str, value: str, updated_by: str = "") -> None:
         if not value:
             raise RuntimeConfigError("empty value; use clear() to remove an override")
-        conn = self._require_conn()
-        conn.execute(
-            """
-            INSERT INTO runtime_config (key, value, is_secret, updated_by, updated_at)
-            VALUES (?, ?, ?, ?, ?)
-            ON CONFLICT(key) DO UPDATE SET
-                value = excluded.value,
-                is_secret = excluded.is_secret,
-                updated_by = excluded.updated_by,
-                updated_at = excluded.updated_at
-            """,
-            (
-                key,
-                value,
-                1 if key in _SECRET_KEYS else 0,
-                updated_by,
-                datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            ),
-        )
-        conn.commit()
+        with self._lock:
+            conn = self._require_conn()
+            conn.execute(
+                """
+                INSERT INTO runtime_config (key, value, is_secret, updated_by, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT(key) DO UPDATE SET
+                    value = excluded.value,
+                    is_secret = excluded.is_secret,
+                    updated_by = excluded.updated_by,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    key,
+                    value,
+                    1 if key in _SECRET_KEYS else 0,
+                    updated_by,
+                    datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                ),
+            )
+            conn.commit()
 
     def clear(self, key: str) -> bool:
         """Remove one override (falls back to env). Returns True if it existed."""
-        conn = self._require_conn()
-        cur = conn.execute("DELETE FROM runtime_config WHERE key = ?", (key,))
-        conn.commit()
-        return cur.rowcount > 0
+        with self._lock:
+            conn = self._require_conn()
+            cur = conn.execute("DELETE FROM runtime_config WHERE key = ?", (key,))
+            conn.commit()
+            return cur.rowcount > 0
 
     def snapshot(self) -> dict[str, str]:
-        rows = self._require_conn().execute(
-            "SELECT key, value FROM runtime_config"
-        ).fetchall()
-        return {r["key"]: r["value"] for r in rows}
+        with self._lock:
+            rows = self._require_conn().execute(
+                "SELECT key, value FROM runtime_config"
+            ).fetchall()
+            return {r["key"]: r["value"] for r in rows}
 
     def close(self) -> None:
-        if self._conn is not None:
-            self._conn.close()
-            self._conn = None
+        with self._lock:
+            if self._conn is not None:
+                self._conn.close()
+                self._conn = None
 
 
 def _resolve_field(key: str, db_value: str | None) -> tuple[str, str]:

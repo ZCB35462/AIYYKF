@@ -12,6 +12,7 @@ from fastapi import APIRouter, Cookie, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..agents.summary import is_json_like, salvage_json
 from ..analysis.compiler import CompileError
 from ..analysis.comparison import Comparability, evaluate_change
 from ..analysis.executor import query_metrics
@@ -116,6 +117,32 @@ class AskIn(BaseModel):
     use_real_model: bool | None = None
 
 
+def _ensure_json_summary(raw: Any) -> str:
+    """Return the summary as text that is always valid JSON when it can be.
+
+    The registry already compacts tool results on the value level, so the
+    summary should already be parseable. This is the belt-and-braces layer:
+    if a summary still arrives cut short (an older registry, a tool that
+    returned raw text), the readable fields are salvaged instead of being
+    shipped as half a JSON string. A non-JSON summary (an error message)
+    is passed through untouched.
+    """
+    text = str(raw or "")
+    if not text.strip():
+        return ""
+    try:
+        json.loads(text)
+        return text
+    except json.JSONDecodeError:
+        pass
+    if not is_json_like(text):
+        return text
+    salvaged = salvage_json(text)
+    if not salvaged:
+        return text
+    return json.dumps(salvaged, ensure_ascii=False)
+
+
 def _tool_summaries(final: dict[str, Any]) -> list[dict[str, Any]]:
     # The graph emits tool events under `observations` only — keep the legacy
     # `tool_pairs` lookup as a tolerated alias but never gate on its presence.
@@ -124,9 +151,10 @@ def _tool_summaries(final: dict[str, Any]) -> list[dict[str, Any]]:
         {
             "tool": o.get("tool"),
             "status": o.get("status"),
-            # query_metrics 摘要是业务投影（含期间/分组行，前端画布依赖），
-            # 200 截断会把期间与 rows 截掉 —— 放宽到 4000；其余工具同样对待
-            "summary": str(o.get("summary") or "")[:4000],
+            # 摘要必须是合法 JSON —— 少了这段截断，前端画布与 few-shot 收割
+            # 会各自拿到半截字符串后静默失败（见 aiyykf.agents.summary）。
+            # 摘要本身已在 registry 里按值压缩过，这里不再按字符切断。
+            "summary": _ensure_json_summary(o.get("summary")),
         }
         for o in events
         if isinstance(o, dict)

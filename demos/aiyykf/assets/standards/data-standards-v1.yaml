@@ -193,6 +193,14 @@ quality_rules:
     rationale: 维表缺行会让中文名透出为空，报表出现"无名区域"，但数字本身仍可用
     on_fail: report_only
 
+  - code: QR-LAYER-012
+    name: 分层加工链有数据
+    category: 完整性
+    severity: blocker
+    expression: 当贴源事件表非空时，ODS/DWD/DWS/ADS 四层必须都有数据；层表存在但为空视为未加工
+    rationale: 编译器优先查 ADS 层，层表存在但没数据时每次查询都静默返回空 —— 报表上看着像"这期间没业务"，实际是数仓没加工
+    on_fail: block_activation
+
   - code: QR-COV-011
     name: 维度取值稀疏度检查
     category: 完整性

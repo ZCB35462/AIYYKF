@@ -3,6 +3,7 @@ import { Badge, type BadgeTone } from "../../app/Badge";
 import { CaliberCard } from "../../app/CaliberCard";
 import { DataProductCard } from "../../app/DataProductCard";
 import { DomainNav } from "./domainNavView";
+import { parseToolSummary, extractSqlFrom } from "./toolSummary";
 import { buildPolicyLink, policyHref } from "./policyLink";
 import type { DomainIndex } from "./domainNav";
 import { ChartCard, ChartKindSwitch } from "../../app/ChartCard";
@@ -315,28 +316,16 @@ function parseAgentResult(
   for (let i = tools.length - 1; i >= 0; i--) {
     const t = tools[i];
     if (t.tool !== "query_metrics" || t.status !== "ok") continue;
-    let o: Record<string, unknown> | null = null;
-    try {
-      o = JSON.parse(t.summary) as Record<string, unknown>;
-    } catch {
-      o = null;
-    }
-    if (o && o.status === "completed" && o.totals && Array.isArray(o.metric_ids) && (o.metric_ids as string[]).length) {
-      return {
-        totals: o.totals as Record<string, number>,
-        metricIds: o.metric_ids as string[],
-        period: (o.period_or_as_of as { start?: string; end?: string }) || null,
-        rows: (o.rows as Record<string, unknown>[]) || [],
-      };
-    }
-    // 截断摘要回退：正则提取
-    const ids = [...new Set([...t.summary.matchAll(/"(M\d{2})"/g)].map((m) => m[1]))];
-    const totals = Object.fromEntries(
-      [...t.summary.matchAll(/"(M\d{2})":\s*(-?\d+)/g)].map((m) => [m[1], Number(m[2])])
-    );
-    if (ids.length && Object.keys(totals).length) {
-      return { totals, metricIds: ids, period: null, rows: [] };
-    }
+    const facts = parseToolSummary(t.summary);
+    if (!facts) continue;
+    if (facts.status !== "completed") continue;
+    if (!facts.metricIds.length || !Object.keys(facts.totals).length) continue;
+    return {
+      totals: facts.totals,
+      metricIds: facts.metricIds,
+      period: facts.period,
+      rows: facts.rows,
+    };
   }
   return null;
 }
@@ -371,21 +360,7 @@ type Q = {
 };
 
 /** 工具摘要中提取真实执行 SQL：JSON 可解析直接取，截断时正则回退（sql 在投影末尾）。 */
-function extractSql(summary: string): string {
-  try {
-    const o = JSON.parse(summary) as { sql?: string };
-    if (o && typeof o.sql === "string") return o.sql;
-  } catch {
-    /* 截断摘要走正则 */
-  }
-  const m = /"sql"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(summary || "");
-  if (!m) return "";
-  try {
-    return JSON.parse(`"${m[1]}"`) as string;
-  } catch {
-    return m[1].replace(/\\n/g, "\n").replace(/\\"/g, '"');
-  }
-}
+const extractSql = extractSqlFrom;
 
 /**
  * 从一次提问的全部工具轨迹组装"叙事图表组"（对话驱动画布）：
@@ -408,29 +383,21 @@ function buildAgentCharts(
   const qs: Q[] = [];
   for (const t of tools) {
     if (t.tool !== "query_metrics" || t.status !== "ok") continue;
-    let o: Record<string, unknown> | null = null;
-    try {
-      o = JSON.parse(t.summary) as Record<string, unknown>;
-    } catch {
-      o = null;
-    }
-    if (o && o.status === "completed" && o.totals && Array.isArray(o.metric_ids) && (o.metric_ids as string[]).length) {
-      qs.push({
-        totals: o.totals as Record<string, number>,
-        metricIds: o.metric_ids as string[],
-        period: (o.period_or_as_of as { start?: string; end?: string }) || null,
-        rows: (o.rows as Record<string, unknown>[]) || [],
-        sql: typeof (o as { sql?: unknown }).sql === "string" ? (o as { sql: string }).sql : extractSql(t.summary),
-      });
-      continue;
-    }
-    const ids = [...new Set([...t.summary.matchAll(/"(M\d{2})"/g)].map((m) => m[1]))];
-    const totals = Object.fromEntries(
-      [...t.summary.matchAll(/"(M\d{2})":\s*(-?\d+)/g)].map((m) => [m[1], Number(m[2])])
-    );
-    if (ids.length && Object.keys(totals).length) {
-      qs.push({ totals, metricIds: ids, period: null, rows: [], sql: extractSql(t.summary) });
-    }
+    // 摘要要么是合法 JSON，要么是半截 JSON —— 两种都能解出事实。
+    // 关键：期间必须一起解出来，否则归因管道不知道当期是哪一段，
+    // 归因卡永远不出现（这正是 2026-11-08 的那个静默故障）。
+    const facts = parseToolSummary(t.summary);
+    if (!facts) continue;
+    if (facts.status !== "completed") continue;
+    if (!facts.metricIds.length) continue;
+    if (!Object.keys(facts.totals).length) continue;
+    qs.push({
+      totals: facts.totals,
+      metricIds: facts.metricIds,
+      period: facts.period,
+      rows: facts.rows,
+      sql: facts.sql,
+    });
   }
   if (!qs.length) {
     return { kpis: [], charts: [], tableRows: [], metricIds: [], period: null, flatQs: [], sqls: [] };

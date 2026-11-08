@@ -8,6 +8,7 @@ from typing import Any, Callable
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.contracts import RequestContext
+from .summary import compact_summary
 
 
 class ToolObservation(BaseModel):
@@ -185,12 +186,13 @@ def _validate_args(schema: dict[str, Any], args: dict[str, Any]) -> str | None:
 
 
 def _as_summary(result: Any) -> str:
-    # 2000：query_metrics 投影含 rows 与末尾 sql（技术核对用），500 会把 JSON
-    # 截成非法串——graph 的 ground 校验与前端解析都依赖可解析的摘要
-    if isinstance(result, str):
-        return result[:2000]
-    if isinstance(result, dict):
-        import json
+    """Serialize a tool result into the summary the model and UI read.
 
-        return json.dumps(result, ensure_ascii=False)[:2000]
-    return str(result)[:2000]
+    The summary must ALWAYS be valid JSON: the graph ground check, the
+    few-shot harvester and the frontend canvas all parse it. The old
+    implementation sliced the JSON at 2000 characters, which cut the payload
+    mid-string and made every consumer fail silently (see
+    aiyykf.agents.summary for the measurements). Compaction now happens on
+    the value level, so the result is parseable by construction.
+    """
+    return compact_summary(result)

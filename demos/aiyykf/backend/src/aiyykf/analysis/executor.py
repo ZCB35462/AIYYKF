@@ -41,6 +41,45 @@ class ExecutionError(Exception):
         super().__init__(message)
 
 
+
+def _probe_layer_population(
+    conn_probe: sqlite3.Connection,
+    database_path: Path,
+) -> list[str]:
+    """哪些分层表有列但没有数据 —— 即「数仓没加工」。
+
+    **为什么要在这里查一遍**：数据质量门禁（QR-LAYER-012）挡的是「激活数据集」，
+    但查询路径还有别的入口（人工替换的 sqlite 文件、旧数据集、直接调执行器）。
+    编译器判断「有没有 ADS 表」的依据是**列数**而不是**行数**
+    （见 compiler.py 的 `_has_table`），所以一个建好表、没灌数据的数据集
+    会让每次查询静默返回空 —— 报表上看着像「这期间没业务」。
+
+    这里把「表在但没数」这件事变成一条显式的 limitation，
+    让结果自己承认「我不是没有业务，我是没加工」。
+    """
+    if not database_path.exists():
+        return []
+    findings: list[str] = []
+    for table, source in (
+        (ADS_CASH_TABLE, CASH_TABLE),
+        (ADS_INVENTORY_TABLE, INVENTORY_TABLE),
+    ):
+        cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
+        if not cols:
+            # 表根本不存在 —— 那是「老数据集无分层」，编译器会回落明细表，
+            # executor 会留另一条 limitation。这里不重复报。
+            continue
+        source_cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({source})")]
+        if not source_cols:
+            continue
+        source_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {source}").fetchone()[0]
+        if not source_rows:
+            continue
+        layer_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        if layer_rows == 0:
+            findings.append(table)
+    return findings
+
 def _open_readonly(database_path: Path) -> sqlite3.Connection:
     path = Path(database_path)
     if not path.exists():
@@ -143,6 +182,8 @@ def execute_queries(
     record_ref_query: CompiledQuery | None = None,
     # T33: 口径引用从指标目录投影 —— 答案卡的口径不是模型写的。
     catalog: MetricCatalog | None = None,
+    # T40 补：探测到「分层表有列但没数据」时传进来 —— 结果必须自己承认这一点。
+    empty_layer_tables: tuple[str, ...] = (),
 ) -> AnalysisResult:
     """Execute compiled read-only queries and assemble an AnalysisResult."""
     if not queries:
@@ -278,6 +319,16 @@ def execute_queries(
             limitations.append(
                 "该数据集无应用指标层（ads_）表，口径已回退到明细表计算（非标准口径路径）"
             )
+        # T40 补：**空的分层表比没有分层表更危险**。
+        # 没有 ADS 表 -> 回落明细表，至少口径还是算出来的（只是非标准路径）。
+        # 有 ADS 表但没数据 -> 查询命中它、返回空、看上去像「这期间没业务」。
+        # 所以这一条必须说清楚：不是没业务，是没加工。
+        if empty_layer_tables:
+            limitations.append(
+                "该数据集的分层表存在但没有数据（"
+                + ", ".join(empty_layer_tables)
+                + "）：查询命中空表，0 结果不等于业务为 0，请先重跑分层加工链"
+            )
         # dry-plan 计划警告随结果透出（提示层，不作废查询）
         limitations.extend(plan_warnings[:2])
 
@@ -388,6 +439,8 @@ def query_metrics(
         ):
             cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
             fact_columns[table] = frozenset(cols)
+        # T40 补：分层表「有列但没数据」要当场发现，而不是等结果为空才发现。
+        empty_layer_tables = _probe_layer_population(conn_probe, database_path)
     finally:
         conn_probe.close()
     compile_started = time.perf_counter()
@@ -418,6 +471,7 @@ def query_metrics(
         queries,
         ctx,
         database_path=database_path,
+        empty_layer_tables=tuple(empty_layer_tables),
         dataset_id=dataset_id,
         catalog_version=validated.catalog_version,
         period_or_as_of=validated.period or {"as_of": validated.as_of},

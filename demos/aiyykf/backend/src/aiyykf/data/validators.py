@@ -340,12 +340,69 @@ def _check_dimension_sparsity(conn: sqlite3.Connection) -> list[tuple[str, int]]
     return out
 
 
+# --- QR-LAYER-012：分层加工链有数据 --------------------------------------
+
+# 贴源事件表 -> 分层表的对应关系。
+# 只有「贴源有数据、对应层没数据」才是问题 —— 全空的库（无事件）不该报错。
+_LAYER_SOURCE_MAP: tuple[tuple[str, str], ...] = (
+    ("ods_cash_events", "cash_events"),
+    ("ods_inventory_events", "inventory_events"),
+    ("dwd_cash_fact", "cash_events"),
+    ("dwd_inventory_fact", "inventory_events"),
+    ("dws_cash_daily_dim", "cash_events"),
+    ("dws_inventory_daily_dim", "inventory_events"),
+    ("ads_cash_metric", "cash_events"),
+    ("ads_inventory_metric", "inventory_events"),
+)
+
+
+def _check_layer_population(conn: sqlite3.Connection) -> list[tuple[str, int]]:
+    """QR-LAYER-012：贴源有数据，分层表不能是空的。
+
+    **为什么这条规则必须存在**：编译器优先查 ADS 层，判断依据是
+    「这张表有没有列」，不是「这张表有没有数据」（见 analysis/compiler.py
+    的 `_has_table`）。所以一个建好了表、但从没跑过加工链的数据集，
+    每一次查询都会返回空结果 —— 而空结果在报表上长得很像
+    「这个期间没有业务」。这是最典型的静默算错：**没人报错，数字就是错的**。
+
+    判据（两条同时成立才算违规）：
+
+    1. 贴源事件表非空（否则是「本来就没数据」，不是「没加工」）；
+    2. 对应分层表存在但行数为 0（表在，就是没灌进去）。
+
+    只在层表**存在**时检查：老数据集（toy 模板 / 无分层 schema）
+    根本没有这些表，不适用本规则。
+    """
+    out: list[tuple[str, int]] = []
+    for layer_table, source_table in _LAYER_SOURCE_MAP:
+        if not _table_exists(conn, layer_table):
+            continue
+        if not _table_exists(conn, source_table):
+            continue
+        source_rows = conn.execute(f"SELECT COUNT(*) FROM {source_table}").fetchone()[0]
+        if not source_rows:
+            # 贴源本身没数据 —— 这是「没有业务」，不是「没有加工」。
+            continue
+        layer_rows = conn.execute(f"SELECT COUNT(*) FROM {layer_table}").fetchone()[0]
+        if layer_rows == 0:
+            out.append(
+                (
+                    f"分层未加工：{layer_table} 有 0 行，但贴源表 {source_table} "
+                    f"有 {source_rows} 行（表存在说明 schema 已升级，"
+                    f"但加工链没跑）",
+                    source_rows,
+                )
+            )
+    return out
+
+
 _CHECKS["QR-DIM-010"] = _check_dim_coverage
 _CHECKS["QR-COV-011"] = _check_dimension_sparsity
 _CHECKS["QR-PART-007"] = _check_partition_key
 _CHECKS["QR-CAL-008"] = _check_caliber_version
 _CHECKS["QR-LINE-009"] = _check_lineage_convergence
 _CHECKS["QR-CARD-010"] = _check_card_completeness
+_CHECKS["QR-LAYER-012"] = _check_layer_population
 
 
 def validate_dataset_detailed(
