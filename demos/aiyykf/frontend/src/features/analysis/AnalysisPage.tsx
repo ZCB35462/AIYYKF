@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "../../app/Badge";
 import { CaliberCard } from "../../app/CaliberCard";
+import { DomainNav } from "./domainNavView";
+import type { DomainIndex } from "./domainNav";
 import { ChartCard, ChartKindSwitch } from "../../app/ChartCard";
 import { useAuth } from "../../app/auth";
 import {
@@ -680,6 +682,8 @@ export function AnalysisPage() {
   // 指标中文名（来自 /api/analysis/catalog）
   const [metricNames, setMetricNames] = useState<Record<string, string>>({});
   const [metricOptions, setMetricOptions] = useState<{ metric_id: string; name: string }[]>([]);
+  // T41: 主题域索引（先划域再问数）
+  const [domainIndex, setDomainIndex] = useState<DomainIndex | null>(null);
   // few-shot 例库（自学习飞轮）：成功提问自动积累，相似问题作规划参考
   const [fewshot, setFewshot] = useState<
     { question: string; spec: Record<string, unknown>; hit_count: number }[]
@@ -700,6 +704,15 @@ export function AnalysisPage() {
         }
       } catch {
         /* 目录不可用时不阻塞主流程，显示原始编号 */
+      }
+      // T41: 主题域索引 —— 先划域再问数的目录视图
+      try {
+        const r = await fetch(`${API}/api/analysis/semantic/domains`, { credentials: "include" });
+        if (!r.ok) return;
+        const d = (await r.json()) as DomainIndex;
+        if (alive && d && Array.isArray(d.domains)) setDomainIndex(d);
+      } catch {
+        /* 域索引不可用不阻塞主流程 */
       }
       try {
         const r = await fetch(`${API}/api/analysis/fewshot`, { credentials: "include" });
@@ -1199,6 +1212,17 @@ export function AnalysisPage() {
     if (k === "period") return monthZh(String(v));
     return DIM_VALUE_LABEL[String(v)] || String(v);
   };
+  // T41: 主题域勾选指标 —— 直接改写查询条件里的指标集合
+  const onToggleDomainMetric = useCallback((metricId: string) => {
+    setMetrics((prev) => {
+      const ids = prev.split(",").map((x) => x.trim()).filter(Boolean);
+      const next = ids.includes(metricId)
+        ? ids.filter((m) => m !== metricId)
+        : [...ids, metricId];
+      return next.join(",");
+    });
+  }, []);
+
   const deltaCls = (v: unknown) => {
     const n = Number(v || 0);
     return n < 0 ? "delta-neg" : n > 0 ? "delta-pos" : "delta-flat";
@@ -1340,6 +1364,13 @@ export function AnalysisPage() {
               </button>
             </div>
           </div>
+
+          {/* T41: 主题域导航 —— 先划业务域，再问数 */}
+          <DomainNav
+            index={domainIndex}
+            selected={selectedMetrics}
+            onToggleMetric={onToggleDomainMetric}
+          />
 
           <details className="panel" style={{ marginBottom: 0 }}>
             <summary style={{ cursor: "pointer", fontSize: 13.5, fontWeight: 600 }}>
