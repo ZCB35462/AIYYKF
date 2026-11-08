@@ -10,6 +10,7 @@ describe("统一状态表（计划 §3 统一状态）", () => {
       "needs_clarification",
       "completed",
       "ungrounded",
+      "truncated",
       "no_data",
       "insufficient_evidence",
       "conflict",
@@ -35,6 +36,12 @@ describe("统一状态表（计划 §3 统一状态）", () => {
   it("no_data 是业务结果，不是故障色", () => {
     expect(statusView("no_data").tone).not.toBe("danger");
     expect(statusView("no_data").label).toContain("无数据");
+  });
+
+  it("truncated 说明是输出上限导致的（A15）", () => {
+    const v = statusView("truncated");
+    expect(v.label).toContain("截断");
+    expect(v.next).toContain("缩小");
   });
 
   it("ungrounded 明确说数字没有查询证据支撑（A13）", () => {

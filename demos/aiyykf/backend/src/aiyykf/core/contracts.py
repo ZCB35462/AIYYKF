@@ -17,7 +17,9 @@ RunStateLiteral = Literal[
     # A13: the answer stated a business number with no query behind it.
     # The number is refused rather than returned.
     "ungrounded",
-    "denied",
+    # A15: the provider stopped at the token cap — the answer is half
+    # an answer. Refused rather than returned as if it were complete.
+    "truncated",    "denied",
     "budget_exceeded",
     "failed",
     "cancelled",

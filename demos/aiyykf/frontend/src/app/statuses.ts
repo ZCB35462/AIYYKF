@@ -7,6 +7,7 @@ export type RunStatus =
   | "needs_clarification"
   | "completed"
   | "ungrounded"
+  | "truncated"
   | "no_data"
   | "insufficient_evidence"
   | "conflict"
@@ -45,6 +46,11 @@ export const STATUS_VIEW: Record<RunStatus, StatusView> = {
     label: "已完成",
     next: "可继续追问、下钻或导出本次结果。",
     tone: "ok",
+  },
+  truncated: {
+    label: "回答被截断",
+    next: "模型输出达到上限，答案不完整；请缩小问题范围后重试。",
+    tone: "warn",
   },
   ungrounded: {
     label: "数字未经查询验证",

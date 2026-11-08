@@ -13,7 +13,7 @@ budget_caps:
   max_turn_duration_seconds: 90
   max_sql_duration_seconds: 2
   max_sql_rows: 1000
-  output_token_reserve: 2048
+  output_token_reserve: 8192
   max_evidence_tokens: 8192
 tools:
   # A8: this list is ENFORCED, not decorative. ToolRegistry refuses any tool

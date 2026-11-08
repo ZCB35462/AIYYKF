@@ -22,6 +22,16 @@ class ModelReply:
     # latency_ms is None when the call never reached the network.
     latency_ms: float | None = None
     ttfb_ms: float | None = None
+    # A15: the provider stopped because it hit the token cap
+    # (finish_reason="length"). The content is then a **half answer**
+    # — the tail sections are simply missing.
+    #
+    # The old gateway never looked at finish_reason, so a truncated
+    # answer was returned as if it were complete. Measured: with
+    # max_tokens=2048 and a reasoning model, 1860 of those tokens went
+    # to reasoning and the content stopped mid-section.
+    truncated: bool = False
+    finish_reason: str = ""
 
     @property
     def ok(self) -> bool:
@@ -202,6 +212,7 @@ class ModelGateway:
         started = time.perf_counter()
         ttfb_ms: float | None = None
         content_parts: list[str] = []
+        finish_reason: str = ""
         tool_acc: dict[int, dict[str, Any]] = {}
         usage: dict[str, Any] = {}
         model_name = self.model
@@ -223,6 +234,10 @@ class ModelGateway:
                     if obj.get("usage"):
                         usage = obj["usage"]
                     for choice in obj.get("choices") or []:
+                        # A15: the stream carries finish_reason on the last
+                        # chunk. Without it a truncated answer looks complete.
+                        if choice.get("finish_reason"):
+                            finish_reason = str(choice["finish_reason"])
                         delta = choice.get("delta") or {}
                         piece = delta.get("content")
                         if piece:
@@ -269,6 +284,8 @@ class ModelGateway:
             model=model_name,
             usage=_normalize_usage(usage),
             ttfb_ms=ttfb_ms,
+            truncated=finish_reason == "length",
+            finish_reason=finish_reason,
         )
 
     def _openai_reply(
@@ -309,9 +326,14 @@ class ModelGateway:
         message = choice.get("message") or {}
         tool_calls = message.get("tool_calls") or []
         usage = body.get("usage") or {}
+        # A15: finish_reason tells us whether we got the WHOLE answer.
+        # "length" means the provider hit the token cap and stopped.
+        finish_reason = str(choice.get("finish_reason") or "")
         return ModelReply(
             content=message.get("content"),
             tool_calls=tool_calls,
             model=body.get("model") or self.model,
             usage=_normalize_usage(usage),
+            truncated=finish_reason == "length",
+            finish_reason=finish_reason,
         )

@@ -571,6 +571,23 @@ def build_analysis_graph(
                 "error": "empty model reply",
             }
 
+        # A15: the provider stopped at the token cap, so the answer is
+        # **half an answer** — the tail sections were never written.
+        #
+        # The old code returned it as if it were complete: the user saw
+        # a summary and a table and no explanation of what was missing.
+        # A half answer is not an answer — say so.
+        if reply.truncated:
+            return {
+                "messages": messages,
+                "model_requests": model_requests,
+                "status": "truncated",
+                "error": (
+                    "回答被模型输出上限截断，未能生成完整内容；"
+                    "请缩小问题范围后重试"
+                ),
+            }
+
         messages.append({"role": "assistant", "content": content})
         return {
             "messages": messages,

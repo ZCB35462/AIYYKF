@@ -177,6 +177,7 @@ def test_change_hint(base,current,expected):
 `complete_comparison()`测试helper提供同scope/metric/snapshot、完整可比期间、质量通过；额外测试缺数/未完结/非正基期。规则为D=B−C、B>0、D≥10000分且100×D≥20×B，v1演示规则不是行业标准。
 
 - [~] ⚠️ 实现KPI/分组表/适合的图表配置、可解释的差值贡献；关键金额由程序绑定结果填入，模型生成文字中的未支持数字/因果断言不直接显示。限制不能全部自动判定时标明需核验，不自称通用事实验证器。 —— `analysis/render.py` KPI/分组表/图表配置 + `test_render.py` 5 个；**「未知引用/越权来源拒绝」覆盖不完整**
+- [x] ✅ **模型输出被上限截断时，半截答案不能当成完整答案返回（A15，2026-11-08 实测）** —— 实测（真实模型）：`max_tokens=2048`、`finish_reason=length`、`completion_tokens=2048` 里 **`reasoning_tokens=1860`**，正文只剩约 190 token，六段式答案在第二节断掉；而网关**从不读 finish_reason**，于是 `status=completed`、半截答案原样返回（用户看到摘要和表格然后就没了，既没有④推演也没有⑤追问⑥口径）。修法：网关读 `finish_reason`（流式 + 非流式两条路）→ `ModelReply.truncated`；`select` 节点据此 `status=truncated`、**半截内容不返回**、给出「缩小问题范围重试」的下一步；前端状态矩阵加 `truncated`。同时把 `server-policy.yaml` 的 `output_token_reserve` 从 2048 提到 **8192**，实测六段式完整率 **1/4 → 6/6**。**教训：「答案看起来完整」不等于「答案完整」—— 长度上限会把答案切成半截，而没有任何一层在检查这件事**
 - [~] ⚠️ 核对证据中文口径、截止/期间/过滤和授权单据；业务JSON不含sql。导出只导本次授权汇总，下载前再次检查权限/字段/行数。 —— 业务投影剔除 SQL（`render.py:205` EXPORT_FIELDS）；**「证据中文口径/截止/期间/过滤」逐项核对未成体系**
 - [~] ⚠️ `python -m pytest tests/test_render.py tests/test_comparison.py tests/test_analysis_projection.py -q`；接T15并验证改条件后图文同一result版本、旧增长oracle不套下降故事，提交。 —— `test_render.py`/`test_comparison.py`/`test_analysis_projection.py` 全绿；**计划点名的 `tests/test_analysis_projection.py` 存在但 `test_render` 与 `test_comparison` 不在计划点名清单内**；T08 的 `compare_periods` 工具**全库 0 命中**
 
