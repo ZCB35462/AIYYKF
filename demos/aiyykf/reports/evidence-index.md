@@ -21,7 +21,7 @@
 | 真模型 roundtrip | ✅ 有记录 | 同上 `model_probe`；`scripts/probe-model.ps1` |
 | 真模型评测（dev/holdout/rag） | ✅ dev **40/40**、holdout **20/20**、rag **35/36** | `reports/eval/*-real-20261024*.json` |
 | 真模型轨迹包 | ✅ **已归档 6 份** | `demos/aiyykf/reports/trajectories/` |
-| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E：**50 passed / 2 skipped / 0 failed**，8.1m 全量实跑） | `backend/tests/test_analysis_*.py`；`frontend/dist/` |
+| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E：**50 passed / 2 skipped / 0 failed**，9.0m 全量实跑，A17 答案完整性修复后复跑确认）| `backend/tests/test_analysis_*.py`；`frontend/dist/` |
 | 知识 RAG + 引用 | ✅ | `backend/tests/test_knowledge_ask_api.py`；`assets/reviewed-corpus/` |
 | 检索 E0–E3 + profile 标签 | ✅ | `backend/tests/test_real_retrieval.py` |
 | 检索层评测（T50–T56） | ✅ 6 指标 / 36 条块级标注 / 29 点网格 | `docs/rag-capability-map.md` |
