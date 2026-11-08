@@ -242,9 +242,11 @@ def _load_versions(raw: dict[str, Any], metric_id: str) -> tuple[MetricVersion, 
             ),
         )
     versions: list[MetricVersion] = []
-    for entry in raw_versions:
+    for index, entry in enumerate(raw_versions):
         try:
-            versions.append(parse_version(entry))
+            # T34: 链上第一个版本是**初始定义** —— 它没有历史要迁移，
+            # 所以不要求 migration_note。后续每一次破坏性变更都要写。
+            versions.append(parse_version(entry, is_initial=(index == 0)))
         except CaliberError as exc:
             raise CaliberError(f"指标 {metric_id} 的版本定义无效: {exc}") from exc
     # 区间重叠在加载期就拒 —— 静默取一个赢家正是这套机制要防的事。

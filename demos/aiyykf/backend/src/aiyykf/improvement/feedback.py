@@ -1,7 +1,14 @@
 """Feedback, root-cause review, and verifiable shared-fix linking (T19).
 
-Rules (plan 01 T19):
-- Feedback never mutates the shared metric catalog / active formulas.
+Rules (plan 01 T19, amended by T34):
+- **T19 原规则**: Feedback never mutates the shared metric catalog.
+  **T34 修正**: 这条规则太强了 —— 它把「反馈不能改目录」实现成了
+  「反馈不能产出任何东西」，于是口径变更只能靠人手改 YAML，
+  绕过了评审、评测和发布链。现在反馈可以**产出候选口径变更**，
+  但候选仍然必须走 T34 的治理流程才能落地。
+- **反馈本身永不直接改目录** —— 它只能提候选。
+  目录的写入权在 CaliberReleaseService 手里，那里有审批字段校验、
+  评测门禁、发布门禁和回滚。
 - Feedback read scope is not auto-granted on review or transfer.
 - Recompute success alone is only "corrected_this_round"; "published" requires a
   candidate hash + validation ids and a T13 release activation.
@@ -83,6 +90,14 @@ class FeedbackView(BaseModel):
     generated_code: str | None = None  # always None; never execute model code
     accepted_fix: AcceptedFix | None = None
     revision: int = 1
+    # T34: 反馈产出的候选口径变更。**只是候选** ——
+    # 没有它，这个反馈就只能停在「已记录」，口径永远改不了。
+    caliber_candidate_id: str | None = None
+    caliber_candidate_hash: str | None = None
+    caliber_metric_id: str | None = None
+    caliber_change_type: str | None = None
+    caliber_reason: str | None = None
+    caliber_state: str | None = None
 
 
 @dataclass
@@ -109,14 +124,26 @@ class FeedbackService:
 
     def __init__(self, catalog_path: Path | str | None = None) -> None:
         path = Path(catalog_path) if catalog_path else _default_catalog_path()
+        self._catalog_path = path
         self._catalog_hash = _hash_catalog_file(path)
         self._items: dict[str, _FeedbackRecord] = {}
 
     # -- shared catalog (immutable via feedback) -----------------------------
 
     def active_catalog_hash(self) -> str:
-        """Hash of the active shared metric catalog. Feedback must not change it."""
-        return self._catalog_hash
+        """Hash of the active shared metric catalog.
+
+        **T34: 读的是磁盘上的当前值**，不是构造时拍下的快照。
+
+        之前这里返回的是 ``self._catalog_hash`` —— 构造时算一次就冻住。
+        那条「反馈永不改目录」的实现方式，等于把 hash 冻结变成了
+        「目录永远不会有版本」：口径链再长，hash 也只有一个值。
+
+        T34 的规则是：**反馈本身不改目录**（写入权在治理服务里），
+        但 hash 必须**跟着「版本化目录 + 版本链」整体走** ——
+        口径一变，hash 就得变，否则下游全都不知道口径动过。
+        """
+        return _hash_catalog_file(self._catalog_path)
 
     # -- submit ---------------------------------------------------------------
 
@@ -200,6 +227,91 @@ class FeedbackService:
             }
         )
         # reviewing does NOT widen visible_scope / auto-grant read to others
+        record.view = updated
+        return updated
+
+    # -- 候选口径变更（T34）--------------------------------------------------
+
+    def propose_caliber_change(
+        self,
+        identity: Identity,
+        feedback_id: str,
+        *,
+        metric_id: str,
+        semver: str,
+        valid_from: str,
+        reason: str,
+        author: str,
+        approved_by: str,
+        date: str,
+        change_type: str = "major",
+        migration_note: str = "",
+        valid_to: str | None = None,
+        caliber: dict[str, Any] | None = None,
+    ) -> FeedbackView:
+        """Turn a reviewed feedback item into a **candidate** caliber change.
+
+        **This is the T34 answer to "the catalog is never changed".**
+
+        The old rule said feedback must never touch the catalog, and the
+        implementation took that literally: the catalog hash was read once
+        at construction and could never move. The consequence was that a
+        caliber change could only happen by hand-editing YAML — bypassing
+        review, evaluation and the release gate entirely.
+
+        Now feedback **produces a candidate**, and the candidate has to
+        walk the same governance path any other change would.
+
+        The feedback itself still never writes the catalog.
+        """
+        from ..analysis.caliber_governance import (
+            CaliberChangeRequest,
+            CaliberGovernanceError,
+            CaliberReleaseService,
+        )
+
+        authorize(identity, "review_feedback")
+        record = self._items.get(feedback_id)
+        if record is None:
+            raise KeyError(feedback_id)
+        if record.view.root_cause is None:
+            raise FeedbackError(
+                "NOT_REVIEWED",
+                "反馈必须先完成评审才能提候选口径变更",
+            )
+
+        governance = CaliberReleaseService(catalog_path=self._catalog_path)
+        request = CaliberChangeRequest(
+            metric_id=metric_id,
+            semver=semver,
+            valid_from=valid_from,
+            valid_to=valid_to,
+            reason=reason,
+            author=author,
+            approved_by=approved_by,
+            date=date,
+            migration_note=migration_note,
+            change_type=change_type,
+            caliber=caliber or {},
+        )
+        try:
+            candidate = governance.propose(request, identity=identity)
+        except CaliberGovernanceError as exc:
+            raise FeedbackError(exc.code, exc.message) from exc
+
+        updated = record.view.model_copy(
+            update={
+                "caliber_candidate_id": candidate.request.request_id,
+                "caliber_candidate_hash": candidate.candidate_hash,
+                "caliber_metric_id": metric_id,
+                "caliber_change_type": change_type,
+                "caliber_reason": reason,
+                "caliber_state": candidate.state,
+                "status": FeedbackStatus.SHARED_PENDING,
+                "candidate_hash": candidate.candidate_hash,
+                "revision": record.view.revision + 1,
+            }
+        )
         record.view = updated
         return updated
 

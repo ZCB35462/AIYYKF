@@ -140,28 +140,71 @@ def _parse_date(value: Any, label: str) -> date:
         raise CaliberError(f"{label} 不是合法日期: {value!r}") from exc
 
 
-def _parse_change(raw: Any) -> CaliberChange:
+# T34: change_log 的必填字段。缺一即拒 —— 口径变更是业务决策，
+# 不是「谁都能改一行 YAML」。
+#
+# **major 还要 migration_note**：破坏性变更必须说清历史数据怎么办。
+# 少了这句，历史期到底按新口径还是旧口径，就是没人数得清的事。
+REQUIRED_CHANGE_FIELDS = ("type", "reason", "author", "approved_by", "date")
+
+MAJOR_CHANGE_TYPES = ("major", "breaking")
+
+
+def _parse_change(raw: Any, *, is_initial: bool = False) -> CaliberChange:
     if not isinstance(raw, dict):
         raise CaliberError("change_log 条目必须是对象")
+
+    # T34: 五个字段缺一即拒。
+    missing = [
+        f for f in REQUIRED_CHANGE_FIELDS
+        if not str(raw.get(f) or "").strip()
+    ]
+    if missing:
+        raise CaliberError(
+            f"change_log 缺必填字段: {', '.join(missing)} —— "
+            "口径变更必须有类型、理由、作者、审批人和日期"
+        )
+
     reason = str(raw.get("reason") or "").strip()
     approved_by = str(raw.get("approved_by") or "").strip()
+    change_type = str(raw.get("type") or "").strip()
+    migration_note = str(raw.get("migration_note") or "").strip()
+
     # 口径变更是业务决策：没有理由和审批人就不算一次口径变更。
     if not reason:
         raise CaliberError("change_log.reason 必填 —— 口径变更必须有理由")
     if not approved_by:
         raise CaliberError("change_log.approved_by 必填 —— 口径变更必须有人拍板")
+
+    # T34: 破坏性变更必须交代历史数据怎么办。
+    # **初始定义除外** —— 它没有历史要迁移。
+    if (
+        not is_initial
+        and change_type.lower() in MAJOR_CHANGE_TYPES
+        and not migration_note
+    ):
+        raise CaliberError(
+            f"change_log.type={change_type} 必须有 migration_note —— "
+            "破坏性口径变更必须说清历史期按哪一版算"
+        )
+
     return CaliberChange(
-        type=str(raw.get("type") or ""),
+        type=change_type,
         reason=reason,
-        author=str(raw.get("author") or ""),
+        author=str(raw.get("author") or "").strip(),
         approved_by=approved_by,
-        date=str(raw.get("date") or ""),
-        migration_note=str(raw.get("migration_note") or ""),
+        date=str(raw.get("date") or "").strip(),
+        migration_note=migration_note,
     )
 
 
-def parse_version(raw: dict[str, Any]) -> MetricVersion:
-    """Parse one version entry from the catalog YAML."""
+def parse_version(raw: dict[str, Any], *, is_initial: bool = False) -> MetricVersion:
+    """Parse one version entry from the catalog YAML.
+
+    ``is_initial`` marks the **first** version of a chain. An initial
+    definition has no history to migrate, so it does not need a
+    ``migration_note`` — every later major change does.
+    """
     if not isinstance(raw, dict):
         raise CaliberError("版本条目必须是对象")
     semver = str(raw.get("semver") or "").strip()
@@ -175,7 +218,9 @@ def parse_version(raw: dict[str, Any]) -> MetricVersion:
     caliber = raw.get("caliber") or {}
     if not isinstance(caliber, dict):
         raise CaliberError(f"{semver}.caliber 必须是对象")
-    changes = tuple(_parse_change(c) for c in (raw.get("change_log") or ()))
+    changes = tuple(
+        _parse_change(c, is_initial=is_initial) for c in (raw.get("change_log") or ())
+    )
     return MetricVersion(
         semver=semver,
         valid_from=valid_from,

@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
+from pydantic import BaseModel, ConfigDict
+
 from .evaluation_runner import (
     CaseOutcome,
     CasePrompt,
@@ -730,3 +732,189 @@ def load_env_file(env_path: Path) -> None:
             key, val = m.group(1), m.group(2)
             if key not in os.environ:
                 os.environ[key] = val
+
+
+# ---------------------------------------------------------------------------
+# 口径质量门禁（T34）
+# ---------------------------------------------------------------------------
+#
+# **为什么要有这一套**：T34 之前，口径变更的「评测」是外部传进来的布尔值，
+# 激活服务自己不跑任何检查 —— 于是「激活前评测」靠调用方自觉。
+# 现在激活服务自己会跑这套检查，跑不起来 = 不通过。
+#
+# **它检查什么**（都是结构性事实，不依赖模型）：
+# 1. 每个指标的版本链能被严格规则解析（change_log 五字段齐、major 有 migration_note）
+# 2. 版本链无重叠、无空洞
+# 3. 关键日期能唯一解析出版本（as-of 选版本）
+# 4. 每个非首版都带变更原因与审批人（变更原因展示）
+
+CALIBER_CHECK_IDS = (
+    "caliber-strict-change-log",
+    "caliber-no-overlap",
+    "caliber-as-of-resolves",
+    "caliber-change-context",
+)
+
+
+class CaliberGateResult(BaseModel):
+    """The verdict of the caliber quality gate.
+
+    ``passed`` is False when the gate could not run —
+    **「门禁跑不起来」不等于「门禁通过」**。
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    passed: bool
+    checks: tuple[dict[str, Any], ...] = ()
+    detail: str = ""
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "passed": self.passed,
+            "checks": list(self.checks),
+            "detail": self.detail,
+        }
+
+
+def run_caliber_gate(catalog_path: Path | str) -> CaliberGateResult:
+    """Run the caliber quality gate against a catalog.
+
+    **Pure structure** — no model, no database. It answers one question:
+    "is this catalog safe to serve numbers from?"
+    """
+    from datetime import date
+
+    from ..analysis.caliber import CaliberError, resolve_version
+    from ..analysis.caliber_governance import catalog_hash
+    from ..analysis.catalog import load_catalog
+
+    checks: list[dict[str, Any]] = []
+    path = Path(catalog_path)
+
+    if not path.exists():
+        return CaliberGateResult(
+            passed=False,
+            checks=(),
+            detail=f"指标目录不存在: {path}",
+        )
+
+    try:
+        catalog = load_catalog(path)
+    except Exception as exc:  # noqa: BLE001 — 跑不起来就是不过
+        # **加载失败也要指出是哪一项不达标**，而不是只丢一句异常。
+        # 目录加载器本身就会拒重叠区间和不合规的 change_log，
+        # 所以异常消息里往往已经写清了原因 —— 把它映射到对应的检查项，
+        # 调用方才知道该改哪儿。
+        message = str(exc)
+        if "区间重叠" in message:
+            failed_id = "caliber-no-overlap"
+        elif "change_log" in message or "版本定义无效" in message:
+            failed_id = "caliber-strict-change-log"
+        else:
+            failed_id = "caliber-load"
+        return CaliberGateResult(
+            passed=False,
+            checks=(
+                {"id": failed_id, "passed": False, "detail": message[:500]},
+            ),
+            detail=f"指标目录加载失败: {type(exc).__name__}: {message}",
+        )
+
+    # 1) 严格 change_log 规则
+    strict_errors: list[str] = []
+    version_count = 0
+    for metric_id in catalog.metric_ids:
+        metric = catalog.get(metric_id)
+        for index, version in enumerate(metric.versions):
+            version_count += 1
+            for change in version.change_log:
+                missing = [
+                    f
+                    for f in ("type", "reason", "author", "approved_by", "date")
+                    if not str(getattr(change, f, "") or "").strip()
+                ]
+                if missing:
+                    strict_errors.append(
+                        f"{metric_id}/{version.semver} 缺 change_log 字段: {', '.join(missing)}"
+                    )
+                if (
+                    index > 0
+                    and str(change.type or "").lower() in ("major", "breaking")
+                    and not str(change.migration_note or "").strip()
+                ):
+                    strict_errors.append(
+                        f"{metric_id}/{version.semver} 破坏性变更缺 migration_note"
+                    )
+    checks.append(
+        {
+            "id": "caliber-strict-change-log",
+            "passed": not strict_errors,
+            "detail": "; ".join(strict_errors[:5]) if strict_errors else
+            f"{version_count} 个版本全部合规",
+        }
+    )
+
+    # 2) 无重叠
+    overlap_errors: list[str] = []
+    for metric_id in catalog.metric_ids:
+        versions = sorted(catalog.get(metric_id).versions, key=lambda v: v.valid_from)
+        for earlier, later in zip(versions, versions[1:]):
+            if earlier.valid_to is None or earlier.valid_to >= later.valid_from:
+                overlap_errors.append(
+                    f"{metric_id} {earlier.semver}~{later.semver} 区间重叠"
+                )
+    checks.append(
+        {
+            "id": "caliber-no-overlap",
+            "passed": not overlap_errors,
+            "detail": "; ".join(overlap_errors[:5]) if overlap_errors else
+            f"{len(catalog.metric_ids)} 个指标版本链无重叠",
+        }
+    )
+
+    # 3) as-of 选版本：每个版本链的每个中点都能唯一解析
+    resolve_errors: list[str] = []
+    for metric_id in catalog.metric_ids:
+        versions = catalog.get(metric_id).versions
+        for version in versions:
+            probe = version.valid_from
+            try:
+                resolve_version(versions, probe, metric_id)
+            except CaliberError as exc:
+                resolve_errors.append(f"{metric_id}@{probe.isoformat()}: {exc}")
+    checks.append(
+        {
+            "id": "caliber-as-of-resolves",
+            "passed": not resolve_errors,
+            "detail": "; ".join(resolve_errors[:5]) if resolve_errors else
+            "所有生效日均可唯一解析版本",
+        }
+    )
+
+    # 4) 变更原因与审批人可展示
+    context_missing: list[str] = []
+    for metric_id in catalog.metric_ids:
+        for version in catalog.get(metric_id).versions:
+            if not version.change_log:
+                continue
+            change = version.change_log[-1]
+            if not str(change.reason or "").strip() or not str(
+                change.approved_by or ""
+            ).strip():
+                context_missing.append(f"{metric_id}/{version.semver}")
+    checks.append(
+        {
+            "id": "caliber-change-context",
+            "passed": not context_missing,
+            "detail": "; ".join(context_missing[:5]) if context_missing else
+            "所有版本变更均带原因与审批人",
+        }
+    )
+
+    passed = all(bool(c["passed"]) for c in checks)
+    return CaliberGateResult(
+        passed=passed,
+        checks=tuple(checks),
+        detail=f"catalog_hash={catalog_hash(path)[:12]}",
+    )

@@ -50,6 +50,12 @@ def _version(semver="1.0.0", start="2026-01-01", end=None, **kw):
 
 
 def test_a_version_parses_its_caliber_and_change_log() -> None:
+    """**T34: 非首版的 major 变更必须带 migration_note。**
+
+    这条断言原来只测「字段能解析出来」，没测「该有的字段有没有」。
+    T34 把 change_log 的必填字段补齐后，
+    「破坏性变更必须交代历史期怎么办」也进了校验。
+    """
     v = _version(
         semver="2.0.0",
         start="2026-04-01",
@@ -67,6 +73,7 @@ def test_a_version_parses_its_caliber_and_change_log() -> None:
                 "author": "数据团队",
                 "approved_by": "业务负责人",
                 "date": "2026-04-01",
+                "migration_note": "切换后需按新口径重算历史期",
             }
         ],
     )
@@ -77,6 +84,7 @@ def test_a_version_parses_its_caliber_and_change_log() -> None:
     assert v.includes == ("a",)
     assert v.excludes == ("b",)
     assert v.change_log[0].approved_by == "业务负责人"
+    assert v.change_log[0].migration_note
 
 
 def test_a_change_log_without_an_approver_is_rejected() -> None:
