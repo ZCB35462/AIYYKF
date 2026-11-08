@@ -3,6 +3,8 @@ import { Badge, type BadgeTone } from "../../app/Badge";
 import { useAuth } from "../../app/auth";
 import { MarkdownText } from "../../app/MarkdownText";
 import { EvidenceDrawer, type EvidenceSource } from "../../app/EvidenceDrawer";
+import { VersionContextCard } from "./VersionContextCard";
+import type { VersionContext } from "./versionContextView";
 
 const API = "";
 
@@ -12,6 +14,9 @@ type Citation = {
   version?: string;
   snippet: string;
   chunk_id?: string;
+  // T35: 过渡安排（之前后端解析了但从不返回）
+  effective_range?: string;
+  transition_rule?: string;
 };
 
 type Retrieved = {
@@ -29,6 +34,7 @@ type AskBody = {
   retrieved: Retrieved[];
   mode: string;
   contains_sql?: boolean;
+  version_context?: VersionContext;
 };
 
 type ProcedureItem = {
@@ -318,6 +324,8 @@ export function KnowledgePage() {
               <div className="answer-block md">
                 <MarkdownText text={answer.answer} />
               </div>
+              {/* T35: 制度版本上下文 —— 这份回答按哪一版制度作 */}
+              <VersionContextCard context={answer.version_context} />
             </div>
           ) : null}
 

@@ -16,7 +16,7 @@ from .corpus import DocumentMeta, load_corpus
 from .embeddings import EmbeddingProvider
 from .pipeline import PROFILE_E0, RetrievalProfile, hybrid_retrieve
 from .splitters import Chunk, chunk_document
-from .versions import resolve_applicable
+from .versions import VersionError, parse_effective_range, resolve_applicable
 
 # Questions about the caller's own balance/status that the corpus cannot answer.
 _PERSONAL_HINTS: tuple[str, ...] = (
@@ -146,6 +146,97 @@ def _applicable_docs(
     return [v.doc for v in resolve_applicable(docs, as_of, event)]
 
 
+def _resolve_as_of(as_of: date | datetime | str | None) -> date:
+    """T35: the date the answer is resolved at.
+
+    ``None`` means **today** — the question "what does the policy say" is
+    about the policy that governs now. Returning every version instead
+    would put superseded policies side by side with current ones.
+    """
+    if as_of is None:
+        return date.today()
+    if isinstance(as_of, datetime):
+        return as_of.date()
+    if isinstance(as_of, date):
+        return as_of
+    text = str(as_of).strip()
+    if "T" in text:
+        text = text.split("T", 1)[0]
+    return date.fromisoformat(text)
+
+
+def _version_context(
+    docs: list[DocumentMeta],
+    resolved_as_of: date,
+    event: str | None,
+) -> dict[str, Any]:
+    """T35: the version context of an answer — what was actually applied.
+
+    The defect this fixes: when ``as_of`` was not passed, *all* versions were
+    retrieved, so a superseded policy and the current one were cited side by
+    side with no declaration. A reader could not tell which one governs.
+
+    Now the answer declares which versions it used, flags any superseded
+    version it still had to cite (stale_refs), and surfaces the transition
+    rule that explains how the cut-over is decided.
+
+    This is deliberately the same *vocabulary* as the metric side (T32/T33):
+    an effective version, an effective range, a status, a change reason.
+    Two modules, one language.
+    """
+    used: list[dict[str, Any]] = []
+    stale: list[dict[str, Any]] = []
+    notes: list[str] = []
+
+    for doc in docs:
+        try:
+            er = parse_effective_range(doc.effective_range)
+        except VersionError:
+            # A document with no parsable range cannot be placed on the
+            # timeline at all — say so instead of silently including it.
+            stale.append(
+                {
+                    "doc_id": doc.doc_id,
+                    "version": doc.version,
+                    "effective_range": doc.effective_range,
+                    "status": doc.status,
+                    "reason": "生效区间无法解析，未能确定其时效状态",
+                }
+            )
+            continue
+        applicable = er.contains(resolved_as_of)
+        entry = {
+            "doc_id": doc.doc_id,
+            "version": doc.version,
+            "effective_range": doc.effective_range,
+            "status": doc.status,
+        }
+        if applicable:
+            used.append(entry)
+            tr = getattr(doc, "transition_rule", "") or ""
+            if tr:
+                notes.append(f"{doc.doc_id} v{doc.version} 过渡安排：{tr}")
+        else:
+            entry["reason"] = _why_not_applicable(er, resolved_as_of)
+            stale.append(entry)
+
+    return {
+        "resolved_as_of": resolved_as_of.isoformat(),
+        "used_versions": used,
+        "stale_refs": stale,
+        "transition_notes": notes,
+    }
+
+
+def _why_not_applicable(er: Any, as_of: date) -> str:
+    """Explain, in words, why a version does not apply at ``as_of``."""
+    if er.start is not None and as_of < er.start:
+        return f"该版本自 {er.start.isoformat()} 起生效，晚于作答时点"
+    if er.end is not None and as_of > er.end:
+        return f"该版本已于 {er.end.isoformat()} 失效，晚于作答时点"
+    return "该版本在作答时点不适用"
+
+
 def _conflict_categories(docs: list[DocumentMeta]) -> set[str]:
     seen: dict[str, int] = {}
     for d in docs:
@@ -197,7 +288,12 @@ def answer_policy_question(
         }
 
     visible = _visible_docs(load_corpus(corpus_dir), ctx)
-    docs = _applicable_docs(visible, as_of, event)
+    # T35: 不传 as_of 时按**今日**解析生效版本，而不是把全部版本混在一起检索。
+    # 原来这里 as_of is None 就返回全部文档 —— 已废止制度和现行制度被同等引用，
+    # 回答里却没有任何版本声明。
+    resolved_as_of = _resolve_as_of(as_of)
+    docs = _applicable_docs(visible, resolved_as_of, event)
+    version_context = _version_context(visible, resolved_as_of, event)
     if as_of is not None and not docs:
         return {
             "answer": (
@@ -207,6 +303,7 @@ def answer_policy_question(
             "citations": [],
             "retrieved": [],
             "mode": "needs_clarification",
+            "version_context": version_context,
         }
 
     chunks = _chunks_for(docs)
@@ -250,6 +347,7 @@ def answer_policy_question(
                 "title": meta.title if meta else h.doc_id,
                 "version": meta.version if meta else "",
                 "effective_range": meta.effective_range if meta else "",
+                "transition_rule": (getattr(meta, "transition_rule", "") if meta else "") or "",
                 "snippet": _snippet(h.text, q),
                 "chunk_id": h.chunk_id,
             }
@@ -264,6 +362,7 @@ def answer_policy_question(
             "citations": [],
             "retrieved": [],
             "mode": "needs_clarification",
+            "version_context": version_context,
         }
 
     # D-03: relevance gate — when none of the pass rules hold, the question is
@@ -294,6 +393,7 @@ def answer_policy_question(
                 "citations": [],
                 "retrieved": retrieved,
                 "mode": "no_answer",
+                "version_context": version_context,
             }
 
     conflict_note = ""
@@ -303,13 +403,29 @@ def answer_policy_question(
             "注意：该时点存在多个同时生效的制度版本（版本冲突），以下并列展示，未做静默取舍：\n"
         )
 
+    # T35: 引用到不适用版本时必须显式警告 —— 不能让读者以为废止制度仍然有效。
+    _cited_ids = {c['doc_id'] for c in citations}
+    stale_cited = [s for s in version_context['stale_refs'] if s['doc_id'] in _cited_ids]
+    stale_note = ''
+    if stale_cited:
+        stale_lines = []
+        for s in stale_cited:
+            stale_lines.append(
+                '  · ' + s['doc_id'] + ' v' + s['version'] + '（' + s['reason'] + '）'
+            )
+        stale_note = (
+            '注意：以下引用版本在本次作答时点并非现行有效版本，其内容可能已失效，请以现行版本为准：\n'
+            + '\n'.join(stale_lines)
+            + '\n'
+        )
+
     if _is_personal(q):
         parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:3]]
         answer = (
             "该问题涉及个人余额、审批进度或个单据状态，属于人事系统中的个人事实，"
             "制度库无法直接回答，请至人事/假勤系统查询。\n"
             "相关制度规则摘录如下，仅供理解口径：\n"
-            + conflict_note
+            + stale_note
             + "\n".join(parts)
             + f"\n\n{_DISCLAIMER}"
         )
@@ -318,6 +434,7 @@ def answer_policy_question(
             "citations": citations,
             "retrieved": retrieved,
             "mode": "needs_clarification",
+            "version_context": version_context,
         }
 
     # Grounded answer: prefer model composition over the numbered excerpts;
@@ -327,17 +444,19 @@ def answer_policy_question(
     fallback = (
         f"根据制度库检索到的相关条款（{refs}）：\n"
         + conflict_note
+        + stale_note
         + "\n".join(parts)
         + f"\n\n{_DISCLAIMER}"
     )
     if model_gateway is not None and not model_gateway.is_stub:
-        composed = _compose_model_answer(q, citations, conflict_note, model_gateway)
+        composed = _compose_model_answer(q, citations, conflict_note + stale_note, model_gateway)
         if composed:
             return {
                 "answer": composed,
                 "citations": citations,
                 "retrieved": retrieved,
                 "mode": "answered",
+                "version_context": version_context,
             }
     answer = fallback
     return {
@@ -345,6 +464,7 @@ def answer_policy_question(
         "citations": citations,
         "retrieved": retrieved,
         "mode": "answered",
+        "version_context": version_context,
     }
 
 

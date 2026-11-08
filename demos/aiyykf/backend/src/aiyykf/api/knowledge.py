@@ -160,6 +160,8 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "retrieved": result["retrieved"],
                 "mode": result["mode"],
                 "contains_sql": False,
+                # T35: 版本上下文 —— 回答按哪一版制度作、哪些版本不适用、过渡安排。
+                "version_context": result.get("version_context", {}),
             }
             audit.record(
                 action="knowledge.ask",
