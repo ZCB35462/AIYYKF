@@ -320,6 +320,10 @@ def _compact_result(
         "rows": result.rows,
         "limitations": result.limitations,
         "cached": cached,
+        # T33: 口径版本与口径引用随结果一起给模型 ——
+        # 模型不该凭记忆描述口径，它只能引用已经算好的结构化字段。
+        "metric_versions": result.metric_versions,
+        "caliber": [c.model_dump() for c in result.caliber],
         # 技术核对用：真实执行的只读 SQL。放末尾——摘要被截断时
         # 业务字段（result_id/status/totals/rows）优先存活，前端正则回退可提取
         "sql": result.compiled_sql,

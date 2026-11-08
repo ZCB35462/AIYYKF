@@ -63,6 +63,34 @@ class RunView(BaseModel):
     revision: int = 1
 
 
+class CaliberCitation(BaseModel):
+    """One metric`s caliber, cited on the answer card (T33).
+
+    The point of this model: the caliber statement on the card is a
+    **structured projection of the catalog**, not free text written by a model.
+    A model never challenges a number it was handed, so the caliber has to
+    come from the data side, with its version attached.
+
+    Every field carries a default so existing construction paths keep working.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric_id: str
+    name: str = ""
+    semver: str = ""
+    definition: str = ""
+    includes: list[str] = Field(default_factory=list)
+    excludes: list[str] = Field(default_factory=list)
+    unit: str = ""
+    grain_note: str = ""
+    valid_from: str = ""
+    valid_to: str | None = None
+    change_reason: str = ""
+    approved_by: str = ""
+    source_version: str = ""
+
+
 class AnalysisResult(BaseModel):
     """Business analysis result. Technical fields live only server-side."""
 
@@ -82,6 +110,9 @@ class AnalysisResult(BaseModel):
     status: Literal["completed", "no_data", "insufficient_evidence", "conflict"]
     limitations: list[str] = Field(default_factory=list)
     record_refs: list[str] = Field(default_factory=list)
+    # T33: 口径版本与口径引用（都带默认值，旧构造路径不变）
+    metric_versions: dict[str, str] = Field(default_factory=dict)
+    caliber: list[CaliberCitation] = Field(default_factory=list)
     # internal technical fields — stripped before business projection
     compiled_sql: str | None = None
     sql_params: dict[str, Any] | None = None
@@ -103,6 +134,9 @@ _BUSINESS_RESULT_FIELDS = (
     "status",
     "limitations",
     "record_refs",
+    # T33: 口径卡属于业务字段 —— 业务角色也要能看见"这个数是怎么算的"
+    "metric_versions",
+    "caliber",
 )
 
 

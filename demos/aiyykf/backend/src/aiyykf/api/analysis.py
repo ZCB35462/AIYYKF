@@ -290,6 +290,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 # T32：答案挂上本次实际生效的口径版本 ——
                 # "这个数是哪一版口径算的"必须有据可查。
                 "metric_versions": _resolve_metric_versions(payload),
+                # T33：答案卡的口径引用 —— 结构化投影，不是模型写的自由文本。
+                # 模型可以补充解读，但不能自己描述口径。
+                "caliber": [c.model_dump() for c in result.caliber],
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()
@@ -663,7 +666,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     "approved_by": change.approved_by if change else "",
                 }
             )
-        return out
+        # T33: 口径卡与 metric_versions 字段必须一致 —— 用 dict，
+        # 与 AnalysisResult.metric_versions 的形状对齐。
+        return {item["metric_id"]: item["semver"] for item in out}
 
     def _trace_requirements(metric_ids: list[str]) -> list[dict]:
         """查出这次查询满足哪些需求（含覆盖率）。

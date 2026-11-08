@@ -69,6 +69,9 @@ export interface AnalysisResultView {
   model_text_safe: string[];
   requires_manual_review: boolean;
   contains_sql: boolean;
+  // T33
+  metric_versions?: Record<string, string>;
+  caliber?: CaliberCitation[];
 }
 
 // Normalized chart projection from /api/analysis/query (backend owns numbers).
@@ -78,6 +81,43 @@ export interface ChartSpec {
   series: Array<{ name: string; data: number[] }>;
   unit?: string;
   display_unit?: string;
+}
+
+// T33 口径引用：答案卡上的口径是**结构化投影**，不是模型写的自由文本。
+export interface CaliberCitation {
+  metric_id: string;
+  name: string;
+  semver: string;
+  definition: string;
+  includes: string[];
+  excludes: string[];
+  unit: string;
+  grain_note: string;
+  valid_from: string;
+  valid_to: string | null;
+  change_reason: string;
+  approved_by: string;
+  source_version: string;
+}
+
+// T32 口径漂移警告：跨版本对比时必须先看到它，再看数字。
+export interface DriftWarningView {
+  metric_id: string;
+  metric_name: string;
+  versions: Array<{
+    semver: string;
+    period_start: string;
+    period_end: string;
+    valid_from: string;
+    valid_to: string | null;
+    status: string;
+  }>;
+  change_reason: string;
+  change_date: string;
+  approved_by: string;
+  migration_note: string;
+  blocks_comparison: boolean;
+  options: Array<{ key: string; label: string; recommended: boolean }>;
 }
 
 export interface ToolSummary {

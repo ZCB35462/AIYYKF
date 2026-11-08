@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "../../app/Badge";
+import { CaliberCard } from "../../app/CaliberCard";
 import { ChartCard, ChartKindSwitch } from "../../app/ChartCard";
 import { useAuth } from "../../app/auth";
 import {
@@ -1593,6 +1594,13 @@ export function AnalysisPage() {
                 />
               )}
 
+              {/* T33 口径卡：答案卡上的口径来自后端结构化投影（带版本号），
+                  不是模型写的自由文本。放在图表之后、关键发现之前 —— 
+                  读者先看到数字，再看到「这个数是怎么算的」。 */}
+              {view.caliber && view.caliber.length ? (
+                <CaliberCard citations={view.caliber} />
+              ) : null}
+
               {/* 关键发现：查询流专用叙事；六段式下其内容并入②/⑥，避免重复 */}
               {!six ? (
                 <>
@@ -1752,6 +1760,17 @@ export function AnalysisPage() {
                   统计口径：{" "}
                   {view.change_hint?.rule || "以指标目录定义为准（期间左闭右开，金额单位分）"}
                 </span>
+                {/* T33: 口径版本徽章上提到底栏 —— 随时能看到"这个数是哪一版口径算的" */}
+                {view.metric_versions &&
+                Object.keys(view.metric_versions).length ? (
+                  <span className="chip-row">
+                    {Object.entries(view.metric_versions).map(([mid, ver]) => (
+                      <span key={mid} className="badge badge-neutral">
+                        {metricNames[mid] || mid} v{ver}
+                      </span>
+                    ))}
+                  </span>
+                ) : null}
                 <span className="chip-row">
                   {evidenceOpen ? null : null}
                   <button type="button" className="btn-ghost" onClick={() => setFbOpen((v) => !v)}>

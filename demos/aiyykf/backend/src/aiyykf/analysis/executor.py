@@ -16,6 +16,7 @@ from typing import Any
 from ..core.contracts import AnalysisResult, RequestContext
 from ..core.identity import authorize
 from .catalog import MetricCatalog, load_catalog
+from .citation import build_caliber_citations
 from .compiler import (
     ADS_CASH_TABLE,
     ADS_INVENTORY_TABLE,
@@ -136,6 +137,8 @@ def execute_queries(
     scope_summary: str,
     metric_names: dict[str, str] | None = None,
     requested_metric_ids: tuple[str, ...] | None = None,
+    # T33: 口径引用从指标目录投影 —— 答案卡的口径不是模型写的。
+    catalog: MetricCatalog | None = None,
 ) -> AnalysisResult:
     """Execute compiled read-only queries and assemble an AnalysisResult."""
     if not queries:
@@ -274,6 +277,24 @@ def execute_queries(
         # dry-plan 计划警告随结果透出（提示层，不作废查询）
         limitations.extend(plan_warnings[:2])
 
+        # T33: 口径引用 —— 从指标目录投影，不是模型写的自由文本。
+        caliber_citations = build_caliber_citations(
+            catalog if catalog is not None else MetricCatalog("v1", "Asia/Shanghai", {}),
+            requested,
+            # period_or_as_of 是扁平的：要么 {"start","end","tz"}，要么 {"as_of"}
+            period=(
+                period_or_as_of
+                if isinstance(period_or_as_of, dict) and "start" in period_or_as_of
+                else None
+            ),
+            as_of=(
+                period_or_as_of.get("as_of")
+                if isinstance(period_or_as_of, dict)
+                else None
+            ),
+        )
+        metric_versions = {c.metric_id: c.semver for c in caliber_citations if c.semver}
+
         return AnalysisResult(
             result_id=f"res-{uuid.uuid4().hex[:16]}",
             run_id=ctx.trace_id,
@@ -288,6 +309,8 @@ def execute_queries(
             data_cutoff=datetime.now(timezone.utc).isoformat(timespec="seconds"),
             status=status,  # type: ignore[arg-type]
             limitations=limitations,
+            metric_versions=metric_versions,
+            caliber=caliber_citations,
             compiled_sql=";\n".join(sql_parts) if sql_parts else None,
             sql_params=params_dump,
         )
@@ -371,6 +394,7 @@ def query_metrics(
         scope_summary=scope_summary,
         metric_names=metric_names,
         requested_metric_ids=validated.metric_ids,
+        catalog=catalog,
     )
 
 
