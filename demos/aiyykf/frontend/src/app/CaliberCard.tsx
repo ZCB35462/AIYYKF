@@ -10,14 +10,21 @@
 import React from "react";
 import type { CaliberCitation, DriftWarningView } from "./contracts";
 import { caliberSummary, showableCitations } from "../features/analysis/caliberView";
+import { VersionBadge } from "./VersionBadge";
 
-/** 口径版本徽章：指标名 + 版本号。 */
+/** 口径版本徽章：指标名 + 版本号。
+ *
+ * T37：统一走共享的 `VersionBadge` —— 经营侧的「指标@版本」
+ * 与制度侧的「制度@版本」必须是同一套视觉语言，
+ * 否则「两个模块同一套口径叙事」只是嘴上说说。
+ */
 export function CaliberVersionBadge({ citation }: { citation: CaliberCitation }) {
   const label = citation.name || citation.metric_id;
   return (
-    <span className="badge badge-neutral" title={`口径版本 ${citation.semver}`}>
-      {label} v{citation.semver}
-    </span>
+    <VersionBadge
+      items={[{ label, value: `v${citation.semver}` }]}
+      title={`口径版本 ${citation.semver}`}
+    />
   );
 }
 

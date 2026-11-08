@@ -1,9 +1,11 @@
 import React, { useCallback, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Badge, type BadgeTone } from "../../app/Badge";
 import { useAuth } from "../../app/auth";
 import { MarkdownText } from "../../app/MarkdownText";
 import { EvidenceDrawer, type EvidenceSource } from "../../app/EvidenceDrawer";
 import { VersionContextCard } from "./VersionContextCard";
+import { readPrefill } from "../analysis/policyLink";
 import type { VersionContext } from "./versionContextView";
 
 const API = "";
@@ -106,6 +108,15 @@ export function KnowledgePage() {
   const csrf = me?.csrf_token || "";
   const user = me?.user_id || "";
   const [question, setQuestion] = useState("请病假连续两天需要什么材料？");
+  // T37 跨模块联动：从经营分析页带过来的预填问题
+  const [searchParams] = useSearchParams();
+  const prefill = readPrefill(searchParams.toString());
+  const [prefilledFrom, setPrefilledFrom] = useState(false);
+  React.useEffect(() => {
+    if (!prefill.prefilled) return;
+    setQuestion(prefill.question);
+    setPrefilledFrom(true);
+  }, [prefill.question, prefill.prefilled]);
   const [answer, setAnswer] = useState<AskBody | null>(null);
   const [procedure, setProcedure] = useState<ProcedureBody | null>(null);
   const [askMode, setAskMode] = useState<"qa" | "procedure">("qa");
@@ -284,6 +295,33 @@ export function KnowledgePage() {
                 {loading ? "检索中…" : askMode === "qa" ? "提问" : "生成办理方案"}
               </button>
             </div>
+            {prefilledFrom ? (
+              <div
+                style={{
+                  marginTop: 8,
+                  padding: "6px 10px",
+                  borderRadius: 4,
+                  background: "#eff6ff",
+                  border: "1px solid #bfdbfe",
+                  color: "#1e40af",
+                  fontSize: 12.5,
+                }}
+              >
+                📌 已从经营分析预填问题 —— 下面由制度问答**独立作答**
+                （两个模块不互调 Agent）
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  style={{ marginLeft: 8, fontSize: 12 }}
+                  onClick={() => {
+                    setPrefilledFrom(false);
+                    setQuestion("");
+                  }}
+                >
+                  清空
+                </button>
+              </div>
+            ) : null}
             {error ? (
               <p className="note" role="alert" style={{ marginTop: 10 }}>
                 {error}

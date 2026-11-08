@@ -3,6 +3,7 @@ import { Badge, type BadgeTone } from "../../app/Badge";
 import { CaliberCard } from "../../app/CaliberCard";
 import { DataProductCard } from "../../app/DataProductCard";
 import { DomainNav } from "./domainNavView";
+import { buildPolicyLink, policyHref } from "./policyLink";
 import type { DomainIndex } from "./domainNav";
 import { ChartCard, ChartKindSwitch } from "../../app/ChartCard";
 import { useAuth } from "../../app/auth";
@@ -1741,6 +1742,32 @@ export function AnalysisPage() {
                   </div>
                 </div>
               ) : null}
+
+              {/* T37 跨模块联动：把这个发现带去制度页问。
+                  显式预填跳转，两个模块**不互调 Agent**（07 计划裁定）。 */}
+              {(() => {
+                const link = buildPolicyLink(question, six?.followups || []);
+                if (!link) return null;
+                return (
+                  <div style={{ marginTop: 10 }}>
+                    <a
+                      className="btn-ghost"
+                      href={policyHref(link)}
+                      title="把这个问题带到制度问答页（预填跳转，两个模块独立作答）"
+                      style={{
+                        display: "inline-block",
+                        textDecoration: "none",
+                        fontSize: 12.5,
+                      }}
+                    >
+                      📚 {link.label}
+                    </a>
+                    <span className="muted" style={{ marginLeft: 8, fontSize: 12 }}>
+                      跳转后由制度问答独立作答
+                    </span>
+                  </div>
+                );
+              })()}
 
               {/* ⑥ 统计口径：默认折叠、文字弱化（交付包第6段） */}
               {six ? (

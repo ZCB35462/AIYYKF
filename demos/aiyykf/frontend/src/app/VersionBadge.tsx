@@ -8,7 +8,14 @@ export interface VersionItem {
   stale?: boolean;
 }
 
-export function VersionBadge({ items }: { items: VersionItem[] }) {
+export function VersionBadge({
+  items,
+  title,
+}: {
+  items: VersionItem[];
+  /** 整组徽章的说明（tooltip）—— 口径版本、制度版本共用。 */
+  title?: string;
+}) {
   return (
     <span
       style={{
@@ -22,7 +29,7 @@ export function VersionBadge({ items }: { items: VersionItem[] }) {
         <span
           key={it.label}
           className={`badge ${it.stale ? "badge-warn" : "badge-neutral"}`}
-          title={it.stale ? "可能与当前数据/口径不一致" : undefined}
+          title={it.stale ? "可能与当前数据/口径不一致" : title}
         >
           {it.label} {it.value}
           {it.stale ? "（旧）" : ""}

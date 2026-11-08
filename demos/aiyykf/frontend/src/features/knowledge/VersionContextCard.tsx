@@ -1,6 +1,7 @@
 // T35 前端: 制度版本上下文卡 —— 与经营侧口径卡同一套视觉语言。
 
 import React from "react";
+import { VersionBadge } from "../../app/VersionBadge";
 import {
   hasStaleRefs,
   staleRefs,
@@ -42,15 +43,17 @@ export function VersionContextCard({
 
       {used.length ? (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-          {used.map((v) => (
-            <span
-              key={v.doc_id}
-              className="badge badge-neutral"
-              title={`生效区间 ${v.effective_range}`}
-            >
-              {v.doc_id} v{v.version} · {statusLabel(v.status)}
-            </span>
-          ))}
+          {/* T37：与经营侧口径徽章共用同一个 VersionBadge 组件 ——
+              「两个模块同一套口径叙事」要落在同一段渲染代码上 */}
+          <VersionBadge
+            items={used.map((v) => ({
+              label: v.doc_id,
+              value: `v${v.version}`,
+            }))}
+            title={used
+              .map((v) => `${v.doc_id} 生效区间 ${v.effective_range} · ${statusLabel(v.status)}`)
+              .join("；")}
+          />
         </div>
       ) : null}
 
