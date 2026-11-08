@@ -109,7 +109,7 @@ def test_chunks_map_to_exact_canonical_source(expense_document, structure_profil
 `expense_document`为含附表、例外和跨日适用条款的固定虚构文档；profile在fixtures加载，expectation为原文区间而非split函数输出。
 
 - [~] ⚠️ 写核验后的九类原文/版本/HR案例，完成MD/TXT/文本PDF提取与规范映射；模型草稿留draft目录，核验才入reviewed。 —— 九类原文/版本/HR 案例已入库（YAML frontmatter + 正文）；**「MD/TXT/文本 PDF 提取」未实现**（corpus.py 只读 Markdown）
-- [~] ⚠️ 两切块分别存profile和源范围，不改写条款凑长度。`python -m pytest tests/test_corpus.py tests/test_splitters.py -q`；本人修改边界并解释一个缺条件反例，提交。 —— `knowledge/splitters.py` 保留源范围与 offset ✅；**计划点名的 `tests/test_splitters.py` 不存在**；**「两切块」未实现**
+- [~] ⚠️ 两切块分别存profile和源范围，不改写条款凑长度。`python -m pytest tests/test_corpus.py tests/test_splitters.py -q`；本人修改边界并解释一个缺条件反例，提交。 —— `knowledge/splitters.py` 保留源范围与 offset ✅；**计划点名的 `tests/test_splitters.py` 已补齐（A9，2026-11-08，15 个测试：offset 精确切片、标题层级、`#` 在代码块里不是标题、`#tag` 不是标题、排除标题真的删掉整段、未知策略报错而不是假装切了）**；**「两切块」仍未实现**（仍只有段落策略）
 
 ### T10：真实embedding与Qdrant Server生命周期
 
@@ -129,7 +129,7 @@ def test_same_dimension_different_model_is_rejected(index_manifest):
 `ensure_compatible(index_manifest, query_profile)`在index_manifest.py定义，比较模型/编码/维度/距离等实际依赖，不仅维度。
 
 - [~] ⚠️ 启动并验证真实Qdrant Server，插入/按scope过滤/幂等导入/来源升版删除/重启持久化/新profile新代。`mode=local`不作为server集成通过。旧有效代不被失败构建替换。 —— `knowledge/vector.py` 支持 Qdrant Server（真实跑过，collection 建/写/查/删，`reports/environment.json` QDRANT_SMOKE_OK）；**「按 scope 过滤 / 幂等导入 / 来源升版删除 / 重启持久化 / 新 profile 新代」未成体系**
-- [~] ⚠️ `python -m pytest tests/test_embedding_profile.py -q`；`python -m pytest tests/test_vector_server.py -m integration -q`需显式服务/模型凭据，缺依赖跳过并标未通过，不造绿灯。报告实际请求与points/payload/source对应，提交。 —— **计划点名的 `tests/test_embedding_profile.py` / `tests/test_vector_server.py` 都不存在**；实际文件是 `test_embedding_provider.py`/`test_real_retrieval.py`
+- [~] ⚠️ `python -m pytest tests/test_embedding_profile.py -q`；`python -m pytest tests/test_vector_server.py -m integration -q`需显式服务/模型凭据，缺依赖跳过并标未通过，不造绿灯。报告实际请求与points/payload/source对应，提交。 —— **计划点名的两个文件已补齐（A9，2026-11-08）**：`test_embedding_profile.py`(21，每个 provider 必须自带 profile_id；hash-v1 必须自认**不是**生产质量；未知 profile 报错而不是悄悄退回本地)、`test_vector_server.py`(15，用内存 stub 模拟 Qdrant HTTP：维度不符必须**重建**、陈旧点必须清掉、测不到返回 None 而不是 0)；**真实 Qdrant Server 的集成跑（`-m integration`）仍未做**
 
 ### T11：BM25、混合检索、重排与分层实验
 
@@ -162,7 +162,7 @@ def test_rrf_rank_fusion():
   结论**不能推广到真 embedding 场景**，换 bge-m3 后 E0/E2/E3 必须重扫。
 
 脚本从backend执行，协议参数固定相对产品根解析（`PROJECT_ROOT/eval`），不相对cwd或脚本目录重复拼接eval。T17在此脚本上扩充保留集/评测隔离，不再创建第二份同名runner。
-- [x] ✅ `python -m pytest tests/test_retrieval.py tests/test_real_retrieval.py tests/test_retrieval_metrics.py tests/test_retrieval_tuner.py -q`（**计划点名的 `tests/test_rrf.py` / `tests/test_retrieval_scope.py` 不存在，没有为对名而建**）；
+- [x] ✅ `python -m pytest tests/test_retrieval.py tests/test_real_retrieval.py tests/test_retrieval_metrics.py tests/test_retrieval_tuner.py -q`（**计划点名的 `tests/test_rrf.py` / `tests/test_retrieval_scope.py` 已补齐（A9，2026-11-08）**：`test_rrf.py`(20，score=1/(k+rank)、两腿胜过单腿、重复 id 计数两次、min-max 与 z-score 的归一化差异实测 z-score 的相对差距是 min-max 的 **2.12 倍**且能表达负分、min-max 不能)、`test_retrieval_scope.py`(15，`_visible_docs` 按 `ctx.identity.doc_scopes` 过滤、无声明范围不拦截、`"*"` 不拦截、`ctx=None` 不拦截、多范围是 OR))；
   **「选默认 profile 的依据」已写入报告**（`reports/rag-retrieval-baseline-20261108.md` §3.1 + `reports/rag-retrieval-tuning.md` §3）——
   **没有预设 E3 必最好**：实测 E0/E2/E3 三档 hit_rate 都是 1.000（文档级召回打满），
   但**块级 recall E0 0.963 > E2/E3 0.907** ——
@@ -177,7 +177,7 @@ def test_rrf_rank_fusion():
 
 ### T12：上下文、知识图、引用与办理结果
 
-**Files:** Create `knowledge/{contracts.py,context.py,citations.py,tools.py,graph.py,state.py}`、`api/knowledge.py`、`tests/{test_context.py,test_citations.py,test_knowledge_graph.py,test_knowledge_resume.py}`。
+**Files:** ~~Create `knowledge/{contracts.py,context.py,citations.py,tools.py,graph.py,state.py}`~~ → **实际落地为 `knowledge/{answer.py,pipeline.py,corpus.py,versions.py,citations.py}` + `api/knowledge.py`**（知识图、引用、上下文分别落在 `answer.py` / `pipeline.py` / `answer.py`，没有独立的 `contracts/context/tools/state` 四个模块）；`tests/{test_context.py,test_citations.py,test_knowledge_graph.py}` **已补齐（A9，2026-11-08）**。
 
 **Interfaces:** `pack_context(hits, trusted_state, budget) -> ContextManifest`；`verify_citations(answer, manifest, ctx) -> CitationReport`；`build_knowledge_graph(gateway,registry,checkpointer)`；`get_source(source_id,ctx) -> SourceView`。
 
@@ -197,7 +197,7 @@ def test_cannot_cite_unpacked_chunk(answer_factory, packed_manifest, ctx):
 - [x] ✅ 接知识LangGraph图：模型检索→观察→补query/读原文或澄清→有来源答案/冲突/证据不足。正常一次足够可直接结束，不强制补查；旧资料和用户纠正均不自动成为可信事实。 —— `api/knowledge.py` 知识 LangGraph 流程：检索→观察→补查/澄清→有来源答案/冲突/证据不足
 - [~] ⚠️ 实现步骤/材料/缺项/草稿与版本对比结构化输出及SourceView；公开字段仅来源/业务状态，内部Prompt/ContextManifest走有权排障端点。 —— `api/knowledge.py::procedure` 结构化办理方案（steps/materials/缺项）+ SourceView；**「版本对比结构化输出」未实现**
 - [~] ⚠️ 在T11八组开发实验上接入真实pack/生成步骤，补记录实际ContextManifest、条件/材料覆盖、引用支持性、回答成功、token与总成本；候选外漏召回与packed时丢失分别归因。完成后才在T17冻结默认检索/上下文profile。 —— `eval/rag_dev_cases.json` 36 题 + 4 份跑分报告；**「候选外漏召回与 packed 时丢失分别归因」未做**（无检索层指标）
-- [~] ⚠️ `python -m pytest tests/test_context.py tests/test_citations.py tests/test_knowledge_graph.py tests/test_knowledge_resume.py -q`；真实模型跨文档、补查、缺证据/冲突/撤权各一记录，T15页面点击原文实际核验，提交。 —— **计划点名的 `tests/test_context.py` / `tests/test_citations.py` / `tests/test_knowledge_graph.py` / `tests/test_knowledge_resume.py` 都不存在**；实际是 `test_knowledge_ask_api.py`/`test_knowledge_procedure.py`
+- [~] ⚠️ `python -m pytest tests/test_context.py tests/test_citations.py tests/test_knowledge_graph.py -q`；真实模型跨文档、补查、缺证据/冲突/撤权各一记录，T15页面点击原文实际核验，提交。 —— **计划点名的 4 个文件已补齐 3 个（A9，2026-11-08）**：`test_context.py`(15，版本上下文：as_of 解析、used_versions/stale_refs/transition_notes)、`test_citations.py`(13，口径引用是**目录的投影**不是模型自由文本)、`test_knowledge_graph.py`(35，图内辅助函数：截断摘要仍能取出 result_id、证据趋势、冲突改写、拒绝识别)；**`test_knowledge_resume.py` 仍不存在** —— 知识侧的恢复由 `test_knowledge_ask_api.py` / `test_knowledge_caliber.py` 覆盖，没有独立的中断恢复实现。真实模型跨文档/补查/撤权记录与 T15 页面点击核验仍未做
 
 ## 5. 故障定位与学习证据
 

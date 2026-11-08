@@ -2,7 +2,7 @@
 
 > 用途：面试官或验收人按图索骥核对「说到的有没有落盘」。  
 > 原则：**可点击、可复跑、不夸大**。占位项显式标注 `PENDING`。  
-> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1073 passed** / 前端 **115 vitest**，轨迹 **6** 份）。  
+> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1485 passed / 1 xfailed** / 前端 **115 vitest**，轨迹 **6** 份）。  
 > **本文所有数字都是实跑出来的**，不是抄来的 —— 复核方式见每节的「怎么复跑」。  
 > 验收总表：[`acceptance-matrix.md`](./acceptance-matrix.md)。
 
@@ -12,7 +12,7 @@
 
 | 证据类别 | 状态 | 入口 |
 |----------|------|------|
-| 确定性测试（后端） | ✅ **1073 tests passed**（2026-11-08 实跑，237.43s） | `demos/aiyykf/backend/` → `pytest -q` |
+| 确定性测试（后端） | ✅ **1485 tests passed / 1 xfailed**（2026-11-08 实跑，289.74s） | `demos/aiyykf/backend/` → `pytest -q` |
 | 确定性测试（前端） | ✅ **115 vitest passed**（17 文件） | `demos/aiyykf/frontend/` → `npm test -- --run` |
 | 交付自检（T18） | ✅ **OK 14 / PENDING 3 / MISSING 0** | `demos/aiyykf/scripts/verify-delivery.ps1` |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
@@ -42,10 +42,10 @@
 
 | 项 | 值 |
 |----|-----|
-| 后端收集/通过用例 | **1073 passed**（`pytest -q`，2026-11-08 实跑，237.43s） |
+| 后端收集/通过用例 | **1485 passed / 1 xfailed**（`pytest -q`，2026-11-08 实跑，289.74s） |
 | 前端用例 | **115 passed / 17 文件**（`npm test -- --run`，2026-11-08 实跑） |
 | 后端测试文件数 | 90 个（`backend/tests/`） |
-| 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ 300（T19 +42）→ 548 → 589（T31）→ 614（T44）→ 979（T36）→ 1042（T34 + T53 复核）→ **1068**（2026-11-08：分层加工门禁 +7 / 线程安全 +4 / 摘要恒为合法 JSON +15）→ **1073**（2026-11-08：API 层摘要 JSON 契约 +5） |
+| 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ 300（T19 +42）→ 548 → 589（T31）→ 614（T44）→ 979（T36）→ 1042（T34 + T53 复核）→ **1068**（2026-11-08：分层加工门禁 +7 / 线程安全 +4 / 摘要恒为合法 JSON +15）→ **1073**（2026-11-08：API 层摘要 JSON 契约 +5）→ **1099**（2026-11-08，A8：策略文件变成真控件 +26）→ **1485**（2026-11-08，A9：补齐计划点名的 11 个测试文件 + 按实际模块名补的 8 个，共 +386） |
 | 一键脚本 | `demos/aiyykf/scripts/acceptance-smoke.ps1`（可选探针/构建） |
 | 纯回归脚本 | `demos/aiyykf/scripts/verify-core.ps1` |
 | 交付自检脚本 | `demos/aiyykf/scripts/verify-delivery.ps1`（**新**，T18） |
@@ -55,7 +55,7 @@
 
 ```bash
 cd demos/aiyykf/backend
-PYTHONPATH=src python -m pytest -q          # 期望 1073 passed
+PYTHONPATH=src python -m pytest -q          # 期望 1485 passed, 1 xfailed
 
 cd ../frontend
 npm test -- --run                            # 期望 115 passed (17 files)
@@ -332,7 +332,7 @@ eval/
   holdout_cases.json        ✅ 20 例（无明文答案）
   holdout_hashes.json       ✅ 答案哈希
   rag_dev_cases.json        ✅ 36 例（27 可答 + 9 拒答，42 gold chunk）
-backend/tests/              ✅ 90 个测试文件 / 1073 tests passed
+backend/tests/              ✅ 115 个测试文件 / 1485 tests passed
 frontend/src/               ✅ 17 个测试文件 / 115 vitest passed
 scripts/
   acceptance-smoke.ps1      ✅ 验收冒烟（T18：pytest + 可选探针）

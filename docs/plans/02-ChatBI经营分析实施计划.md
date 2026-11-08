@@ -135,7 +135,7 @@ def test_cross_month_refund_not_filtered_by_order_payment(legacy_db, ctx):
 
 - [x] ✅ 编译器仅受控标识符/参数占位，分别按资金事实预聚合后对齐维度；退款通过原订单维度关联但按退款发生期筛。distinct/库存派生各按目录处理。 —— `analysis/compiler.py`：仅受控标识符 + 绑定参数（`_assert_ident` `:129`）、退款经原订单维度关联、按退款发生期筛
 - [x] ✅ 用SQLGlot解析生成SQL并限制单条SELECT/CTE及表/列/函数白名单，禁止多语句、ATTACH、PRAGMA、写操作和用户扩展；sqlite `mode=ro`、`query_only`、authorizer/进度中断及行数/时间/SQL预算多层限制。数据库路径来自manifest，不来自用户。 —— `analysis/sql_guard.py` SQLGlot 解析 + 表/列/函数白名单，拒 ATTACH/PRAGMA/写操作/UNION/注释走私（`:5`）；`executor.py:41` `mode=ro`、`:44` `query_only=ON`、`:74` `EXPLAIN QUERY PLAN` 预检、`:402` 行数上限
-- [~] ⚠️ 注入字符串、恶意维度、重放事件、行数截断/无数据/实际零与预算测试；`python -m pytest tests/test_compiler.py tests/test_executor.py -q`；独立toy每截点和S01–S10各分支对账后提交。 —— 注入/恶意维度/重放/行数截断有覆盖（`test_review_fixes.py` 含 `test_i4_sql_guard_rejects_malicious_sql`）；**计划点名的 `tests/test_compiler.py` / `test_executor.py` / `test_sql_guard.py` 三个文件不存在**，覆盖散在 `test_query_tools.py`(18)/`test_review_fixes.py`
+- [~] ⚠️ 注入字符串、恶意维度、重放事件、行数截断/无数据/实际零与预算测试；`python -m pytest tests/test_compiler.py tests/test_executor.py -q`；独立toy每截点和S01–S10各分支对账后提交。 —— 注入/恶意维度/重放/行数截断有覆盖（`test_review_fixes.py` 含 `test_i4_sql_guard_rejects_malicious_sql`）；**计划点名的 `tests/test_compiler.py` / `test_executor.py` / `test_sql_guard.py` 已全部补齐（A9，2026-11-08）**：`test_sql_guard.py`(26，守卫只管**结构**不管字面量 —— 真正的防线是编译器的参数化输出；`SELECT *` 被拒但 `COUNT(*)` 允许)、`test_compiler.py`(12，用户值绝不进 SQL 文本、未知维度在编译期就拒、ADS 优先但事实表兜底、缓存键稳定)、`test_executor.py`(12，只读连接、行数上限走 `:row_limit` 占位符而不是事后截断、**零分母的差值给 `None` 而不是 0**、时长上限翻译成 `BUDGET_EXCEEDED`)
 
 ### T07：结果反馈驱动的经营分析图
 
@@ -155,7 +155,7 @@ def test_growth_observation_does_not_force_decline(analysis_runner):
 `analysis_runner`测试fixture注入脚本化ModelGateway和真实toy工具，脚本可读真实tool结果；该桩不算真实模型成绩。
 
 - [x] ✅ 接唯一LangGraph运行层：模型选工具→受控执行→观察→继续/澄清/结束。用户条件优先于白名单个人默认；工具结果不改变授权。缓存key绑定spec、scope、catalog、dataset、tool版本，读缓存仍重新授权，另记cache_hit。 —— `analysis/graph.py` 接唯一 LangGraph 运行层：模型选工具→受控执行→观察→继续/澄清/结束；缓存 key 绑定 spec/scope/catalog/dataset/tool 版本，读缓存仍重新授权（`agents/registry.py:73-80` 预算校验）
-- [x] ✅ `python -m pytest tests/test_analysis_graph.py tests/test_analysis_resume.py -q`；真实模型在增长/下降、退款集中/分散等反事实题中各记录实际轨迹与失败。不强求每题多步，已经足够可结束；不得靠固定下钻脚本冒充选择。 —— `test_analysis_graph.py`/`test_analysis_resume.py` 全绿；`reports/trajectories/` 有 growth/decline/refund/change-hint 四份真模型轨迹
+- [x] ✅ `python -m pytest tests/test_analysis_graph.py tests/test_analysis_resume.py -q`；真实模型在增长/下降、退款集中/分散等反事实题中各记录实际轨迹与失败。不强求每题多步，已经足够可结束；不得靠固定下钻脚本冒充选择。 —— `test_analysis_graph.py`/`test_analysis_resume.py` 全绿；**计划点名的 `tests/test_query.py` 已补齐（A9，2026-11-08，9 个测试 + 1 个 xfail）** —— 那个 xfail 是本次审计查出的**真实缺陷**（见验收矩阵 A13：模型一次工具都不调就作答时运行层不拦截，`status` 仍是 `completed`，编造的数字原样返回）；`reports/trajectories/` 有 growth/decline/refund/change-hint 四份真模型轨迹
 - [x] ✅ 中断恢复/撤权/指标变更旧QuerySpec失效实测；提交graph切片。 —— `test_analysis_resume.py` 覆盖中断恢复/撤权/指标变更旧 QuerySpec 失效
 
 ### T08：图表事实、期间提示与业务证据投影
