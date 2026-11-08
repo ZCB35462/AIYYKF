@@ -6,6 +6,7 @@ export type RunStatus =
   | "running"
   | "needs_clarification"
   | "completed"
+  | "ungrounded"
   | "no_data"
   | "insufficient_evidence"
   | "conflict"
@@ -44,6 +45,11 @@ export const STATUS_VIEW: Record<RunStatus, StatusView> = {
     label: "已完成",
     next: "可继续追问、下钻或导出本次结果。",
     tone: "ok",
+  },
+  ungrounded: {
+    label: "数字未经查询验证",
+    next: "本次回答里的数值没有查询证据支撑，已拒绝返回；请重试或缩小问题范围。",
+    tone: "danger",
   },
   no_data: {
     label: "该期间无数据",

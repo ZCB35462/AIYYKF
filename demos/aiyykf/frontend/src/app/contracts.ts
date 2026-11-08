@@ -4,6 +4,7 @@ export type RunState =
   | "running"
   | "needs_clarification"
   | "completed"
+  | "ungrounded"
   | "denied"
   | "budget_exceeded"
   | "failed"

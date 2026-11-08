@@ -157,29 +157,25 @@ def test_the_evidence_carries_the_result_id(toy_db, catalog) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="A13 (未修)：模型一次工具都不调就作答时，运行层没有拦截 —— "
-           "status 仍是 completed，编造的数字原样返回。修复后本条转正。",
-)
 def test_a_model_that_answers_without_querying_is_not_grounded(toy_db, catalog) -> None:
     """模型不查就答 —— 答案不能算数。
 
     这是整套系统最重要的一条：**数字必须来自工具**。
 
-    现状（实测）：系统提示词里写了「禁止编造数字」，但**运行层没有
-    检查**。模型直接回答时，status 仍是 completed，内容原样返回。
+    A13 的修复：系统提示词里写了「禁止编造数字」，但**运行层从不检查**。
+    模型直接回答时，status 曾是 completed，编造的数字原样返回。
 
-    提示词说了 != 代码检查了 —— 和 A8「策略文件里写了上限，上限却不生效」
-    是同一类问题。这条测试挂着 xfail(strict=True)：
-    修好之后它会变成 XPASS(strict) 而报错，提醒把标记摘掉。
+    现在运行层自己检查：答案里有业务数字、但没有任何查询证据 —— **拒绝返回**。
+    「提示词说了」不等于「代码检查了」；提示词不是控件，代码才是。
     """
     ctx = _ctx()
     registry = _registry(ctx, toy_db, catalog)
     gateway = ScriptedGateway([ModelReply(content="2月净收是 999999 元。", model="scripted")])
     final = run_analysis(gateway, registry, ctx=ctx, question="2月净收是多少？")
-    assert final["status"] != "completed"
+    assert final["status"] == "ungrounded"
     assert not final.get("evidence")
+    # 编造的数字不能原样返回
+    assert "999999" not in (final.get("content") or "")
 
 
 def test_a_tool_that_returns_nothing_says_no_data(toy_db, catalog) -> None:

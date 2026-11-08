@@ -705,6 +705,21 @@ export function AnalysisPage() {
   // 关闭时后端 prompt 整块移除推演指令，前端同步隐藏④区块（双保险）
   const [deductionOn, setDeductionOn] = useState(true);
   const [deductionRev, setDeductionRev] = useState<number | null>(null);
+  // **修订号必须用 ref 读，不能读 state。**
+  //
+  // 偏好保存用乐观并发（expected_revision），后端会拒掉过期的修订号。
+  // 原来从 state 读，而 state 只在响应回来后才更新 —— 于是
+  // 「上一次保存还在飞的时候再点一次」会带着旧修订号发出去，
+  // 后端回 409，前端 catch 里回滚，复选框又变回未勾选。
+  //
+  // 实测（Playwright probe-dedoff）：
+  //   POST /api/preferences 200 OK
+  //   POST /api/preferences 409 Conflict   ← 同一个浏览器，紧接着
+  // 最后一次断言「恢复开启」就失败了。
+  //
+  // 修法：修订号存 ref（永远是最新的），保存串行化（后一次等前一次）。
+  const deductionRevRef = useRef<number | null>(null);
+  const deductionSavingRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -717,7 +732,10 @@ export function AnalysisPage() {
           revision?: number;
         };
         if (!alive) return;
-        if (typeof d.revision === "number") setDeductionRev(d.revision);
+        if (typeof d.revision === "number") {
+          setDeductionRev(d.revision);
+          deductionRevRef.current = d.revision;
+        }
         if (d.preferences?.deduction_enabled != null) {
           setDeductionOn(d.preferences.deduction_enabled !== "off");
         }
@@ -731,27 +749,42 @@ export function AnalysisPage() {
   }, [csrf]);
   const onToggleDeduction = useCallback(async () => {
     if (!csrf) return;
+    // 串行化：后一次切换等前一次保存完成。
+    // 没有这个闸门，两次快速点击会各发一个 POST，带同一个修订号，
+    // 后端把第二个判成 409，前端回滚 —— 复选框状态和真实偏好就对不上了。
+    const prev = deductionSavingRef.current;
+    if (prev) await prev.catch(() => undefined);
+
     const next = !deductionOn;
     setDeductionOn(next); // 乐观更新，保存失败回滚
-    try {
-      const r = await fetch(`${API}/api/preferences`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
-        credentials: "include",
-        body: JSON.stringify({
-          key: "deduction_enabled",
-          value: next ? "on" : "off",
-          expected_revision: deductionRev ?? 0,
-        }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d?.error?.message || "偏好保存失败");
-      if (typeof d.revision === "number") setDeductionRev(d.revision);
-    } catch (e) {
-      setDeductionOn(!next);
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [csrf, deductionOn, deductionRev]);
+    const run = (async () => {
+      try {
+        const r = await fetch(`${API}/api/preferences`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+          credentials: "include",
+          body: JSON.stringify({
+            key: "deduction_enabled",
+            value: next ? "on" : "off",
+            // 从 ref 读 —— 一定是上一次保存返回的最新修订号
+            expected_revision: deductionRevRef.current ?? 0,
+          }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw new Error(d?.error?.message || "偏好保存失败");
+        if (typeof d.revision === "number") {
+          setDeductionRev(d.revision);
+          deductionRevRef.current = d.revision;
+        }
+      } catch (e) {
+        setDeductionOn(!next);
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    })();
+    deductionSavingRef.current = run;
+    await run;
+    if (deductionSavingRef.current === run) deductionSavingRef.current = null;
+  }, [csrf, deductionOn]);
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [question, setQuestion] = useState("2月支付金额是多少？");

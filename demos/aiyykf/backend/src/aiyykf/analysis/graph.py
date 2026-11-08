@@ -357,6 +357,84 @@ def _is_denial(obs: ToolObservation) -> bool:
     return "ACCESS_DENIED" in text or "SCOPE_DENIED" in text
 
 
+def _is_grounded(content: str, evidence: list[dict[str, Any]]) -> bool:
+    """Is this answer backed by a real query?
+
+    A13: the system prompt says the model must answer from query
+    observations and never fabricate — but until now **nothing checked
+    it**. A model that answered without calling any tool got
+    `status=completed` and its invented number was returned verbatim.
+
+    Same disease as A8: a constraint written in a prompt is not a control;
+    only code that checks it is a control.
+
+    The rule has to be narrow, because a wrong refusal is worse than the
+    bug it fixes:
+
+        **an answer that states a business number needs a query behind it.**
+
+    What counts as a "business number" is deliberately narrow: a digit
+    sequence that is NOT part of a metric id (M01), a version, a date, or
+    a section marker. A metric catalogue answer ("M03 is 期间净收款") has
+    digits but no query — and it is legitimate.
+
+    An answer with no number at all is left alone: refusing those would
+    break the clarification path, where a number may genuinely not be
+    needed.
+
+    """
+    if not content:
+        return False
+    if not _states_a_business_number(content):
+        return True
+    return bool(evidence)
+
+
+_METRIC_ID_RE = re.compile(r"\bM\d{2}\b")
+_VERSION_RE = re.compile(r"\bv?\d+\.\d+\.\d+\b")
+_DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_SECTION_RE = re.compile(r"^\s*\d+[\.、）)]", re.MULTILINE)
+
+
+def _states_a_business_number(content: str) -> bool:
+    """Does the text state a business number (as opposed to ids/versions/dates)?
+
+    The heavy lifting is subtraction: strip metric ids, version numbers,
+    dates and section markers, then look for a bare number with a
+    magnitude that could plausibly be a business figure.
+
+    """
+    text = content
+    for pattern in (_METRIC_ID_RE, _VERSION_RE, _DATE_RE):
+        text = pattern.sub(" ", text)
+    text = _SECTION_RE.sub(" ", text)
+    # 剩下的是「还有没有一个像业务数字的东西」
+    for raw in re.findall(r"[0-9][0-9,，.]*", text):
+        digits = raw.replace(",", "").replace("，", "").rstrip(".")
+        if not digits:
+            continue
+        try:
+            value = float(digits)
+        except ValueError:
+            continue
+        # 业务金额/数量至少是两位数；「1」「2」这种更可能是序号或计数
+        if value >= 10:
+            return True
+    return False
+
+def _ungrounded_content(content: str) -> str:
+    """The answer we return instead of an ungrounded one.
+
+    We do not silently drop the content: the user gets told what happened
+    and why, so the run is auditable. But we do not echo the fabricated
+    number back — that is the whole point of the check.
+    """
+    return (
+        "【结果校验】本次回答包含未经查询验证的数字，已不予确认。\n"
+        "原因：模型未通过受控查询取得数据，答案中的数值没有证据支撑。\n"
+        "请重试，或缩小问题范围后再问。"
+    )
+
 def _looks_like_question(content: str) -> bool:
     stripped = (content or "").strip()
     return stripped.endswith("？") or stripped.endswith("?") or stripped.startswith("请问")
@@ -610,6 +688,19 @@ def build_analysis_graph(
             content = state.content or ""
             if _looks_like_question(content) and not state.evidence:
                 status = "needs_clarification"
+            elif not _is_grounded(content, state.evidence):
+                # A13: the answer states a number but no tool observation
+                # backs it. The number is invented — refuse the turn
+                # instead of returning it.
+                status = "ungrounded"
+                return {
+                    "status": status,
+                    "content": _ungrounded_content(content),
+                    "error": (
+                        "答案包含未经查询验证的数字，已拒绝返回；"
+                        "请重试或缩小问题范围"
+                    ),
+                }
             else:
                 status = "completed"
         return {"status": status}

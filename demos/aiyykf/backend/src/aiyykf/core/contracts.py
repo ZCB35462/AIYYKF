@@ -14,6 +14,9 @@ RunStateLiteral = Literal[
     "running",
     "needs_clarification",
     "completed",
+    # A13: the answer stated a business number with no query behind it.
+    # The number is refused rather than returned.
+    "ungrounded",
     "denied",
     "budget_exceeded",
     "failed",

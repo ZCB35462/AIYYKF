@@ -9,6 +9,7 @@ describe("统一状态表（计划 §3 统一状态）", () => {
       "running",
       "needs_clarification",
       "completed",
+      "ungrounded",
       "no_data",
       "insufficient_evidence",
       "conflict",
@@ -34,6 +35,13 @@ describe("统一状态表（计划 §3 统一状态）", () => {
   it("no_data 是业务结果，不是故障色", () => {
     expect(statusView("no_data").tone).not.toBe("danger");
     expect(statusView("no_data").label).toContain("无数据");
+  });
+
+  it("ungrounded 明确说数字没有查询证据支撑（A13）", () => {
+    const v = statusView("ungrounded");
+    expect(v.tone).toBe("danger");
+    expect(v.label).toContain("未经查询验证");
+    expect(v.next).toContain("证据");
   });
 
   it("interrupted 给出检查后恢复动作", () => {
