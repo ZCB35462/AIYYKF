@@ -254,6 +254,12 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "contains_sql": False,
                 # T35: 版本上下文 —— 回答按哪一版制度作、哪些版本不适用、过渡安排。
                 "version_context": result.get("version_context", {}),
+                # T55：拒答要给**理由** —— 「压根没检索到」和「检索到了但相关性不足」
+                # 用户的下一步动作完全不同（换关键词 vs 我们要改召回）。
+                # **答案模块已经分好了两种，接口层之前把它丢了** ——
+                # 用户只看到一句「无法回答」，两种拒答长得一模一样。
+                "refusal_reason": result.get("refusal_reason"),
+                "refusal_detail": result.get("refusal_detail", {}),
             }
             audit.record(
                 action="knowledge.ask",

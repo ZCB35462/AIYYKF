@@ -207,7 +207,8 @@ def test_cannot_cite_unpacked_chunk(answer_factory, packed_manifest, ctx):
   · **效果（真实保留集 52 题，E0-bm25，k=5）**：**必需事实齐全从 35/47 → 47/47**（缺事实 12 → 0）；开发集同样 **26/26 全中**
   · **可执行的下一步**：修之前「Recall@k = 0.9」会让所有人去调检索参数，而检索参数一点问题都没有 —— 问题在上下文装配
   · **复跑**：`PYTHONPATH=src python ../scripts/run_retrieval_attribution.py --split holdout --dedup-by-doc`；测试 `tests/test_retrieval_attribution.py`(18) + `tests/test_knowledge_answer_completeness.py`(8)
-- [~] ⚠️ `python -m pytest tests/test_context.py tests/test_citations.py tests/test_knowledge_graph.py -q`；真实模型跨文档、补查、缺证据/冲突/撤权各一记录，T15页面点击原文实际核验，提交。 —— **计划点名的 4 个文件已补齐 3 个（A9，2026-11-08）**：`test_context.py`(15，版本上下文：as_of 解析、used_versions/stale_refs/transition_notes)、`test_citations.py`(13，口径引用是**目录的投影**不是模型自由文本)、`test_knowledge_graph.py`(35，图内辅助函数：截断摘要仍能取出 result_id、证据趋势、冲突改写、拒绝识别)；**`test_knowledge_resume.py` 仍不存在** —— 知识侧的恢复由 `test_knowledge_ask_api.py` / `test_knowledge_caliber.py` 覆盖，没有独立的中断恢复实现。真实模型跨文档/补查/撤权记录与 T15 页面点击核验仍未做
+- [~] ⚠️ `python -m pytest tests/test_context.py tests/test_citations.py tests/test_knowledge_graph.py -q`；真实模型跨文档、补查、缺证据/冲突/撤权各一记录，T15页面点击原文实际核验，提交。 —— **计划点名的 4 个文件已补齐 3 个（A9，2026-11-08）**：`test_context.py`(15，版本上下文：as_of 解析、used_versions/stale_refs/transition_notes)、`test_citations.py`(13，口径引用是**目录的投影**不是模型自由文本)、`test_knowledge_graph.py`(35，图内辅助函数：截断摘要仍能取出 result_id、证据趋势、冲突改写、拒绝识别)；**`test_knowledge_resume.py` 仍不存在** —— 知识侧的恢复由 `test_knowledge_ask_api.py` / `test_knowledge_caliber.py` 覆盖，没有独立的中断恢复实现。真实模型跨文档/补查/撤权记录与 T15 页面点击核验仍未做。
+  · **但 T15 页面核验这轮抓到一个真断链（A18，2026-11-08）**：前端 `KnowledgePage.tsx` 写好了拒答分流（还有专门的 `refusal-reason` testid），`answer.py` 也认真分好了两种拒答 —— **但 `api/knowledge.py` 把 `refusal_reason` / `refusal_detail` 丢了**。两种拒答在用户眼里**长得一模一样**，而「换关键词」和「我们改召回」该由不同的人处理。已修并端到端实测：页面文案「召回到了候选但相关性不足 —— 这是召回/排序的问题，不是措辞问题」（Playwright `probe-refusal.spec.ts` 1 passed 6.0s；后端 `test_knowledge_refusal_reason_api.py` 4 passed）。
 
 ## 5. 故障定位与学习证据
 

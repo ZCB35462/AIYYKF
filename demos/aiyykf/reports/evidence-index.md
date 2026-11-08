@@ -2,7 +2,7 @@
 
 > 用途：面试官或验收人按图索骥核对「说到的有没有落盘」。  
 > 原则：**可点击、可复跑、不夸大**。占位项显式标注 `PENDING`。  
-> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1574 passed** / 前端 **117 vitest**，轨迹 **6** 份）。  
+> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1578 passed** / 前端 **117 vitest**，轨迹 **6** 份）。  
 > **本文所有数字都是实跑出来的**，不是抄来的 —— 复核方式见每节的「怎么复跑」。  
 > 验收总表：[`acceptance-matrix.md`](./acceptance-matrix.md)。
 
@@ -12,7 +12,7 @@
 
 | 证据类别 | 状态 | 入口 |
 |----------|------|------|
-| 确定性测试（后端） | ✅ **1574 tests passed**（2026-11-08 实跑，284.36s；A17 两段归因与答案完整性后） | `demos/aiyykf/backend/` → `pytest -q` |
+| 确定性测试（后端） | ✅ **1578 tests passed**（2026-11-08 实跑，272.20s；A18 拒答理由透传后） | `demos/aiyykf/backend/` → `pytest -q` |
 | 确定性测试（前端） | ✅ **117 vitest passed**（17 文件） | `demos/aiyykf/frontend/` → `npm test -- --run` |
 | 交付自检（T18） | ✅ **OK 14 / PENDING 3 / MISSING 0** | `demos/aiyykf/scripts/verify-delivery.ps1` |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
@@ -42,7 +42,7 @@
 
 | 项 | 值 |
 |----|-----|
-| 后端收集/通过用例 | **1574 passed**（`pytest -q`，2026-11-08 实跑，284.36s） |
+| 后端收集/通过用例 | **1578 passed**（`pytest -q`，2026-11-08 实跑，272.20s） |
 | 前端用例 | **117 passed / 17 文件**（`npm test -- --run`，2026-11-08 实跑） |
 | 后端测试文件数 | 90 个（`backend/tests/`） |
 | 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ 300（T19 +42）→ 548 → 589（T31）→ 614（T44）→ 979（T36）→ 1042（T34 + T53 复核）→ **1068**（2026-11-08：分层加工门禁 +7 / 线程安全 +4 / 摘要恒为合法 JSON +15）→ **1073**（2026-11-08：API 层摘要 JSON 契约 +5）→ **1099**（2026-11-08，A8：策略文件变成真控件 +26）→ **1485**（2026-11-08，A9：补齐计划点名的 11 个测试文件 + 按实际模块名补的 8 个，共 +386）→ **1486**（2026-11-08，A13：运行层数字接地闸门）→ **1505**（2026-11-08，A14 偏好开关竞态 + A15 截断闸门 + A10 worker，共 +19） |
@@ -55,7 +55,7 @@
 
 ```bash
 cd demos/aiyykf/backend
-PYTHONPATH=src python -m pytest -q          # 期望 1574 passed
+PYTHONPATH=src python -m pytest -q          # 期望 1578 passed
 
 cd ../frontend
 npm test -- --run                            # 期望 117 passed (17 files)
@@ -264,6 +264,27 @@ PYTHONPATH=src python ../scripts/run_retrieval_attribution.py --split holdout --
 
 测试：`backend/tests/test_retrieval_attribution.py`(18) + `backend/tests/test_knowledge_answer_completeness.py`(8)。
 
+### 4.4d 拒答理由的端到端链路（A18，2026-11-08 新建）
+
+**发现**：前端 `KnowledgePage.tsx` 有完整的拒答分流，还有专门的 `refusal-reason` testid；`answer.py` 也认真分好了两种拒答 —— **但 `api/knowledge.py` 组装响应时把字段丢了**。
+
+| 拒答类型 | 含义 | 用户的下一步 |
+|---|---|---|
+| `no_candidate_retrieved` | 压根没检索到适用条款 | **换一个更具体的制度关键词再试** |
+| `insufficient_relevance` | 检索到了但相关性不足 | **这是我们召回/排序的问题，不是措辞问题** |
+
+**修之前**：两种拒答在用户眼里**长得一模一样**（都只是「无法回答」），而这两件事该由不同的人处理。
+
+**修之后（端到端实测）**：
+
+```
+REFUSAL_REASON_TEXT: 召回到了候选但相关性不足 —— 这是召回/排序的问题，不是措辞问题
+```
+
+测试：后端 `tests/test_knowledge_refusal_reason_api.py`(4) + 前端 `tests/probe-refusal.spec.ts`(1，Playwright 端到端)。
+
+**教训**：**前端做对了、接口层把它作废了** —— 这是 T36「字段存在于契约里 ≠ 它有实现」的另一个长相。
+
 ### 4.5 业务场景 fixture（S01–S10，fixture 层 only）
 
 | 范围 | 状态 | 证据 |
@@ -407,7 +428,7 @@ eval/
   rag_holdout_hashes.json    ✅ 52 条题面哈希（冻结后不许改）
   retrieval_protocol.yaml    ✅ 检索协议（冻结默认 + 对照白名单 + 门槛）
   retrieval_default_frozen.json ✅ 冻结记录（默认指纹 + 开发集哈希 + 29 组）
-backend/tests/              ✅ 123 个测试文件 / 1574 tests passed
+backend/tests/              ✅ 124 个测试文件 / 1578 tests passed
 frontend/src/               ✅ 17 个测试文件 / 117 vitest passed
 scripts/
   acceptance-smoke.ps1      ✅ 验收冒烟（T18：pytest + 可选探针）

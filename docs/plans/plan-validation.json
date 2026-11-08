@@ -35,7 +35,7 @@
     },
     {
       "file": "03-企业制度RAG实施计划.md",
-      "lines": 216,
+      "lines": 217,
       "local_links_checked": 3,
       "tasks": [
         "T09",
@@ -43,7 +43,7 @@
         "T11",
         "T12"
       ],
-      "sha256": "a15257e21df4d037db8b902c4983609cadfb0e2b15a282c7c576c0a627901825"
+      "sha256": "7f86c313afbce441cafe8bdbc7f5658dab9fd4ce5f80b7d3215aede0b26d262b"
     },
     {
       "file": "04-界面与交互实施计划.md",
@@ -58,13 +58,13 @@
     },
     {
       "file": "05-验收与学习证据计划.md",
-      "lines": 242,
+      "lines": 250,
       "local_links_checked": 3,
       "tasks": [
         "T17",
         "T18"
       ],
-      "sha256": "a358d23ac3205f85d4cb8be5b8ddfce4e4e40fc858b61096fe0ceb2eba1de989"
+      "sha256": "022a88bbe46408f7c01733ef64384d993197f41cae5c734821e77c010f4fb464"
     },
     {
       "file": "06-影刀数据来源扩展计划.md",
@@ -202,8 +202,8 @@
   "python_example_syntax_checked": 17,
   "source_files_and_mockups_unchanged": true,
   "source_hash_count": 13,
-  "product_source_file_count": 553,
-  "product_files_added_since_baseline": 169,
+  "product_source_file_count": 555,
+  "product_files_added_since_baseline": 171,
   "product_files_removed_since_baseline": 2,
   "product_directory_unchanged": false,
   "product_drift_recorded_not_blocking": true,
