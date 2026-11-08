@@ -2,7 +2,7 @@
 
 > 用途：面试官或验收人按图索骥核对「说到的有没有落盘」。  
 > 原则：**可点击、可复跑、不夸大**。占位项显式标注 `PENDING`。  
-> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1548 passed** / 前端 **117 vitest**，轨迹 **6** 份）。  
+> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1574 passed** / 前端 **117 vitest**，轨迹 **6** 份）。  
 > **本文所有数字都是实跑出来的**，不是抄来的 —— 复核方式见每节的「怎么复跑」。  
 > 验收总表：[`acceptance-matrix.md`](./acceptance-matrix.md)。
 
@@ -12,7 +12,7 @@
 
 | 证据类别 | 状态 | 入口 |
 |----------|------|------|
-| 确定性测试（后端） | ✅ **1548 tests passed**（2026-11-08 实跑，276.80s；A16 检索保留集协议后） | `demos/aiyykf/backend/` → `pytest -q` |
+| 确定性测试（后端） | ✅ **1574 tests passed**（2026-11-08 实跑，284.36s；A17 两段归因与答案完整性后） | `demos/aiyykf/backend/` → `pytest -q` |
 | 确定性测试（前端） | ✅ **117 vitest passed**（17 文件） | `demos/aiyykf/frontend/` → `npm test -- --run` |
 | 交付自检（T18） | ✅ **OK 14 / PENDING 3 / MISSING 0** | `demos/aiyykf/scripts/verify-delivery.ps1` |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
@@ -42,7 +42,7 @@
 
 | 项 | 值 |
 |----|-----|
-| 后端收集/通过用例 | **1548 passed**（`pytest -q`，2026-11-08 实跑，276.80s） |
+| 后端收集/通过用例 | **1574 passed**（`pytest -q`，2026-11-08 实跑，284.36s） |
 | 前端用例 | **117 passed / 17 文件**（`npm test -- --run`，2026-11-08 实跑） |
 | 后端测试文件数 | 90 个（`backend/tests/`） |
 | 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ 300（T19 +42）→ 548 → 589（T31）→ 614（T44）→ 979（T36）→ 1042（T34 + T53 复核）→ **1068**（2026-11-08：分层加工门禁 +7 / 线程安全 +4 / 摘要恒为合法 JSON +15）→ **1073**（2026-11-08：API 层摘要 JSON 契约 +5）→ **1099**（2026-11-08，A8：策略文件变成真控件 +26）→ **1485**（2026-11-08，A9：补齐计划点名的 11 个测试文件 + 按实际模块名补的 8 个，共 +386）→ **1486**（2026-11-08，A13：运行层数字接地闸门）→ **1505**（2026-11-08，A14 偏好开关竞态 + A15 截断闸门 + A10 worker，共 +19） |
@@ -55,7 +55,7 @@
 
 ```bash
 cd demos/aiyykf/backend
-PYTHONPATH=src python -m pytest -q          # 期望 1548 passed
+PYTHONPATH=src python -m pytest -q          # 期望 1574 passed
 
 cd ../frontend
 npm test -- --run                            # 期望 117 passed (17 files)
@@ -226,6 +226,44 @@ PYTHONPATH=src python ../scripts/run_retrieval_eval.py --split holdout   # 保�
 
 **诚实局限**：语料只有 9 篇文档 / 52 个块，保留集**接近饱和** —— E0/E2/E3 三个 profile 的 Recall 全是 1.0000，区分力主要体现在 MRR（0.9787 / 0.9787 / 0.9894）。首版 40 题时保留集**完全无法区分配置**（全 1.0），补了 12 道**多锚点题**（跨章节）后才具备区分力 —— **小语料上的保留集很容易是「假保留集」**。保留集哈希锁的是「题面没被改过」，不是保密。
 
+### 4.4c 候选召回 vs 打包丢失的两段归因（A17，2026-11-08 新建）
+
+**为什么需要**：计划 03 第 199 行要求「候选外漏召回与 packed 时丢失分别归因」。合并成一个 Recall 数字时，**丢在候选阶段**（改检索参数）与**丢在打包阶段**（改上下文预算）分不开 —— 而这两个动作完全不同。
+
+| 归因 | 含义 | 该改什么 |
+|---|---|---|
+| `candidate_miss` | 锚点**没进候选** | 检索参数 / embedding / 候选深度 |
+| `packing_loss` | 锚点**进了候选但没进打包结果** | 去重策略 / 上下文预算 / 块长 |
+| `kept` | 锚点**进了打包结果** | —— |
+
+**判定用源区间**：锚点是否被拿到，看**块区间是否完整覆盖**已审核源区间（相交不算），不是看关键词命中。
+
+**实测发现（A17 的核心）**：候选阶段 **59/59 锚点全部召回**，**打包阶段按 doc 去重丢了 5 个** —— 丢的都是**同一份制度的第二个块**，正是跨章节问题要的那一块。
+
+| 配置 | 候选召回到 | 打包后仍在 | 候选阶段丢 | 打包阶段丢 | 瓶颈 |
+|---|---|---|---|---|---|
+| 不去重（k=20/5） | 59 / 59 | **59 / 59** | 0 | 0 | tie |
+| **按 doc 去重**（生产链路做法） | 59 / 59 | **54 / 59** | 0 | **5** | **packing** |
+
+**顺带修掉的三个缺陷**（每一个单看都不像 bug，且**检索指标全是满分的**，所以只测检索层永远发现不了）：
+
+| # | 缺陷 | 修法 |
+|---|---|---|
+| ① | 引用按 doc 去重**只留每个 doc 的第一块** | 每 doc 最多 **2** 块（`_MAX_CHUNKS_PER_DOC`） |
+| ② | `_snippet` **只取「与问句字面重合最多」的那一行** | 改为**按相关度排序取多行** |
+| ③ | snippet 预算 **120 字**装不下两处规定 | 提到 **240** 字 |
+
+**效果（真实保留集 52 题，E0-bm25，k=5）**：**必需事实齐全 35/47 → 47/47**（缺事实 12 → 0）；开发集 **26/26 全中**。
+
+**复跑**：
+
+```bash
+cd demos/aiyykf/backend
+PYTHONPATH=src python ../scripts/run_retrieval_attribution.py --split holdout --dedup-by-doc
+```
+
+测试：`backend/tests/test_retrieval_attribution.py`(18) + `backend/tests/test_knowledge_answer_completeness.py`(8)。
+
 ### 4.5 业务场景 fixture（S01–S10，fixture 层 only）
 
 | 范围 | 状态 | 证据 |
@@ -369,7 +407,7 @@ eval/
   rag_holdout_hashes.json    ✅ 52 条题面哈希（冻结后不许改）
   retrieval_protocol.yaml    ✅ 检索协议（冻结默认 + 对照白名单 + 门槛）
   retrieval_default_frozen.json ✅ 冻结记录（默认指纹 + 开发集哈希 + 29 组）
-backend/tests/              ✅ 121 个测试文件 / 1548 tests passed
+backend/tests/              ✅ 123 个测试文件 / 1574 tests passed
 frontend/src/               ✅ 17 个测试文件 / 117 vitest passed
 scripts/
   acceptance-smoke.ps1      ✅ 验收冒烟（T18：pytest + 可选探针）
@@ -383,6 +421,7 @@ scripts/
   tune_chunking.py          ✅ 切片网格（13 点）
   run_retrieval_eval.py      ✅ 检索评测（--split dev / holdout，holdout 受协议约束）
   build_rag_holdout.py       ✅ 重建检索保留集（锚点现算，--check 可校验）
+  run_retrieval_attribution.py ✅ 候选召回 vs 打包丢失的两段归因（A17）
 ```
 
 （完）

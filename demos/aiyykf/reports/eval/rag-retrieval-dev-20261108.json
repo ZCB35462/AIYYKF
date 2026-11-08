@@ -2,7 +2,7 @@
   "report_kind": "dev",
   "protocol_id": "retrieval-v1",
   "protocol_version": 1,
-  "generated_at": "2026-11-08T12:29:54.499874+00:00",
+  "generated_at": "2026-11-08T12:44:14.406480+00:00",
   "split": "dev",
   "k": 5,
   "dev_suite_hash": "24542b23436cc3a10fd3d6308526e4b5d0566ef4ee9cf0a839c28202ec228bf5",

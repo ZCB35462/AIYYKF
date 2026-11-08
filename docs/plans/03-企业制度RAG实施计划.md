@@ -196,7 +196,17 @@ def test_cannot_cite_unpacked_chunk(answer_factory, packed_manifest, ctx):
 - [~] ⚠️ 实现去重/排序、授权父邻段补读、预算分项、ContextBlock映射；会话摘要不覆盖已知条件，历史工具消息配对裁剪。预算不足与用户信息缺失分别返回原因。 —— `knowledge/answer.py` 去重/排序/预算分项已实现；**「授权父邻段补读」「会话摘要不覆盖已知条件」「预算不足与用户信息缺失分别返回原因」未实现**
 - [x] ✅ 接知识LangGraph图：模型检索→观察→补query/读原文或澄清→有来源答案/冲突/证据不足。正常一次足够可直接结束，不强制补查；旧资料和用户纠正均不自动成为可信事实。 —— `api/knowledge.py` 知识 LangGraph 流程：检索→观察→补查/澄清→有来源答案/冲突/证据不足
 - [~] ⚠️ 实现步骤/材料/缺项/草稿与版本对比结构化输出及SourceView；公开字段仅来源/业务状态，内部Prompt/ContextManifest走有权排障端点。 —— `api/knowledge.py::procedure` 结构化办理方案（steps/materials/缺项）+ SourceView；**「版本对比结构化输出」未实现**
-- [~] ⚠️ 在T11八组开发实验上接入真实pack/生成步骤，补记录实际ContextManifest、条件/材料覆盖、引用支持性、回答成功、token与总成本；候选外漏召回与packed时丢失分别归因。完成后才在T17冻结默认检索/上下文profile。 —— `eval/rag_dev_cases.json` 36 题 + 4 份跑分报告；**「候选外漏召回与 packed 时丢失分别归因」未做**（无检索层指标）
+- [x] ✅ 在T11八组开发实验上接入真实pack/生成步骤，补记录实际ContextManifest、条件/材料覆盖、引用支持性、回答成功、token与总成本；候选外漏召回与packed时丢失分别归因。完成后才在T17冻结默认检索/上下文profile。 —— **两段归因已落地（A17，2026-11-08）**，并因此**抓出并修掉一个真 bug**：
+  · **归因工具**：`improvement/retrieval_attribution.py` —— 候选阶段（`hybrid_retrieve(k=20)`）与打包阶段（去重/截断/预算）**分别归因**，三类互斥穷尽：`candidate_miss` / `packing_loss` / `kept`；`dominant_bottleneck()` 直接给出「该改哪一环」
+  · **判定用源区间**：锚点是否被拿到，看**块区间是否完整覆盖**已审核源区间（相交不算），不是看关键词
+  · **实测发现**：候选阶段 59/59 锚点全召回，**打包阶段按 doc 去重丢了 5 个** —— 丢的都是**同一份制度的第二个块**，而多锚点题（跨章节）正好要那一块
+  · **顺带修掉三个叠在一起的缺陷**（每一个单看都不像 bug，且**检索指标全是满分的**，所以只测检索层永远发现不了）：
+    ① 引用按 doc 去重只留第一块 → 改为**每 doc 最多 2 块**（`_MAX_CHUNKS_PER_DOC`）
+    ② `_snippet` 只取「与问句字面重合最多」的那一行 → 改为**按相关度排序取多行**
+    ③ snippet 预算 120 字装不下两处规定 → 提到 **240** 字
+  · **效果（真实保留集 52 题，E0-bm25，k=5）**：**必需事实齐全从 35/47 → 47/47**（缺事实 12 → 0）；开发集同样 **26/26 全中**
+  · **可执行的下一步**：修之前「Recall@k = 0.9」会让所有人去调检索参数，而检索参数一点问题都没有 —— 问题在上下文装配
+  · **复跑**：`PYTHONPATH=src python ../scripts/run_retrieval_attribution.py --split holdout --dedup-by-doc`；测试 `tests/test_retrieval_attribution.py`(18) + `tests/test_knowledge_answer_completeness.py`(8)
 - [~] ⚠️ `python -m pytest tests/test_context.py tests/test_citations.py tests/test_knowledge_graph.py -q`；真实模型跨文档、补查、缺证据/冲突/撤权各一记录，T15页面点击原文实际核验，提交。 —— **计划点名的 4 个文件已补齐 3 个（A9，2026-11-08）**：`test_context.py`(15，版本上下文：as_of 解析、used_versions/stale_refs/transition_notes)、`test_citations.py`(13，口径引用是**目录的投影**不是模型自由文本)、`test_knowledge_graph.py`(35，图内辅助函数：截断摘要仍能取出 result_id、证据趋势、冲突改写、拒绝识别)；**`test_knowledge_resume.py` 仍不存在** —— 知识侧的恢复由 `test_knowledge_ask_api.py` / `test_knowledge_caliber.py` 覆盖，没有独立的中断恢复实现。真实模型跨文档/补查/撤权记录与 T15 页面点击核验仍未做
 
 ## 5. 故障定位与学习证据

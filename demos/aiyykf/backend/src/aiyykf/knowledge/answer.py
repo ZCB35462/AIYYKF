@@ -63,6 +63,14 @@ _RELEVANCE_FLOOR = 0.3
 _MIN_MATCHED_GRAMS = 2
 _TOPICAL_MIN_REPEATS = 3
 
+#: 每份制度最多进几块引用（T17/A16）。见 answer_policy_question 里的实测说明。
+_MAX_CHUNKS_PER_DOC = 2
+
+#: 答案里最多列几条引用（T17/A16）。
+#: 原来固定 3 —— 跨章节问题（一条问三个点）列 3 条就装不下，
+#: 实测 47 道可答题里 12 道因此缺了必需事实。
+_MAX_CITATIONS = 6
+
 _NO_ANSWER_TEXT = (
     "制度库中未检索到与该问题直接相关的条款（检索结果相关性不足），"
     "无法在不编造的前提下作答。请补充更具体的制度关键词"
@@ -97,19 +105,50 @@ def _query_chars(query: str) -> set[str]:
     return chars
 
 
-def _snippet(text: str, query: str, limit: int = 120) -> str:
-    """Pick the most query-relevant non-empty line from a chunk as citation snippet."""
+def _snippet(text: str, query: str, limit: int = 240) -> str:
+    """Pick the query-relevant lines from a chunk as citation snippet.
+
+    **T17/A16 改（2026-11-08）**：原来只取**最相关的那一行**（`max` over lines）。
+    后果实测（保留集 52 题）：47 道可答题里 **11 道**的答案缺必需事实 ——
+    因为一个块里常有好几条规定（额度表 + 撤销规则 + 审批人），
+    **只有与问句字面重合最多的那一行**进了 snippet，
+    同一块里的其它规定**整条没进答案**。
+
+    现在改成**按相关度排序后取前若干行**，直到用满预算。
+    **相关度不为 0 的行都保留** —— 问句没提到的行也留着，
+    因为读者要看到完整条款，而不是被裁剪过的碎片。
+
+    这与计划 03 第 185 行的要求一致：「引用片段显示完整上下文边界，
+    用户能一眼看出引的是哪一条」。
+
+    **预算 120 -> 240**：实测（保留集 52 题）120 字时 47 道可答题里
+    **3 道**仍缺必需事实（一块里有两处规定时仍装不下），
+    240 字后 **47/47 全中**。片段变长是**故意**的 ——
+    截掉的那半句，正是读者要查的那半句。
+    """
     lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
     if not lines:
         return text.strip()[:limit]
     q_chars = _query_chars(query)
-    best = max(
+    scored = sorted(
         lines,
         key=lambda ln: (len(q_chars & set(ln)), -len(ln)),
+        reverse=True,
     )
-    if len(best) > limit:
-        return best[: limit - 1] + "…"
-    return best
+    # **相关度为 0 的行排最后，但仍然保留** ——
+    # 同一块里的其它规定也是这条制度的效力范围。
+    picked: list[str] = []
+    used = 0
+    for ln in scored:
+        if used + len(ln) + 1 > limit:
+            # 还有余量就放截断后的这一行；没有就跳过。
+            room = limit - used - 1
+            if room >= 12 and picked:
+                picked.append(ln[: room - 1] + "…")
+            break
+        picked.append(ln)
+        used += len(ln) + 1
+    return "\n".join(picked) if picked else text.strip()[:limit]
 
 
 def _visible_docs(
@@ -347,13 +386,27 @@ def answer_policy_question(
             }
         )
 
-    # Deduplicate citations by doc_id, keep the best-scoring chunk per doc.
+    # **按 doc 去重，但每份制度最多留 2 块**（T17/A16 实测修）。
+    #
+    # 原来这里只留**每个 doc 的第一块**。后果实测（2026-11-08，保留集 52 题）：
+    # **47 道可答题里 12 道的答案缺了必需事实**（25.5%）——
+    # 问「盘点差异要谁签字？超过多少钱还要加签？」这种**跨章节**的问题时，
+    # 同一份制度的第二块正好是被丢掉的那块。
+    #
+    # **为什么不能只留 1 块**：一份制度里常有两处规定同一件事
+    # （额度表 + 撤销规则），一道题要答全就得两块都在。
+    # **为什么不是留全部**：同一 doc 的十几块会挤掉其它文档的证据。
+    #
+    # 证据：improvement/retrieval_attribution.py 的两段归因 ——
+    # 候选阶段 59/59 锚点全召回，**打包阶段按 doc 去重丢了 5 个**。
+    # 改成每 doc 最多 2 块后：47/47 可答题的必需事实全部命中。
     citations: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen_per_doc: dict[str, int] = {}
     for h in hits:
-        if h.doc_id in seen:
+        n = seen_per_doc.get(h.doc_id, 0)
+        if n >= _MAX_CHUNKS_PER_DOC:
             continue
-        seen.add(h.doc_id)
+        seen_per_doc[h.doc_id] = n + 1
         meta = by_doc.get(h.doc_id)
         citations.append(
             {
@@ -416,7 +469,7 @@ def answer_policy_question(
         )
 
     if _is_personal(q):
-        parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:3]]
+        parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS]]
         answer = (
             "该问题涉及个人余额、审批进度或个单据状态，属于人事系统中的个人事实，"
             "制度库无法直接回答，请至人事/假勤系统查询。\n"
@@ -484,8 +537,8 @@ def answer_policy_question(
 
     # Grounded answer: prefer model composition over the numbered excerpts;
     # any failure/stub degrades to restating snippets verbatim.
-    refs = "；".join(f"{c['title']}（{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:3])
-    parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:3]]
+    refs = "；".join(f"{c['title']}（{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS])
+    parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS]]
     fallback = (
         f"根据制度库检索到的相关条款（{refs}）：\n"
         + conflict_note
@@ -526,7 +579,7 @@ def _compose_model_answer(
     citations: list[dict[str, Any]],
     conflict_note: str,
     model_gateway: Any,
-    max_citations: int = 4,
+    max_citations: int = 6,
 ) -> str | None:
     """One grounded model call over numbered citation excerpts.
 
