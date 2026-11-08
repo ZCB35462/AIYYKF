@@ -15,7 +15,7 @@ from ..core.contracts import RequestContext
 from .corpus import DocumentMeta, load_corpus
 from .embeddings import EmbeddingProvider
 from .pipeline import PROFILE_E0, RetrievalProfile, hybrid_retrieve
-from .splitters import Chunk, chunk_document
+from .splitters import Chunk, chunk_by_strategy
 from .versions import VersionError, parse_effective_range, resolve_applicable
 
 # Questions about the caller's own balance/status that the corpus cannot answer.
@@ -124,10 +124,24 @@ def _visible_docs(
     return [d for d in docs if set(d.read_scopes) & scopes]
 
 
-def _chunks_for(docs: list[DocumentMeta], max_chars: int = 360) -> list[Chunk]:
+def _chunks_for(
+    docs: list[DocumentMeta],
+    *,
+    strategy_id: str | None = None,
+) -> list[Chunk]:
+    """按配置的策略切块。
+
+    **T51**：`max_chars` 从此只有策略配置里那一个来源。
+    原来这里是 360、`splitters.py` 默认 400 —— 两处不一致，
+    意味着「改了参数没生效」或者「生效了但不是你改的那个」。
+    """
+    from .chunking_config import load_chunking_config
+
+    cfg = load_chunking_config()
+    strategy = cfg.get(strategy_id) if strategy_id else cfg.default
     out: list[Chunk] = []
     for doc in docs:
-        out.extend(chunk_document(doc, max_chars=max_chars))
+        out.extend(chunk_by_strategy(doc, strategy))
     return out
 
 
@@ -365,37 +379,6 @@ def answer_policy_question(
             "version_context": version_context,
         }
 
-    # D-03: relevance gate — when none of the pass rules hold, the question is
-    # out of corpus scope. Refuse instead of dressing weakly-related snippets
-    # up as an answer; the weak hits stay in `retrieved` so the refusal stays
-    # auditable.
-    grams = _question_bigrams(q)
-    if grams:
-        def _hit_relevance(text: str) -> tuple[float, int, int]:
-            matched = [g for g in grams if g in text]
-            if not matched:
-                return (0.0, 0, 0)
-            return (
-                len(matched) / len(grams),
-                len(matched),
-                max(text.count(g) for g in matched),
-            )
-
-        passes = any(
-            cov >= _RELEVANCE_FLOOR
-            or matched >= _MIN_MATCHED_GRAMS
-            or repeat >= _TOPICAL_MIN_REPEATS
-            for cov, matched, repeat in (_hit_relevance(h.text) for h in hits)
-        )
-        if not passes:
-            return {
-                "answer": _NO_ANSWER_TEXT,
-                "citations": [],
-                "retrieved": retrieved,
-                "mode": "no_answer",
-                "version_context": version_context,
-            }
-
     conflict_note = ""
     conflicts = _conflict_categories([by_doc[c["doc_id"]] for c in citations if c["doc_id"] in by_doc])
     if conflicts:
@@ -436,6 +419,39 @@ def answer_policy_question(
             "mode": "needs_clarification",
             "version_context": version_context,
         }
+
+    # D-03: relevance gate —— **放在个人问题路由之后**。
+    #
+    # 顺序很重要：「这是不是问个人余额/审批进度」是一个**路由**判断，
+    # 不是**相关性**判断。「我的年假还剩几天」在制度库里本来就检索不到，
+    # 先判相关性就会误报成 no_answer，而不是「这要去人事系统查」。
+    # 弱命中保留在 retrieved 里，让拒答保持**可审计**。
+    grams = _question_bigrams(q)
+    if grams:
+        def _hit_relevance(text: str) -> tuple[float, int, int]:
+            matched = [g for g in grams if g in text]
+            if not matched:
+                return (0.0, 0, 0)
+            return (
+                len(matched) / len(grams),
+                len(matched),
+                max(text.count(g) for g in matched),
+            )
+
+        passes = any(
+            cov >= _RELEVANCE_FLOOR
+            or matched >= _MIN_MATCHED_GRAMS
+            or repeat >= _TOPICAL_MIN_REPEATS
+            for cov, matched, repeat in (_hit_relevance(h.text) for h in hits)
+        )
+        if not passes:
+            return {
+                "answer": _NO_ANSWER_TEXT,
+                "citations": [],
+                "retrieved": retrieved,
+                "mode": "no_answer",
+                "version_context": version_context,
+            }
 
     # Grounded answer: prefer model composition over the numbered excerpts;
     # any failure/stub degrades to restating snippets verbatim.

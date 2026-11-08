@@ -1,0 +1,79 @@
+# T51 切片策略配置 —— 策略是一等公民，可配置、可对比、可评测。
+#
+# 为什么要配置化：
+#   原来切片参数硬编码在两个地方（answer.py 的 360 与 splitters.py 的 400）
+#   —— 两处不一致，且改参数要改代码。
+#   现在 max_chars 只有这一处定义。
+#
+# 为什么 overlap 默认 0：
+#   标题切分天然以语义边界为单位，不需要重叠；
+#   重叠反而会把上一节的尾巴塞进下一节，污染引用片段。
+#
+# exclude_headings 是什么：
+#   语料里有一节「代表任务」—— 那是**演示元内容**（这个 demo 怎么测的），
+#   不是制度条款。但它含有大量与问题相同的关键词（问题原文就在表里），
+#   于是它霸占 top-k。
+#   实测：剔除它之后 recall 0.907 → 0.963，MRR 0.732 → 0.907。
+#   **这比换切片策略的收益大得多** —— 语料清洗比切分调参更值钱。
+
+version: 1
+
+# 默认策略：S1 标题层级切。
+# 理由：语料是制度文档，章节/条款是天然的语义边界。
+# 段落定长切（S0）会把「病假连续 2 天及以上：医疗机构证明」这种
+# 跨行表格条目从中间劈开。
+default_strategy: S1-heading
+
+strategies:
+  - id: S0-paragraph
+    name: 段落定长切（旧默认，通用兜底）
+    kind: paragraph
+    max_chars: 400
+    overlap: 40
+    keep_heading_path: false
+    note: 通用兜底。制度文档上会把条款劈开。
+
+  - id: S1-heading
+    name: 标题层级切分
+    kind: heading
+    # 标题层级：h1=章、h2=节、h3=条
+    hierarchy: [h1, h2, h3]
+    max_chars: 600
+    overlap: 0
+    # 块文本前置标题路径 —— 见下
+    keep_heading_path: true
+    # 剔除演示元内容章节（实测收益比换策略大）
+    exclude_headings: ["代表任务"]
+    note: 制度/法规类文档首选。超长章节再二级切。
+
+  - id: S2-table
+    name: 表格行切分
+    kind: table
+    # 表头随行走（否则单行没有列名，检索不到"病假"这个词）
+    header_with_rows: true
+    max_chars: 400
+    overlap: 0
+    keep_heading_path: true
+    note: 条款表、费率表、清单。表格跨行引用会断。
+
+  - id: S3-article
+    name: 条款切分
+    kind: article
+    pattern: "第\\s*[0-9一二三四五六七八九十百]+\\s*条"
+    max_chars: 500
+    overlap: 0
+    keep_heading_path: true
+    exclude_headings: ["代表任务"]
+    note: 制度条款。依赖中文法律文本格式。
+
+  - id: S4-semantic
+    name: 语义切分（按 embedding 余弦断点）
+    kind: semantic
+    max_chars: 600
+    overlap: 0
+    keep_heading_path: true
+    # 默认**不启用**：需要 embedding，代价高
+    enabled: false
+    # 相似度低于此值视为语义断点
+    breakpoint_threshold: 0.75
+    note: 面向无结构长文。默认关闭 —— 这是有依据的取舍，不是没做。
