@@ -250,6 +250,54 @@ def test_the_worse_rows_are_not_dropped() -> None:
     assert kw and kw[0].recall < max(recalls)
 
 
+def test_the_parameter_fingerprint_uniquely_identifies_a_configuration() -> None:
+    """**指纹的唯一职责是「追溯到具体配置」。**
+
+    2026-11-08 修：原指纹漏了 `mode` 与 `fusion_weights`，
+    后果是 `E0` 与 `E2-rrf/k=60` 指纹相同（**两套完全不同的检索栈**），
+    4 个加权融合权重比指纹也全部相同 ——
+    「加权融合的权重到底有没有用」这个问题，用旧指纹根本回答不了。
+    """
+    from aiyykf.knowledge.pipeline import RetrievalProfile
+
+    grid = build_grid()
+    fingerprints = [g.profile.param_fingerprint for g in grid]
+    assert len(set(fingerprints)) == len(fingerprints), (
+        "网格里有两行配置完全相同 —— 指纹必须能区分它们"
+    )
+    # 指纹必须真的包含模式与权重
+    e0 = PROFILE_E0.param_fingerprint
+    e2 = PROFILE_E2.param_fingerprint
+    assert "mode=E0" in e0
+    assert "mode=E2" in e2
+    assert e0 != e2
+    w = RetrievalProfile(
+        mode="E2",
+        embedding_profile="hash-v1",
+        fusion="weighted",
+        fusion_weights=(("bm25", 2.0), ("dense", 1.0)),
+    ).param_fingerprint
+    w11 = RetrievalProfile(
+        mode="E2",
+        embedding_profile="hash-v1",
+        fusion="weighted",
+        fusion_weights=(("bm25", 1.0), ("dense", 1.0)),
+    ).param_fingerprint
+    assert w != w11, "权重不同却算出同一个指纹 —— 指纹没起到区分作用"
+
+
+def test_the_grid_has_no_duplicate_configurations() -> None:
+    """**网格里的一行 == 一个可区分的配置。**
+
+    原实现里 baseline / bm25-params / tokenizer / rrf-k 四处
+    会产出同一个配置，报告里同一组数字出现两遍，
+    看起来像「两个配置跑出同样结果」，其实是同一个配置打印了两次。
+    """
+    grid = build_grid()
+    labels = [g.label for g in grid]
+    assert len(set(labels)) == len(labels), "网格里有两行标签相同"
+
+
 def test_each_row_carries_a_full_parameter_fingerprint() -> None:
     for g in build_grid():
         d = g.as_dict()

@@ -158,7 +158,25 @@ def build_grid() -> tuple[RetrievalGridPoint, ...]:
             rerank_top_n=n,
         )
         grid.append(RetrievalGridPoint(f"E3-rerank/top_n={n}", p, "rerank-top-n"))
-    return tuple(grid)
+    # --- 去重（2026-11-08 修）---
+    #
+    # 构造网格时有三种情形会产出**完全相同**的配置：
+    # 1. baseline 行 与 bm25-params 里的 k1=1.5/b=0.75 行；
+    # 2. tokenizer 里的 "bigram" 行 与上面那一行；
+    # 3. rrf-k 里的 k=60 行（E2 + rrf_k=60）。
+    #
+    # 留着重复行**不是**「更完整」—— 它会让同一组数字在报告里出现两遍，
+    # 让人以为「有两个配置跑出同样结果」，其实是同一个配置被打印了两次。
+    # **网格里的一行 == 一个可区分的配置。**
+    seen = set()
+    unique = []
+    for pt in grid:
+        fp = pt.profile.param_fingerprint
+        if fp in seen:
+            continue
+        seen.add(fp)
+        unique.append(pt)
+    return tuple(unique)
 
 
 def _lexicon(docs):

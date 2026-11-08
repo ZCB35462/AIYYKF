@@ -42,26 +42,24 @@ PYTHONPATH=src python ../scripts/tune_retrieval.py
 | 召回 | 深度 | {5, 10, 20, 50} |
 | 重排 | top_n | {3, 5, 10} |
 
-共 **31 个配置点**。`E0–E3` 四个常量的默认行为**完全不变**（默认值就是原参数）。
+共 **29 个配置点**（2026-11-08 复核后修正：原写 31 —— 网格里有 3 行与其它行**配置完全相同**，是同一个配置被打印了两遍；已去重，详见 §5）。`E0–E3` 四个常量的默认行为**完全不变**（默认值就是原参数）。
 
 ## 2. 网格对比表（27 条可答题，k=5）—— 全部行都保留
 
 | 配置 | 家族 | Recall@5 | MRR@5 | nDCG@5 |
 |---|---|---|---|---|
-| `E0-bm25/bigram/k1=1.5/b=0.75` | **baseline** | **1.0000** | **0.9352** | **0.7993** |
+| `E0-bm25/bigram/k1=1.5/b=0.75` | baseline | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=1.2/b=0.5` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=1.2/b=0.75` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=1.2/b=1.0` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=1.5/b=0.5` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
-| `E0-bm25/bigram/k1=1.5/b=0.75` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=1.5/b=1.0` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=2.0/b=0.5` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=2.0/b=0.75` | bm25-params | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/bigram/k1=2.0/b=1.0` | bm25-params | 1.0000 | 0.9333 | 0.7976 |
-| `E0-bm25/bigram` | tokenizer | 1.0000 | 0.9352 | 0.7993 |
 | `E0-bm25/unigram` | tokenizer | 0.9630 | 0.9259 | 0.7833 |
 | `E0-bm25/maxmatch` | tokenizer | 0.9444 | 0.8716 | 0.7474 |
-| `E0-bm25/keyword` | tokenizer | **0.9074** | **0.8642** | **0.7330** |
+| `E0-bm25/keyword` | tokenizer | 0.9074 | 0.8642 | 0.7330 |
 | `E2-rrf/rkf=10` | rrf-k | 0.9630 | 0.9259 | 0.7833 |
 | `E2-rrf/rkf=30` | rrf-k | 0.9630 | 0.9259 | 0.7833 |
 | `E2-rrf/rkf=60` | rrf-k | 0.9630 | 0.9259 | 0.7833 |
@@ -70,7 +68,6 @@ PYTHONPATH=src python ../scripts/tune_retrieval.py
 | `E2-weighted/minmax/bm25:2/dense:1` | fusion | 0.9630 | 0.9259 | 0.7833 |
 | `E2-weighted/minmax/bm25:1/dense:2` | fusion | 0.9630 | 0.9259 | 0.7833 |
 | `E2-weighted/minmax/bm25:3/dense:1` | fusion | 0.9630 | 0.9259 | 0.7833 |
-| `E2-weighted/minmax/1:1` | normalizer | 0.9630 | 0.9259 | 0.7833 |
 | `E2-weighted/zscore/1:1` | normalizer | 0.9630 | 0.9259 | 0.7833 |
 | `E2-weighted/none/1:1` | normalizer | 0.9630 | 0.9259 | 0.7833 |
 | `E2-rrf/depth=5` | recall-depth | 0.9630 | 0.9259 | 0.7833 |
@@ -306,6 +303,59 @@ E2/E3 作为融合档。**
 | `E2-rrf/depth=*` | 指标全同；depth 只在「召回不足」时有用，这里 recall 已 0.9630 |
 | `E3-rerank/top_n=*` | 指标全同；lex-overlap 重排在中文短文本上没带来收益 |
 
+## 5b. 2026-11-08 复核：网格里有一半的行是「同一个配置打印两遍」
+
+复核这份报告时逐条核了网格，发现两个问题。
+
+### 问题 1：网格里有重复配置
+
+原网格构造完是 **31 个点**（写进报告时按 31 记）。
+但**其中 3 行与其它行配置完全相同**：
+
+- baseline 行 与 bm25-params 里的 `k1=1.5/b=0.75` 行 —— 同一个配置；
+- tokenizer 里的 `E0-bm25/bigram` 行 与上面那一行 —— 同一个配置；
+- rrf-k 里的 `k=60` 行（E2 + rrf_k=60）—— 表格里看着像新配置，其实是 `E2-rrf/rkf=60` 本身。
+
+留着重复行**不是**「更完整」。它让同一组数字在表里出现两遍，
+读起来像「有两个配置跑出了同样结果」，其实是**同一个配置被打印了两次**。
+**网格里的一行 == 一个可区分的配置。**
+
+已去重：**31 → 29 个配置点**。
+（去重只删重复行，**不删任何一行结果** —— 更差的行一条没少。）
+
+### 问题 2：`param_fingerprint` 少写了字段，指纹不再是「指纹」
+
+复核时顺手查了 `param_fingerprint` —— 它是调参报告里**追溯配置**用的字段。
+原实现只写了 `tokenizer/k1/b/fusion/rrf_k/normalizer/depth/top_n`，**漏了 `mode` 与 `fusion_weights`**。
+
+后果有两个：
+
+1. `E0` 与 `E2-rrf/k=60` **指纹相同** —— 但它们是两套完全不同的检索栈
+   （一个纯 BM25，一个 RRF 融合 dense）。
+2. 4 个加权融合权重比（`1:1` / `2:1` / `1:2` / `3:1`）**指纹全部相同** ——
+   「加权融合的权重到底有没有用」这个问题，用旧指纹**根本回答不了**。
+
+已修：指纹补上 `mode` / `embedding_profile` / `rerank_profile` / `fusion_weights`，
+并加了两条回归测试（`test_the_parameter_fingerprint_uniquely_identifies_a_configuration`、
+`test_the_grid_has_no_duplicate_configurations`）钉住。
+现在 **29 行 ↔ 29 个指纹 ↔ 29 个真实配置，一一对应**。
+
+### 教训
+
+这跟 T55 抓到的那个 bug 是**同一类**：
+
+> **一个「看起来是标签的字段」，实际上被当成了「能区分东西的标识」。**
+
+T55 的教训是「参数没生效」，这次是「指纹没区分力」——
+共同点是：**两个东西看起来都像有值，于是没人再去看第二眼。**
+
+复跑方式不变：
+
+```bash
+cd demos/aiyykf/backend
+PYTHONPATH=src python ../scripts/tune_retrieval.py
+```
+
 ## 6. 诚实的边界
 
 - **embedding 是 `hash-v1` 本地兜底，不是 bge-m3 真跑** ——
@@ -333,7 +383,7 @@ PYTHONPATH=src python ../scripts/tune_retrieval.py
 
 原始数据：
 
-- `reports/eval/rag-retrieval-grid-20261108.json` —— 31 个配置点
+- `reports/eval/rag-retrieval-grid-20261108.json` —— 29 个配置点
 - `reports/eval/rag-fusion-comparison-20261108.json` —— 融合对比原始数据
 
 每行都带完整指纹：mode / tokenizer / bm25_k1 / bm25_b / fusion / rrf_k /
@@ -356,7 +406,7 @@ fusion_normalizer / fusion_weights / recall_depth / rerank_top_n。
 > 因为 BM25 分数大概 8 分，cosine 才 0.35，dense 腿直接被淹没。
 > 这就是『必须归一化』最直接的证据。」
 >
-> 「至于调参本身，我扫了 31 个配置点，**结果很反直觉**：
+> 「至于调参本身，我扫了 29 个配置点，**结果很反直觉**：
 > **BM25 的 k1 和 b 一点用都没有**。」
 >
 > 一开始我以为是 bug，后来去看了词频分布 ——

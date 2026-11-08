@@ -44,7 +44,7 @@
 | 9 | **检索层评测指标** | `improvement/retrieval_metrics.py:114` `score_case`；`:261` `aggregate`（hit/recall/mrr/ndcg/碎片率/引用精确率） | `tests/test_retrieval_metrics.py`（25 条）；**`reports/rag-retrieval-baseline-20261108.md`** | 出基线报告 |
 | 10 | **块级标注** | `eval/rag_dev_cases.json`（36 条：27 可回答 + 9 拒答；**42 个 gold chunk**）；`improvement/retrieval_eval.py:99` `load_retrieval_cases` | `tests/test_retrieval_eval.py`（9 条） | 看标注 |
 | 11 | **切片策略评测与调优** | `improvement/chunk_tuner.py:168` `run_grid`；`:218` `run_heading_path_probe` | `tests/test_chunk_tuner.py`；**`reports/rag-chunking-tuning.md`** | 跑网格 |
-| 12 | **召回与排序调优** | `improvement/retrieval_tuner.py:93` `build_grid`（32 点）；`:212` `run_retrieval_grid` | `tests/test_retrieval_tuner.py`；**`reports/rag-retrieval-tuning.md`** | 跑网格 |
+| 12 | **召回与排序调优** | `improvement/retrieval_tuner.py:93` `build_grid`（29 点）；`:212` `run_retrieval_grid` | `tests/test_retrieval_tuner.py`；**`reports/rag-retrieval-tuning.md`** | 跑网格 |
 | 13 | **知识库质量评测体系** | `knowledge/health.py:687` `run_knowledge_health`；三维 **13 项**指标（`:187` 语料 / `:364` 切片 / `:540` 索引） | `tests/test_knowledge_health.py`（17 条）；**`reports/knowledge-health-baseline.md`** | 造坏语料 → 逐项检出 |
 | 14 | **质量门禁** | `api/knowledge.py:102` `build_knowledge_router` —— 体检不过 → `/api/knowledge/ask` 返回 **503 KNOWLEDGE_HEALTH_FAILED** | `tests/test_knowledge_health_gate.py`（6 条） | 问一句 → 看 503 |
 | 15 | **持续提升（反馈闭环）** | `improvement/eval_candidates.py:47` `FeedbackKind`（三类→三环节）；`:152` `CandidateEvalStore`；`:277` `promote` | `tests/test_feedback_to_eval.py`（20 条）；**`reports/rag-feedback-loop.md`** | 提一条反馈 → 看它进候选池 |
@@ -178,7 +178,7 @@ PYTHONPATH=src python ../scripts/run_holdout_eval.py
 # 切片策略网格
 PYTHONPATH=src python ../scripts/tune_chunking.py
 
-# 召回排序网格（32 点）
+# 召回排序网格（29 点）
 PYTHONPATH=src python ../scripts/tune_retrieval.py
 
 # 知识库体检

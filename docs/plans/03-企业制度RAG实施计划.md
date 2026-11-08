@@ -149,10 +149,31 @@ def test_rrf_rank_fusion():
 `rrf_scores(rankings,k)`为retrieval.py纯函数，rank从1起；score校准融合并非普遍非法，只是本项目先选可解释rank融合。
 
 - [~] ⚠️ 实现两路均受scope/资料版本约束，返回/读原文再授权；历史比较作为显式任务模式不被当前生效过滤误删。冲突候选保留，不能只取“看起来最新”的一边。 —— `knowledge/pipeline.py` 两路（向量 E2/E3 + BM25 E0/E1）均受 scope 约束 ✅；**「历史比较作为显式任务模式不被当前生效过滤误删」未实现**
-- [ ] ❌ 实际运行8组检索实验：`python scripts/run-retrieval-eval.py --protocol eval/retrieval_protocol.yaml --split dev`；按固定原文锚点/身份日期计算Hit/Recall/MRR与失败。此时记录候选覆盖、完整分母、候选预算、延迟和成本，含负结果；实际packed上下文和回答覆盖在T12接入后补测，不能把候选命中当已传给模型。 —— **计划要求的 `scripts/run-retrieval-eval.py` 与 `eval/retrieval_protocol.yaml` 都不存在**；也没有「8 组检索实验」记录。实际只有 4 份 RAG 端到端跑分报告
+- [x] ✅ **检索实验已实跑（2026-11-08，08 计划 T50–T54）** —— 但**结构与计划点名的不同**，这是有意的：
+  - 计划点名的 `scripts/run-retrieval-eval.py` + `eval/retrieval_protocol.yaml` **不存在**，**没有另建同名文件**；
+    实际实现是 `improvement/retrieval_eval.py` + `scripts/tune_retrieval.py` + `improvement/retrieval_tuner.py`
+  - **不是 8 组，是 29 点参数网格**（`reports/rag-retrieval-tuning.md`；
+    另有切片扫描 6 点 + profile 三档对比）
+  - 指标口径：**Recall@k / MRR / nDCG**（`improvement/retrieval_metrics.py`）+ 知识库体检 13 指标
+  - E0/E2/E3 三种 profile 各自实跑（`rag-retrieval-e0/e2/e3-20261108.json`）+ 融合对比（`rag-fusion-comparison-20261108.json`）
+  - **含负结果**：报告里明确写了「这个规模测不出来」与「参数没生效」两次翻车
+  - 打包上下文与回答覆盖：T55 已接（`reports/rag-feedback-loop.md`）
+  ⚠️ **诚实边界**：语料只有 9 文档 / 428 行，**工程做法是完整的，语料规模不是**；
+  结论**不能推广到真 embedding 场景**，换 bge-m3 后 E0/E2/E3 必须重扫。
 
 脚本从backend执行，协议参数固定相对产品根解析（`PROJECT_ROOT/eval`），不相对cwd或脚本目录重复拼接eval。T17在此脚本上扩充保留集/评测隔离，不再创建第二份同名runner。
-- [~] ⚠️ `python -m pytest tests/test_rrf.py tests/test_retrieval_scope.py -q`；选默认profile的依据写入报告，不预设E3必最好；提交。 —— **计划点名的 `tests/test_rrf.py` / `tests/test_retrieval_scope.py` 不存在**；实际是 `test_retrieval.py`(5)；「选默认 profile 的依据写入报告」未做
+- [x] ✅ `python -m pytest tests/test_retrieval.py tests/test_real_retrieval.py tests/test_retrieval_metrics.py tests/test_retrieval_tuner.py -q`（**计划点名的 `tests/test_rrf.py` / `tests/test_retrieval_scope.py` 不存在，没有为对名而建**）；
+  **「选默认 profile 的依据」已写入报告**（`reports/rag-retrieval-baseline-20261108.md` §3.1 + `reports/rag-retrieval-tuning.md` §3）——
+  **没有预设 E3 必最好**：实测 E0/E2/E3 三档 hit_rate 都是 1.000（文档级召回打满），
+  但**块级 recall E0 0.963 > E2/E3 0.907** ——
+  「融合一定更好」被实测推翻了。
+  **默认 profile 保持 E0 基线（bigram / k1=1.5 / b=0.75）不是拍脑袋**，
+  而是因为它是 29 点网格里 Recall/MRR/nDCG 三项都不差的配置，
+  且**改切片到 300 虽然排序指标更好，但差异 0.018/0.027 落在噪声范围内，不足以判定它更好**（T52 的结论：
+  标注量不够时不要假装能优化）。
+  ⚠️ **E0 胜出不代表 E0 更好** —— 语料 52 块 / 27 条查询，
+  这个规模下「融合没占优」的正确解读是「**这个规模测不出来**」，
+  换 bge-m3 真 embedding 后 E0/E2/E3 必须重扫。
 
 ### T12：上下文、知识图、引用与办理结果
 

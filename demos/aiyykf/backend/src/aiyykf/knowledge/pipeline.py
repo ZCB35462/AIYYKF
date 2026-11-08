@@ -86,11 +86,27 @@ class RetrievalProfile:
 
         用途：调参报告里每一行都要能追溯到具体配置。
         它**不进** `profile_id`，因为 profile_id 是规范化标签。
+
+        **指纹必须能唯一确定配置**（2026-11-08 修）。
+        原实现漏了 `mode` 与 `fusion_weights`，后果是：
+        - `E0` 与 `E2-rrf/k=60` 指纹相同 —— 但它们是**两套完全不同的检索栈**；
+        - 4 个加权融合权重比（1:1 / 2:1 / 1:2 / 3:1）指纹全部相同 ——
+          **「加权融合权重有没有用」这个问题，用指纹根本回答不了**。
+
+        **教训**：指纹的唯一职责是「追溯到具体配置」。
+        少写一个字段，它就不再是指纹，只是标签。
         """
+        weights = ",".join(
+            f"{name}:{value:g}" for name, value in self.fusion_weights
+        ) or "-"
         return (
-            f"tok={self.tokenizer}#k1={self.bm25_k1}#b={self.bm25_b}"
+            f"mode={self.mode}"
+            f"#embed={self.embedding_profile or '-'}"
+            f"#rerank={self.rerank_profile or '-'}"
+            f"#tok={self.tokenizer}#k1={self.bm25_k1:g}#b={self.bm25_b:g}"
             f"#fusion={self.fusion}#rrfk={self.rrf_k}"
             f"#norm={self.fusion_normalizer}"
+            f"#w={weights}"
             f"#depth={self.recall_depth}#topn={self.rerank_top_n}"
         )
 
