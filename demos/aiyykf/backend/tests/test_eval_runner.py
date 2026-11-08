@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from aiyykf.improvement.eval_suites import GATE_POLICY, SUITE_FILES, load_suite
 from aiyykf.improvement.evaluation_runner import (
     CasePrompt,
     EvalCase,
@@ -185,3 +186,50 @@ def test_dev_and_holdout_suite_files_load() -> None:
     assert len(holdout) >= 1
     assert all(c.expected is not None for c in dev if not c.expect_reject)
     assert all(c.expected is None for c in holdout)
+
+
+# --- 评测报告必须如实描述判分口径（T45 发现）---------------------------
+
+
+def test_each_suite_declares_its_own_gate_kind() -> None:
+    """三套评测用的判分口径本来就不同，报告里不能共用一句话。"""
+    assert SUITE_FILES["holdout"][1] == "hash"
+    assert SUITE_FILES["dev"][1] == "expected"
+    assert SUITE_FILES["rag"][1] == "doc_id"
+
+
+def test_the_gate_policy_describes_each_suite_honestly() -> None:
+    """holdout / dev 比的是数值，rag 才只比引用。
+
+    之前三套共用一句「citation-level (pass = expected doc cited)」，
+    那会把两套数值精确评测说成弱评测 —— 报告里的自我描述不准，
+    等于整个评测体系的可信度打折。
+    """
+    for kind in ("hash", "expected", "doc_id"):
+        assert kind in GATE_POLICY, kind
+        assert GATE_POLICY[kind].strip(), kind
+    assert "value-exact" in GATE_POLICY["hash"]
+    assert "value-exact" in GATE_POLICY["expected"]
+    assert "citation-level" in GATE_POLICY["doc_id"]
+    # 数值评测不得自称只比引用
+    assert "citation-level" not in GATE_POLICY["hash"]
+    assert "citation-level" not in GATE_POLICY["expected"]
+
+
+def test_the_report_carries_the_suite_s_own_gate_description() -> None:
+    """报告里 policy_gate 必须跟着 suite 走。"""
+    from aiyykf.improvement.eval_suites import build_report
+
+    suite, _gate = load_suite(EVAL_DIR, "holdout")
+    report = build_report(
+        suite=suite,
+        outcomes=[],
+        profile="stub",
+        candidate_hash="c",
+        suite_hash="s",
+        model="m",
+        base_url="u",
+        gate_kind=SUITE_FILES["holdout"][1],
+    )
+    assert report["policy_gate"] == GATE_POLICY["hash"]
+    assert "citation-level" not in report["policy_gate"]

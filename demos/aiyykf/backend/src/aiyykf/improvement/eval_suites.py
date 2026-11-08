@@ -292,6 +292,22 @@ SUITE_FILES: dict[str, tuple[str, str]] = {
     "rag": ("rag_dev_cases.json", "doc_id"),
 }
 
+# 每套评测真正用的判分口径 —— 报告里必须如实写。
+# 之前三套共用一句「citation-level」，但 holdout 比的是哈希归一后的数值、
+# dev 比的是内联期望值、rag 才真的只比引用 —— 写错等于把强评测说成弱评测，
+# 或者反过来把弱评测说成强评测。两种都是撒谎。
+GATE_POLICY: dict[str, str] = {
+    "hash": (
+        "value-exact (pass = 归一后的数值与哈希门禁的期望值一致)"
+    ),
+    "expected": (
+        "value-exact (pass = 归一后的数值与用例内联期望值一致)"
+    ),
+    "doc_id": (
+        "citation-level (pass = 期望文档被引用；正文内容不评分)"
+    ),
+}
+
 
 def load_suite(
     eval_dir: Path | str, suite_name: str
@@ -393,6 +409,7 @@ def build_report(
     suite_hash: str,
     model: str,
     base_url: str,
+    gate_kind: str = "doc_id",
     catalog_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     n_total = len(outcomes)
@@ -420,7 +437,10 @@ def build_report(
         "model": model,
         "base_url": base_url,
         "provenance_counts": prov_counts,
-        "policy_gate": "citation-level (pass = expected doc cited; content not graded)",
+        "policy_gate": GATE_POLICY.get(
+            gate_kind,
+            f"unknown gate kind: {gate_kind}",
+        ),
         "n_total": n_total,
         "n_pass": n_pass,
         "n_fail": n_fail,
@@ -686,6 +706,7 @@ def run_eval(
         suite_hash=shash,
         model=model,
         base_url=base_url,
+        gate_kind=SUITE_FILES[suite_name][1],
         catalog_meta=catalog_meta,
     )
     report["suite"] = suite_name
