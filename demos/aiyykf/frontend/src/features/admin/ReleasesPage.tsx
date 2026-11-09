@@ -707,6 +707,13 @@ export function ReleasesPage({ csrf, user }: Props) {
                     : "无结论"}
                 </Badge>
               </h3>
+              {/* E2E 修复：eval job 失败必须诚实显示 —— 不伪装成功 */}
+              {evalRun.state === "failed" ? (
+                <p className="note note-danger" style={{ marginTop: 8 }}>
+                  评测任务执行失败：{evalRun.safe_error || "未记录失败原因"}
+                  ——本次运行结果不可用，不计入验证。
+                </p>
+              ) : null}
               <dl className="kv">
                 <dt>候选哈希</dt>
                 <dd>

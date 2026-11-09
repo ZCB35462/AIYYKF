@@ -47,6 +47,10 @@ COPY --from=builder /install /usr/local
 WORKDIR /app
 COPY backend/src/ /app/src/
 COPY assets/ /app/assets/
+# E2E 修复（eval 题集必须进镜像）：评测 job 要读 /app/eval/*.json。
+# 与 AIYYKF_ROOT=/app 的 eval_root 解析对齐（<root>/eval）；
+# 属主在下方 chown -R aiyykf:aiyykf /app 一并处理，只读可执行。
+COPY eval/ /app/eval/
 
 # Non-root: the app only ever writes under /app/var.
 RUN useradd --create-home --uid 10001 aiyykf && \

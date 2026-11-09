@@ -997,8 +997,9 @@ export function AnalysisPage() {
   }, [view, metricNames, prev]);
   // V03：按 WorkPackage.kind 选卡 —— 澄清/不支持不出图（无假图假数字），
   // 趋势/比较用后端真实序列；KPI/表/趋势/比较卡共享同一 run_id。
-  const workPkg = (view as unknown as { work_package?: WorkPackage })
-    .work_package ?? null;
+  // 空态（view=null）下必须可选链：整页首屏渲染不能被 work_package 拖崩
+  const workPkg = (view as unknown as { work_package?: WorkPackage } | null)
+    ?.work_package ?? null;
   const workCard = workPkg ? workCardFor(workPkg.kind) : "kpi";
   const kpiBlock = runBlocks.find((b) => b.kind === "kpi");
   const chartBlock =

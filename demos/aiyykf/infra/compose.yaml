@@ -44,18 +44,24 @@ services:
     ports:
       # Host port is configurable so a demo can run beside a local dev server.
       - "${AIYYKF_API_PORT:-8765}:8765"
+    # E2E 修复：模型/嵌入密钥不再依赖调用方 shell —— 缺省从 ../.env 供给
+    # （重启/重建不因插值为空把栈退化成 stub、/health/ready 掉 503）。
+    env_file:
+      - path: ../.env
+        required: false
     environment:
       AIYYKF_ROOT: /app
       AIYYKF_API_HOST: 0.0.0.0
       AIYYKF_API_PORT: "8765"
-      AIYYKF_MODEL_PROVIDER: ${AIYYKF_MODEL_PROVIDER:-}
-      AIYYKF_MODEL_NAME: ${AIYYKF_MODEL_NAME:-}
-      AIYYKF_MODEL_API_KEY: ${AIYYKF_MODEL_API_KEY:-}
-      AIYYKF_MODEL_BASE_URL: ${AIYYKF_MODEL_BASE_URL:-}
-      AIYYKF_EMBEDDING_PROVIDER: ${AIYYKF_EMBEDDING_PROVIDER:-}
-      AIYYKF_EMBEDDING_BASE_URL: ${AIYYKF_EMBEDDING_BASE_URL:-}
-      AIYYKF_EMBEDDING_API_KEY: ${AIYYKF_EMBEDDING_API_KEY:-}
-      AIYYKF_EMBEDDING_MODEL: ${AIYYKF_EMBEDDING_MODEL:-}
+      # 模型/嵌入配置：shell 或 --env-file 显式给出时优先；未设置时由 env_file（../.env）供给
+      AIYYKF_MODEL_PROVIDER:
+      AIYYKF_MODEL_NAME:
+      AIYYKF_MODEL_API_KEY:
+      AIYYKF_MODEL_BASE_URL:
+      AIYYKF_EMBEDDING_PROVIDER:
+      AIYYKF_EMBEDDING_BASE_URL:
+      AIYYKF_EMBEDDING_API_KEY:
+      AIYYKF_EMBEDDING_MODEL:
       # The backend reaches Qdrant by service name on the compose network.
       AIYYKF_QDRANT_HOST: qdrant
       AIYYKF_QDRANT_PORT: "6333"
