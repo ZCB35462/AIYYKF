@@ -503,6 +503,55 @@ def make_find_metric_periods_tool(
     return find_metric_periods_tool
 
 
+ASSET_DISCOVERY_PARAMETERS: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "question": {
+            "type": "string",
+            "description": "用户的业务问题原文",
+        },
+    },
+    "required": ["question"],
+}
+
+
+def make_asset_discovery_tool(
+    *,
+    ctx: RequestContext,
+    semantic_model: Any,
+    catalog: MetricCatalog | None = None,
+    fewshot: Any = None,
+) -> Callable[..., dict[str, Any]]:
+    """find_business_metrics(question) → 业务候选/澄清（M1-S02）。
+
+    只回业务身份（metric_id + 业务口径名）与澄清原因 —— **不含物理视图/SQL**，
+    模型也没有提交 view/SQL 的入口；候选检索前先做授权/发布过滤。
+    """
+    from .asset_discovery import discover_assets
+
+    def find_business_metrics(question: str = "") -> dict[str, Any]:
+        result = discover_assets(
+            question, ctx, semantic_model, catalog=catalog, fewshot=fewshot
+        )
+        return {
+            "status": result.status,
+            "candidates": [
+                {"metric_id": c.metric_id, "name": c.label, "basis": c.basis}
+                for c in result.candidates
+            ],
+            "clarifications": [
+                {"code": c.code, "reason": c.reason, "options": list(c.options)}
+                for c in result.clarifications
+            ],
+            "dimension_values": [
+                {"dimension": d.dimension, "value": d.value}
+                for d in result.dimension_values
+            ],
+        }
+
+    return find_business_metrics
+
+
 def register_analysis_tools(
     registry: ToolRegistry,
     *,
@@ -512,8 +561,14 @@ def register_analysis_tools(
     catalog: MetricCatalog | None = None,
     results: dict[str, AnalysisResult] | None = None,
     cache: dict[str, str] | None = None,
+    semantic_model: Any | None = None,
+    fewshot: Any | None = None,
 ) -> dict[str, Any]:
-    """Register query_metrics + list_metrics. Returns the shared result store."""
+    """Register query_metrics + list_metrics. Returns the shared result store.
+
+    传入 semantic_model 时额外注册 find_business_metrics（M1-S02 业务词发现）；
+    不传则不改变既有工具面（零漂移）。
+    """
     if catalog is None:
         catalog = _default_catalog()
     store: dict[str, AnalysisResult] = results if results is not None else {}
@@ -523,6 +578,21 @@ def register_analysis_tools(
         parameters=LIST_METRICS_PARAMETERS,
         description="按主题列出可用指标（指标 ID、名称、粒度、单位、别名）",
     )
+    if semantic_model is not None:
+        registry.register(
+            name="find_business_metrics",
+            fn=make_asset_discovery_tool(
+                ctx=ctx,
+                semantic_model=semantic_model,
+                catalog=catalog,
+                fewshot=fewshot,
+            ),
+            parameters=ASSET_DISCOVERY_PARAMETERS,
+            description=(
+                "业务词发现与歧义澄清：返回候选业务指标/澄清原因/维度值别名；"
+                "同名异义请先向用户澄清业务口径，不提交视图或 SQL"
+            ),
+        )
     registry.register(
         name="query_metrics",
         fn=make_query_metrics_tool(

@@ -790,12 +790,34 @@ def run_analysis(
     max_ground_retries: int = MAX_GROUND_RETRIES,
     thread_id: str | None = None,
     history: list[dict[str, str]] | None = None,
+    semantic_model: Any | None = None,
+    catalog: Any | None = None,
+    fewshot: Any | None = None,
 ) -> dict[str, Any]:
     """Run one analysis turn. Returns the final AnalysisState as a dict.
 
     history（指代消解，T04）：最近几轮问答，注入到 system 之后、当前问题之前，
     让"那退款呢"这类指代可解析。只读上下文，不参与工具校验。
+
+    semantic_model（M1-S02）：传入活动语义模型时，业务词发现先行 ——
+    同名异义/未识别词在**模型之前**澄清（模型没有机会提交 view/SQL）；
+    未匹配给「能力未提供」。不传则行为不变（零漂移）。
     """
+    if semantic_model is not None:
+        from .asset_discovery import discover_assets, format_clarification
+
+        discovery = discover_assets(
+            question, ctx, semantic_model, catalog=catalog, fewshot=fewshot
+        )
+        if discovery.status != "matched":
+            return {
+                "question": question,
+                "status": "needs_clarification",
+                "content": format_clarification(discovery),
+                "evidence": [],
+                "error": None,
+                "discovery_status": discovery.status,
+            }
     graph = build_analysis_graph(
         gateway,
         registry,
