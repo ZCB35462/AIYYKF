@@ -25,10 +25,6 @@ class DatasetManifest:
     config: GeneratorConfig
 
 
-def _schema_sql() -> str:
-    return (Path(__file__).parent / "schema.sql").read_text(encoding="utf-8")
-
-
 def _toy_rows() -> tuple[list[tuple], list[tuple]]:
     """toy-lifecycle-v1: physical 10+10-3+1-2-1-1=14; cash 30000-10000=20000.
 
@@ -647,27 +643,31 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
 
     conn = sqlite3.connect(db_path)
     try:
-        conn.executescript(_schema_sql())
-        # 维度表：retail 模板带维表数据；其他模板建空表（编码透传，行为不变）
+        from .dm_views import create_dm_views, table_schema_sql, validate_dm_views
+
+        # DM 视图段不在此执行：视图在完整加工成功后创建（见文末 create_dm_views）。
+        conn.executescript(table_schema_sql())
+        # 维度来源：retail 模板写 ODS 维表（dim_* 由 build_dimensions 生成）；
+        # 其他模板空来源建空表（编码透传，行为不变）
         for table, rows in _retail_dims().items():
             if config.template_version == "retail-demo-v1":
                 if table == "dim_region":
                     conn.executemany(
-                        "INSERT INTO dim_region(region_code,region_name) VALUES (?,?)", rows
+                        "INSERT INTO ods_dim_region(region_code,region_name) VALUES (?,?)", rows
                     )
                 elif table == "dim_branch":
                     conn.executemany(
-                        "INSERT INTO dim_branch(branch_code,branch_name,region_code) VALUES (?,?,?)",
+                        "INSERT INTO ods_dim_branch(branch_code,branch_name,region_code) VALUES (?,?,?)",
                         rows,
                     )
                 elif table == "dim_store":
                     conn.executemany(
-                        "INSERT INTO dim_store(store_code,store_name,branch_code) VALUES (?,?,?)",
+                        "INSERT INTO ods_dim_store(store_code,store_name,branch_code) VALUES (?,?,?)",
                         rows,
                     )
                 elif table == "dim_sku":
                     conn.executemany(
-                        "INSERT INTO dim_sku(sku_code,sku_name,category_name) VALUES (?,?,?)",
+                        "INSERT INTO ods_dim_sku(sku_code,sku_name,category_name) VALUES (?,?,?)",
                         rows,
                     )
         conn.executemany(
@@ -724,6 +724,11 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
             (json.dumps(meta, sort_keys=True),),
         )
         conn.commit()
+        # D0 Task 2: 完整加工成功后创建/验证 DM 消费视图；校验失败即拒绝该候选。
+        create_dm_views(conn)
+        dm_problems = validate_dm_views(conn)
+        if dm_problems:
+            raise RuntimeError("DM 视图校验未通过: " + "；".join(dm_problems))
     finally:
         conn.close()
 

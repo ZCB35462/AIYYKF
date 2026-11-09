@@ -208,3 +208,11 @@ quality_rules:
     expression: 统计各维度取值的空值/ALL 占位比例
     rationale: 线上订单天然没有门店与分公司，占位率高是正常的，但需要能看见
     on_fail: report_only
+
+  - code: QR-DIM-013
+    name: 维度孤儿引用检查（治理来源）
+    category: 引用完整性
+    severity: blocker
+    expression: 有 ODS 维度来源的数据集里，dim_store.branch_code 必须存在于 dim_branch、dim_branch.region_code 必须存在于 dim_region，事实表维度编码（ALL/CN-ALL 占位除外）必须存在于对应维表
+    rationale: 孤儿维度引用会让分组汇总丢行或错挂父级，COALESCE 假装维度正确只会把错账带进报表
+    on_fail: block_activation

@@ -137,6 +137,41 @@ def load_ods(conn: sqlite3.Connection) -> LayerCounts:
     return counts
 
 
+# --- dimensions -----------------------------------------------------------
+
+
+def build_dimensions(conn: sqlite3.Connection) -> dict[str, int]:
+    """ODS 维度来源 → dim_*：源表行原样生成，空来源不造数，幂等可重放。
+
+    事务由调用方控制（见模块头），这里不提交。
+    """
+    # 先清空目标表再重建，重复调用不撞主键；删除子表在前，插入父表在前。
+    for dst in ("dim_store", "dim_branch", "dim_sku", "dim_region"):
+        conn.execute(f"DELETE FROM {dst}")
+    statements = {
+        "dim_region": (
+            "INSERT INTO dim_region(region_code,region_name) "
+            "SELECT region_code,region_name FROM ods_dim_region"
+        ),
+        "dim_sku": (
+            "INSERT INTO dim_sku(sku_code,sku_name,category_name) "
+            "SELECT sku_code,sku_name,category_name FROM ods_dim_sku"
+        ),
+        "dim_branch": (
+            "INSERT INTO dim_branch(branch_code,branch_name,region_code) "
+            "SELECT branch_code,branch_name,region_code FROM ods_dim_branch"
+        ),
+        "dim_store": (
+            "INSERT INTO dim_store(store_code,store_name,branch_code) "
+            "SELECT store_code,store_name,branch_code FROM ods_dim_store"
+        ),
+    }
+    counts: dict[str, int] = {}
+    for dst, sql in statements.items():
+        counts[dst] = conn.execute(sql).rowcount
+    return counts
+
+
 # --- DWD ------------------------------------------------------------------
 
 
@@ -564,6 +599,7 @@ def build_all(
     """完整跑一遍分层加工链，返回每层行数。"""
     rules = rules or CaliberRules()
     counts = LayerCounts()
+    build_dimensions(conn)
     ods = load_ods(conn)
     dwd = build_dwd(conn, rules)
     dws = build_dws(conn, rules)

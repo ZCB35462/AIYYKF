@@ -173,6 +173,30 @@ CREATE TABLE IF NOT EXISTS ads_inventory_metric (
     caliber_version TEXT NOT NULL
 );
 
+-- ODS 维度来源表：与 dim_* 同列，承载生成器现有种子行；dim_* 由 build_dimensions 生成。
+CREATE TABLE IF NOT EXISTS ods_dim_region (
+    region_code TEXT PRIMARY KEY,
+    region_name TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ods_dim_branch (
+    branch_code TEXT PRIMARY KEY,
+    branch_name TEXT NOT NULL,
+    region_code TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ods_dim_store (
+    store_code TEXT PRIMARY KEY,
+    store_name TEXT NOT NULL,
+    branch_code TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ods_dim_sku (
+    sku_code TEXT PRIMARY KEY,
+    sku_name TEXT NOT NULL,
+    category_name TEXT NOT NULL
+);
+
 -- 维度表（2026-10-24 扩充）：事实表存编码，维度表存中文名，编译器 LEFT JOIN 取中文。
 -- 缺维度行的编码经 COALESCE 原样透出，老数据不破。
 CREATE TABLE IF NOT EXISTS dim_region (
@@ -227,3 +251,44 @@ CREATE INDEX IF NOT EXISTS idx_ads_cash_date ON ads_cash_metric(business_date);
 CREATE INDEX IF NOT EXISTS idx_ads_cash_region ON ads_cash_metric(region_code);
 CREATE INDEX IF NOT EXISTS idx_ads_inv_metric ON ads_inventory_metric(metric_id);
 CREATE INDEX IF NOT EXISTS idx_ads_inv_date ON ads_inventory_metric(business_date);
+
+-- =====================================================================
+-- DM — 消费视图层（D0 Task 2）：ChatBI 的唯一数据消费入口
+-- 职责：把 ADS/DWD 的物理实现挡在视图后面；ChatBI SQL 只允许出现 dm_ 视图名。
+-- 两张现金视图分别聚合：M01/M04 只进 dm_payment_daily、M02 只进 dm_refund_daily；
+-- M03（净收款 = M01 − M02）由程序派生，这里不伪造第三份事实。
+-- 创建时机：完整加工成功后由 data/dm_views.create_dm_views 应用本段；
+-- 旧库只在隔离候选副本上创建并验证，活动库绝不修改。
+-- 下方标记行之间的语句由 dm_views.py 提取执行，
+-- 生成器建表阶段不执行本段 —— 视图存在不等于数据已加工。
+-- =====================================================================
+-- DM-VIEWS-BEGIN
+
+CREATE VIEW IF NOT EXISTS dm_payment_daily AS
+SELECT business_date, region_code, channel, branch_code, store_code, sku_code,
+       metric_id, metric_value, event_count, caliber_version
+FROM ads_cash_metric
+WHERE metric_id IN ('M01', 'M04');
+
+CREATE VIEW IF NOT EXISTS dm_refund_daily AS
+SELECT business_date, region_code, channel, branch_code, store_code, sku_code,
+       metric_id, metric_value, event_count, caliber_version
+FROM ads_cash_metric
+WHERE metric_id = 'M02';
+
+CREATE VIEW IF NOT EXISTS dm_inventory_metric AS
+SELECT business_date, region_code, sku_id, location_id,
+       metric_id, metric_value, event_count, caliber_version
+FROM ads_inventory_metric;
+
+CREATE VIEW IF NOT EXISTS dm_inventory_snapshot_events AS
+SELECT event_id, event_type, sku_id, location_id, qty,
+       business_date, occurred_at, source_ref, region_code, attributed_period
+FROM dwd_inventory_fact;
+
+CREATE VIEW IF NOT EXISTS dm_cash_records AS
+SELECT event_id, event_type, amount_cent, source_ref,
+       business_date, occurred_at, region_code, channel, branch_code, store_code,
+       sku_code, attributed_period, attributed_date
+FROM dwd_cash_fact;
+-- DM-VIEWS-END

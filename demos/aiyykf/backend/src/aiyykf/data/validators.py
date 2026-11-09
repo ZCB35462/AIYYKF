@@ -396,6 +396,63 @@ def _check_layer_population(conn: sqlite3.Connection) -> list[tuple[str, int]]:
     return out
 
 
+def _check_governed_dimension_references(conn: sqlite3.Connection) -> list[tuple[str, int]]:
+    """QR-DIM-013: reject orphan parent/leaf dimension references when sourced dims exist."""
+    source_tables = ("ods_dim_region", "ods_dim_branch", "ods_dim_store", "ods_dim_sku")
+    if not any(_table_exists(conn, t) and conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in source_tables):
+        return []
+    out: list[tuple[str, int]] = []
+    checks = (
+        ("dim_branch.region_code", "SELECT DISTINCT region_code FROM dim_branch WHERE region_code NOT IN (SELECT region_code FROM dim_region)"),
+        ("dim_store.branch_code", "SELECT DISTINCT branch_code FROM dim_store WHERE branch_code NOT IN (SELECT branch_code FROM dim_branch)"),
+    )
+    for label, sql in checks:
+        parent_table = "dim_" + ("region" if label.endswith("region_code") else "branch")
+        child_table = label.split(".")[0]
+        if not (_table_exists(conn, child_table) and _table_exists(conn, parent_table)):
+            continue
+        values = [str(row[0]) for row in conn.execute(sql).fetchall()]
+        if values:
+            joined = ", ".join(sorted(set(values)))
+            out.append((f"维度孤儿引用：{label} 缺少父级值 {joined}", len(values)))
+    # 事实维度编码缺失：ALL / CN-ALL 是「不按维度统计」的占位编码，不算缺失。
+    fact_refs = (
+        ("cash_events", "region_code", "dim_region", "region_code"),
+        ("cash_events", "branch_code", "dim_branch", "branch_code"),
+        ("cash_events", "store_code", "dim_store", "store_code"),
+        ("cash_events", "sku_code", "dim_sku", "sku_code"),
+        ("inventory_events", "region_code", "dim_region", "region_code"),
+        ("dwd_cash_fact", "region_code", "dim_region", "region_code"),
+        ("dwd_cash_fact", "branch_code", "dim_branch", "branch_code"),
+        ("dwd_cash_fact", "store_code", "dim_store", "store_code"),
+        ("dwd_cash_fact", "sku_code", "dim_sku", "sku_code"),
+        ("dwd_inventory_fact", "region_code", "dim_region", "region_code"),
+        ("dwd_inventory_fact", "sku_id", "dim_sku", "sku_code"),
+    )
+    for fact, fcol, dim, dcol in fact_refs:
+        if not (_table_exists(conn, fact) and _table_exists(conn, dim)):
+            continue
+        values = [
+            str(row[0])
+            for row in conn.execute(
+                f"""
+                SELECT DISTINCT {fcol} FROM {fact}
+                WHERE {fcol} IS NOT NULL AND {fcol} <> ''
+                  AND {fcol} NOT IN ('ALL', 'CN-ALL')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM {dim} d WHERE d.{dcol} = {fact}.{fcol}
+                  )
+                """
+            ).fetchall()
+        ]
+        if values:
+            joined = ", ".join(sorted(set(values)))
+            out.append(
+                (f"事实维度缺失：{fact}.{fcol} 缺少值 {joined}（{len(values)} 个）", len(values))
+            )
+    return out
+
+
 _CHECKS["QR-DIM-010"] = _check_dim_coverage
 _CHECKS["QR-COV-011"] = _check_dimension_sparsity
 _CHECKS["QR-PART-007"] = _check_partition_key
@@ -403,6 +460,7 @@ _CHECKS["QR-CAL-008"] = _check_caliber_version
 _CHECKS["QR-LINE-009"] = _check_lineage_convergence
 _CHECKS["QR-CARD-010"] = _check_card_completeness
 _CHECKS["QR-LAYER-012"] = _check_layer_population
+_CHECKS["QR-DIM-013"] = _check_governed_dimension_references
 
 
 def validate_dataset_detailed(
