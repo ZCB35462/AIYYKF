@@ -8,10 +8,11 @@ import time
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Cookie, Header, Request
+from fastapi import APIRouter, Cookie, Depends, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..agents.model_gateway import ModelGateway
 from ..agents.summary import is_json_like, salvage_json
 from ..analysis.compiler import CompileError
 from ..analysis.comparison import (
@@ -31,6 +32,7 @@ from ..analysis.render import (
     render_analysis,
 )
 from ..core.audit import AuditLog
+from ..core.dependencies import get_model_gateway
 from ..core.identity import AccessDenied, AccountStore
 from ..core.metrics import MetricsCollector
 from ..core.policy import policy_budget
@@ -431,6 +433,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
     def ask(
         payload: AskIn,
         request: Request,
+        gateway: ModelGateway = Depends(get_model_gateway),
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
         x_csrf_token: str | None = Header(default=None),
     ) -> JSONResponse:
@@ -446,7 +449,6 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             if "run_analysis" not in identity.capabilities:
                 raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
 
-            from ..agents.model_gateway import ModelGateway
             from ..agents.registry import ToolRegistry
             from ..analysis.graph import run_analysis
             from ..analysis.tools import register_analysis_tools
@@ -483,8 +485,6 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 dataset_id=getattr(request.app.state, "dataset_id", "unknown"),
                 catalog=catalog,
             )
-            from ..core.runtime_config import resolve_model_settings
-
             # A8: the external-request cap for this turn (model + embedding).
             from ..core.policy import ExternalRequestBudget
 
@@ -494,24 +494,16 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 trace_id=ctx.trace_id,
             )
 
+            # P02：网关来自统一入口 Depends(get_model_gateway)；显式
+            # use_real_model=False → 强制 offline（环境/配置里有密钥也不联网）。
             if payload.use_real_model is False:
-                # Explicit offline/demo request — stub gateway regardless of config
-                gateway = ModelGateway(
-                    metrics=collector,
-                    trace_id=ctx.trace_id,
-                    max_output_tokens=ctx.budget.output_token_reserve,
-                )
-                gateway.request_budget = external_budget
-            else:
-                gateway = ModelGateway(
-                    metrics=collector,
-                    trace_id=ctx.trace_id,
-                    max_output_tokens=ctx.budget.output_token_reserve,
-                    **resolve_model_settings(
-                        getattr(request.app.state, "runtime_config", None)
-                    ).as_gateway_kwargs(),
-                )
-                gateway.request_budget = external_budget
+                gateway.force_offline()
+            gateway.bind_turn(
+                metrics=collector,
+                trace_id=ctx.trace_id,
+                max_output_tokens=ctx.budget.output_token_reserve,
+                request_budget=external_budget,
+            )
             # 交付包 V1.1 规则7 + 灰度建议：个人偏好关闭业务推演 → prompt 整块移除推演指令；
             # 未显式设置时按角色取默认（运营/门店岗默认开，分析师/风控类默认关——
             # 演示账号无 roles 字段，按 ops_* 约定判运营岗）
@@ -587,6 +579,8 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "tool_summaries": _tool_summaries(final),
                 "contains_sql": False,
                 "used_stub_model": gateway.is_stub,
+                # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
+                "execution_kind": gateway.execution_kind,
                 # C04：与 /query 同一块结果证据（水位/批次/查询时间 +
                 # 期间/限制/口径/单位）。本轮没跑受控查询 → 全部 null。
                 "result_evidence": _result_evidence(
@@ -600,7 +594,10 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 user_id=identity.user_id,
                 trace_id=ctx.trace_id,
                 outcome=body["state"],
-                safe_details={"q_len": len(payload.question)},
+                safe_details={
+                    "q_len": len(payload.question),
+                    "execution_kind": gateway.execution_kind,
+                },
                 latency_ms=turn_metrics.total_ms,
                 usage=turn_metrics.usage,
             )

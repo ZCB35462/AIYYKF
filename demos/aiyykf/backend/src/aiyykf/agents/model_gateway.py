@@ -65,7 +65,13 @@ def _normalize_usage(raw: dict[str, Any] | None) -> dict[str, int]:
 
 
 class ModelGateway:
-    """Text model client. Stub mode when no API key configured."""
+    """Text model client. Stub mode when no API key configured.
+
+    M0 P02：离线/真实网关同一入口 —— offline=True 时**即使有密钥也只走
+    stub**，联网函数直接抛错（截断调用）；test_double=True 是测试替身，
+    显式标 test-double，永远不算 real。执行身份看 execution_kind
+    （real | stub | test-double），没有凭据的调用不得标 real。
+    """
 
     def __init__(
         self,
@@ -78,6 +84,8 @@ class ModelGateway:
         trace_id: str | None = None,
         stream: bool = False,
         max_output_tokens: int | None = None,
+        offline: bool = False,
+        test_double: bool = False,
     ) -> None:
         self.api_key = api_key or os.environ.get("AIYYKF_MODEL_API_KEY")
         self.base_url = (base_url or os.environ.get("AIYYKF_MODEL_BASE_URL") or "").rstrip(
@@ -101,6 +109,32 @@ class ModelGateway:
         # A8: the external-request cap. A model round trip is an outbound
         # request like any other, so it reserves a slot too.
         self.request_budget: Any = None
+        # P02：离线开关与测试替身份。offline 优先于任何密钥；test_double
+        # 是显式标注的替身，两者都不触网。
+        self.offline = bool(offline)
+        self._test_double = bool(test_double)
+
+    def force_offline(self) -> None:
+        """显式 use_real_model=False → 强制离线：环境/配置里有密钥也不联网。"""
+        self.offline = True
+
+    def bind_turn(
+        self,
+        *,
+        metrics: Any = None,
+        trace_id: str | None = None,
+        max_output_tokens: int | None = None,
+        request_budget: Any = None,
+    ) -> None:
+        """每轮的采集器/预算在统一入口构造后按轮绑定（P02 同一入口）。"""
+        if metrics is not None:
+            self._metrics = metrics
+        if trace_id is not None:
+            self._trace_id = trace_id
+        if max_output_tokens is not None:
+            self.max_output_tokens = max_output_tokens
+        if request_budget is not None:
+            self.request_budget = request_budget
 
     def _record_call(
         self,
@@ -123,7 +157,18 @@ class ModelGateway:
 
     @property
     def is_stub(self) -> bool:
-        return not self.api_key
+        # P02：离线/测试替身/无凭据都是 stub —— 没有凭据不得标 real
+        return self.offline or self._test_double or not self.api_key
+
+    @property
+    def execution_kind(self) -> str:
+        """执行身份（P02）：real | stub | test-double，三者不混写。
+
+        只有真正持有凭据且未强制离线才是 real；测试替身永远是 test-double。
+        """
+        if self._test_double:
+            return "test-double"
+        return "stub" if self.is_stub else "real"
 
     def respond(
         self,
@@ -187,6 +232,10 @@ class ModelGateway:
         Falls back to the non-streaming path when the provider rejects the
         stream option, so behaviour never regresses on providers without it.
         """
+        if self.offline or self._test_double:
+            # P02：离线/测试替身网关**禁止联网** —— 联网函数本身截断抛错，
+            # 任何绕过 respond() 的调用也会在这里被拦下。
+            raise RuntimeError("OFFLINE_GATEWAY：离线/测试替身网关禁止联网（截断调用）")
         if not self.base_url:
             self.base_url = "https://api.openai.com/v1"
         payload: dict[str, Any] = {
@@ -291,6 +340,10 @@ class ModelGateway:
     def _openai_reply(
         self, messages: list[dict[str, Any]], tool_schemas: list[dict[str, Any]]
     ) -> ModelReply:
+        if self.offline or self._test_double:
+            # P02：离线/测试替身网关**禁止联网** —— 联网函数本身截断抛错，
+            # 任何绕过 respond() 的调用也会在这里被拦下。
+            raise RuntimeError("OFFLINE_GATEWAY：离线/测试替身网关禁止联网（截断调用）")
         if not self.base_url:
             self.base_url = "https://api.openai.com/v1"
         payload: dict[str, Any] = {

@@ -7,11 +7,13 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Cookie, Header, Request
+from fastapi import APIRouter, Cookie, Depends, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from ..core.audit import AuditLog
+from ..agents.model_gateway import ModelGateway
+from ..core.dependencies import get_model_gateway
 from ..core.identity import AccessDenied, AccountStore
 from ..knowledge.answer import answer_policy_question
 from ..core.policy import policy_budget
@@ -176,6 +178,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
     def ask(
         payload: KnowledgeAskIn,
         request: Request,
+        gateway: ModelGateway = Depends(get_model_gateway),
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
         x_csrf_token: str | None = Header(default=None),
     ) -> JSONResponse:
@@ -212,8 +215,6 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 budget=policy_budget(),
             )
             from ..core.runtime_config import resolve_embedding_settings
-            from ..agents.model_gateway import ModelGateway
-            from ..core.runtime_config import resolve_model_settings
             from ..knowledge.embeddings import get_embedding_provider
 
             embedding = get_embedding_provider(
@@ -228,14 +229,10 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             )
             if getattr(embedding, "request_budget", None) is None:
                 embedding.request_budget = external_budget
+            # P02：网关来自统一入口 Depends(get_model_gateway)；显式
+            # use_real_model=False → 强制 offline（环境/配置里有密钥也不联网）。
             if payload.use_real_model is False:
-                gateway: ModelGateway | None = None  # explicit offline request
-            else:
-                gateway = ModelGateway(
-                    **resolve_model_settings(
-                        getattr(request.app.state, "runtime_config", None)
-                    ).as_gateway_kwargs()
-                )
+                gateway.force_offline()
             result = answer_policy_question(
                 question,
                 _corpus_dir(request),
@@ -252,6 +249,8 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "retrieved": result["retrieved"],
                 "mode": result["mode"],
                 "contains_sql": False,
+                # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
+                "execution_kind": gateway.execution_kind,
                 # T35: 版本上下文 —— 回答按哪一版制度作、哪些版本不适用、过渡安排。
                 "version_context": result.get("version_context", {}),
                 # T55：拒答要给**理由** —— 「压根没检索到」和「检索到了但相关性不足」
@@ -266,7 +265,10 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 user_id=identity.user_id,
                 trace_id=ctx.trace_id,
                 outcome=result["mode"],
-                safe_details={"q_len": len(question)},
+                safe_details={
+                    "q_len": len(question),
+                    "execution_kind": gateway.execution_kind,
+                },
             )
             # 本人历史（/api/threads）：记录失败不影响问答主流程
             try:
@@ -303,6 +305,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
     def procedure(
         payload: KnowledgeProcedureIn,
         request: Request,
+        gateway: ModelGateway = Depends(get_model_gateway),
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
         x_csrf_token: str | None = Header(default=None),
     ) -> JSONResponse:
@@ -328,11 +331,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 trace_id=secrets.token_hex(8),
                 budget=policy_budget(),
             )
-            from ..agents.model_gateway import ModelGateway
-            from ..core.runtime_config import (
-                resolve_embedding_settings,
-                resolve_model_settings,
-            )
+            from ..core.runtime_config import resolve_embedding_settings
             from ..knowledge.embeddings import get_embedding_provider
             from ..knowledge.procedure import extract_procedure
 
@@ -341,14 +340,10 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     getattr(request.app.state, "runtime_config", None)
                 )
             )
+            # P02：网关来自统一入口 Depends(get_model_gateway)；显式
+            # use_real_model=False → 强制 offline（环境/配置里有密钥也不联网）。
             if payload.use_real_model is False:
-                gateway: ModelGateway | None = None  # explicit offline request
-            else:
-                gateway = ModelGateway(
-                    **resolve_model_settings(
-                        getattr(request.app.state, "runtime_config", None)
-                    ).as_gateway_kwargs()
-                )
+                gateway.force_offline()
             result = extract_procedure(
                 question,
                 _corpus_dir(request),
@@ -358,12 +353,17 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 vector_store=_vector_store(request),
             )
             result["contains_sql"] = False
+            # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
+            result["execution_kind"] = gateway.execution_kind
             audit.record(
                 action="knowledge.procedure",
                 user_id=identity.user_id,
                 trace_id=ctx.trace_id,
                 outcome=result["mode"],
-                safe_details={"q_len": len(question)},
+                safe_details={
+                    "q_len": len(question),
+                    "execution_kind": gateway.execution_kind,
+                },
             )
             return JSONResponse(status_code=200, content=result)
         except AccessDenied as exc:
