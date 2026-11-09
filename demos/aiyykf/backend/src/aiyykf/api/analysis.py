@@ -97,6 +97,17 @@ class ChangeSideIn(BaseModel):
     currency: str = ""
 
 
+class SemanticPlanIn(BaseModel):
+    """S04 受控语义计划入参（业务意图；不含 SQL/表名）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric_ids: list[str]
+    period: PeriodModel
+    dimensions: list[str] = Field(default_factory=list)
+    filters: dict[str, str] = Field(default_factory=dict)
+
+
 class ChangeHintIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -572,6 +583,10 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "context_layers": context_layers,
             }
 
+            # S04：graph 语义门 —— 传活动发布包绑定的语义模型
+            # （候选未发布不生效：无活动模型 → None，走旧路径）
+            release_service = getattr(request.app.state, "release_service", None)
+            active_semantic_model = release_service.active_model() if release_service else None
             final = run_analysis(
                 gateway,
                 registry,
@@ -579,6 +594,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 question=payload.question,
                 history=[h.model_dump() for h in payload.history][-6:],
                 system_prompt=system_prompt,
+                semantic_model=active_semantic_model,
             )
             # 收割：成功回答 + 有受控查询意图 → 入例库（按问句去重）
             if final.get("status") == "completed" and fewshot_store is not None:
@@ -682,6 +698,129 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "dimensions": sorted(cat.dimensions.keys()),
             },
         )
+
+    @router.get("/semantic-model")
+    def semantic_model_entry(
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    ) -> JSONResponse:
+        """受控语义模型入口（S04）：只投影业务语义。
+
+        物理表名与技术 SQL 不进业务响应；候选未发布不生效。
+        """
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        service = getattr(request.app.state, "release_service", None)
+        model = service.active_model() if service else None
+        release = service.active_release() if service else None
+        if model is None or release is None:
+            return _err(
+                "NO_PUBLISHED_MODEL", "尚无已发布的语义模型（候选未发布不生效）", 409
+            )
+        body = {
+            "id": model.id,
+            "revision": model.revision,
+            "subject": model.subject,
+            "release": release.model_dump(),
+            "view_refs": list(model.view_refs),
+            "metrics": {
+                mid: {
+                    "operator": b.operator,
+                    "unit": b.unit,
+                    "grain": b.grain,
+                    "time_axis": b.time_axis,
+                    "caliber_version": b.caliber_version,
+                    "effective_range": list(b.effective_range),
+                    "supported_dimensions": list(b.supported_dimensions),
+                    "bases": list(b.bases),
+                }
+                for mid, b in model.metric_bindings.items()
+            },
+            "dimensions": {
+                name: {"column": d.column, "type": d.type}
+                for name, d in model.dimensions.items()
+            },
+            "terms": dict(model.terms),
+        }
+        return JSONResponse(status_code=200, content=body)
+
+    @router.post("/semantic-plan")
+    def semantic_plan(
+        payload: SemanticPlanIn,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """受控语义计划执行（S04）：HTTP/MCP/追问/历史/反向找数共用同一执行服务。
+
+        技术 SQL 不进业务响应；错误只给受控错误码。
+        """
+        try:
+            identity = _identity(session)
+            sess = store.get_session(session)
+            if (
+                not sess
+                or not x_csrf_token
+                or not secrets.compare_digest(x_csrf_token, sess.csrf_token)
+            ):
+                raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+            from ..analysis.query_plan import PlanError, build_plan
+            from ..core.contracts import RequestContext
+            from ..core.policy import policy_budget
+            from ..core.releases import ReleaseBlocked
+
+            service = getattr(request.app.state, "release_service", None)
+            model = service.active_model() if service else None
+            release = service.active_release() if service else None
+            if model is None or release is None:
+                return _err(
+                    "NO_PUBLISHED_MODEL", "尚无已发布的语义模型/发布包", 409
+                )
+            ctx = RequestContext(
+                identity=identity,
+                release_id=release.release_id,
+                trace_id=secrets.token_hex(8),
+                budget=policy_budget(),
+            )
+            try:
+                plan = build_plan(
+                    model,
+                    metric_ids=payload.metric_ids,
+                    period=payload.period.model_dump(),
+                    ctx=ctx,
+                    release=release,
+                    dimensions=payload.dimensions,
+                    filters=payload.filters,
+                )
+                result = service.run(
+                    plan,
+                    release,
+                    identity,
+                    database_path=_db_path(request),
+                    dataset_id=str(getattr(request.app.state, "dataset_id", "unknown")),
+                )
+            except PlanError as exc:
+                return _err(exc.code, exc.message, 400)
+            except ReleaseBlocked as exc:
+                return _err(exc.code, exc.message, 409)
+            body = {
+                "run_id": result.run_id,
+                "status": result.status,
+                "totals": result.totals,
+                "rows": result.rows,
+                "limitations": result.limitations,
+                "period": result.period_or_as_of,
+                "fingerprints": service.run_fingerprints(result.run_id),
+                "model": {"id": model.id, "revision": model.revision},
+                "contains_sql": False,
+            }
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        return JSONResponse(status_code=200, content=body)
 
     @router.get("/fewshot")
     def fewshot_list(

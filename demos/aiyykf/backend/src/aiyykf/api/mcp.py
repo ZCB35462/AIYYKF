@@ -229,6 +229,98 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]
             }
         if name == "query_metrics":
+            # S04：已发布语义模型覆盖的查询走**共享执行服务**（core/releases.run，
+            # 与 HTTP /semantic-plan 同一入口、同一指纹/缓存）；未发布模型或
+            # 超出模型覆盖面的查询回落 D0 受控执行器路径。技术 SQL 不进业务响应。
+            _service = getattr(request.app.state, "release_service", None)
+            _model = _service.active_model() if _service else None
+            _release = _service.active_release() if _service else None
+            _mids = [str(m) for m in (args.get("metric_ids") or [])]
+            _dims = [str(d) for d in (args.get("group_by") or [])]
+            _filters: dict[str, str] | None = {}
+            for f in args.get("filters") or []:
+                if (
+                    isinstance(f, dict)
+                    and str(f.get("op") or "eq") == "eq"
+                    and f.get("field") is not None
+                    and _filters is not None
+                ):
+                    _filters[str(f["field"])] = str(f.get("value") or "")
+                else:
+                    _filters = None
+                    break
+            if (
+                _service is not None
+                and _model is not None
+                and _release is not None
+                and _mids
+                and all(m in _model.metric_bindings for m in _mids)
+                and all(d in _model.dimensions for d in _dims)
+                and _filters is not None
+            ):
+                from ..analysis.query_plan import PlanError, build_plan
+                from ..core.releases import ReleaseBlocked
+
+                _ctx = RequestContext(
+                    identity=identity,
+                    release_id=_release.release_id,
+                    trace_id=secrets.token_hex(8),
+                    budget=policy_budget(),
+                )
+                _period = dict(args.get("period") or {})
+                _period.setdefault("tz", "Asia/Shanghai")
+                try:
+                    _plan = build_plan(
+                        _model,
+                        metric_ids=_mids,
+                        period=_period,
+                        ctx=_ctx,
+                        release=_release,
+                        dimensions=_dims,
+                        filters=_filters,
+                    )
+                    _result = _service.run(
+                        _plan,
+                        _release,
+                        identity,
+                        database_path=request.app.state.business_db_path,
+                        dataset_id=str(getattr(request.app.state, "dataset_id", "unknown")),
+                    )
+                except (PlanError, ReleaseBlocked) as exc:
+                    return {
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": json.dumps(
+                                    {"code": exc.code, "message": exc.message},
+                                    ensure_ascii=False,
+                                ),
+                            }
+                        ],
+                        "isError": True,
+                    }
+                return {
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": json.dumps(
+                                {
+                                    "status": _result.status,
+                                    "totals": _result.totals,
+                                    "rows": _result.rows[:50],
+                                    "period": _result.period_or_as_of,
+                                    "limitations": _result.limitations,
+                                    "run_id": _result.run_id,
+                                    "fingerprints": _service.run_fingerprints(
+                                        _result.run_id
+                                    ),
+                                    "sql": None,
+                                },
+                                ensure_ascii=False,
+                            ),
+                        }
+                    ]
+                }
             from ..analysis.executor import query_metrics
 
             ctx = RequestContext(
