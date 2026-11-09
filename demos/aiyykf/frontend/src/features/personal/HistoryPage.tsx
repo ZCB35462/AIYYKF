@@ -3,12 +3,18 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "../../app/auth";
-import type { Conversation } from "../../app/conversations";
+import {
+  conversationStorageKey,
+  parseStoredConversations,
+  serializeConversationMetas,
+  toConversationShell,
+  type Conversation,
+  type StoredConversationMeta,
+} from "../../app/conversations";
 import { VersionBadge } from "../../app/VersionBadge";
 import { statusView } from "../../app/statuses";
 
-// 会话存储与工作台同规则：按登录账号隔离
-const convKey = (user: string) => `aiyykf.conversations.v1:${user || "anon"}`;
+// 会话存储与工作台同规则：按登录账号隔离；key/序列化统一走 conversations.ts
 
 type Scene = "analysis" | "knowledge";
 type SceneFilter = "all" | Scene;
@@ -46,26 +52,13 @@ interface HistoryItem {
   conversation?: Conversation;
 }
 
-function isConversation(v: unknown): v is Conversation {
-  if (!v || typeof v !== "object") return false;
-  const c = v as Record<string, unknown>;
-  return (
-    typeof c.id === "string" &&
-    typeof c.title === "string" &&
-    typeof c.createdAt === "number" &&
-    Array.isArray(c.history) &&
-    Array.isArray(c.chat)
-  );
-}
-
-/** 读取本地会话；空 / 损坏一律按无记录处理（try/catch 兜底）。 */
+/** 读取本地会话；空 / 损坏一律按无记录处理（try/catch 兜底）。
+ *  本地只存会话元数据：旧整包格式也只取元数据，旧答案不复活（M0-P01）。 */
 function loadConversations(user: string): Conversation[] {
   try {
-    const raw = localStorage.getItem(convKey(user));
-    if (!raw) return [];
-    const parsed: unknown = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isConversation);
+    return parseStoredConversations(
+      localStorage.getItem(conversationStorageKey(user))
+    ).map(toConversationShell);
   } catch {
     return [];
   }
@@ -184,31 +177,27 @@ function Detail({ item }: { item: HistoryItem }) {
         );
         return;
       }
-      // 快照回填：写入本地会话，供工作台续问
-      const th = body.thread as {
-        title: string;
-        question: string;
-        answer: string;
-        workspace: string;
-      };
-      const conv: Conversation = {
+      // 快照回填：只登记会话元数据供工作台续问；
+      // 问答内容不落 localStorage（M0-P01：旧答案不再落盘）
+      const meta: StoredConversationMeta = {
         id: item.id,
-        title: th.title || th.question.slice(0, 24),
         createdAt: Date.now(),
-        history: [],
-        chat: [{ question: th.question, answer: th.answer, state: "completed", stub: false, tools: [] }],
+        chatCount: 1,
+        historyCount: 0,
       };
       try {
-        const raw = localStorage.getItem(convKey(me?.user_id || ""));
-        const list = raw ? (JSON.parse(raw) as Conversation[]) : [];
+        const key = conversationStorageKey(me?.user_id || "");
+        const list = parseStoredConversations(localStorage.getItem(key));
         localStorage.setItem(
-          convKey(me?.user_id || ""),
-          JSON.stringify([conv, ...list.filter((c) => c.id !== conv.id)].slice(0, 12))
+          key,
+          serializeConversationMetas(
+            [meta, ...list.filter((m) => m.id !== meta.id)].slice(0, 12)
+          )
         );
       } catch {
         /* 存储不可用时仅丢持久化 */
       }
-      setRestoreMsg("已检查并恢复：可在经营分析工作台的会话列表中继续。");
+      setRestoreMsg("已检查并恢复：会话已登记到工作台会话列表；问答内容不落本地存储，如需查看请重新提问。");
     } catch (e) {
       setRestoreMsg(e instanceof Error ? e.message : String(e));
     } finally {

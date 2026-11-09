@@ -6,6 +6,7 @@ import React, {
   useState,
 } from "react";
 import { setUnauthorizedHandler } from "./api";
+import { clearStoredConversations } from "./conversations";
 
 import type { MeView } from "./contracts";
 
@@ -44,9 +45,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  // 401 清理会话（计划 T14）：api<T> 检测到会话失效时由这里统一清空。
+  // 401 清理会话（计划 T14）：api<T> 检测到会话失效时由这里统一清空，
+  // 并清理本地会话缓存（只清应用专属 key，绝不 localStorage.clear()）。
   useEffect(() => {
-    setUnauthorizedHandler(() => setMe(null));
+    setUnauthorizedHandler(() => {
+      try {
+        clearStoredConversations(window.localStorage);
+      } catch {
+        /* 存储不可用不影响状态清理 */
+      }
+      setMe(null);
+    });
     return () => setUnauthorizedHandler(null);
   }, []);
 
@@ -83,6 +92,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
     } catch {
       /* 本地状态已清，网络失败不阻塞登出 */
+    }
+    try {
+      clearStoredConversations(window.localStorage, me.user_id);
+    } catch {
+      /* 存储不可用不影响登出 */
     }
     setMe(null);
   }, [me]);

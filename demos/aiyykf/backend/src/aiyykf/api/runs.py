@@ -11,9 +11,21 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
 from ..core.audit import AuditLog
-from ..core.identity import AccessDenied, AccountStore, authorize
+from ..core.history_access import parse_thread_access, require_thread_access
+from ..core.identity import AccessDenied, AccountStore, Identity, authorize
 
 SESSION_COOKIE = "session"
+REAUTH_PLACEHOLDER = "历史需要重新核验"
+
+
+def _current_action(thread: dict, identity: Identity) -> str:
+    """运行视图只对可核验历史展示问题前缀；旧/缺依赖记录统一提示重新核验，
+    不泄露 question 前 40 字（M0-P01 Review Focus #2）。"""
+    try:
+        require_thread_access(parse_thread_access(thread.get("access_json")), identity)
+    except AccessDenied:
+        return REAUTH_PLACEHOLDER
+    return (thread.get("question") or "")[:40]
 
 
 class CreateRunRequest(BaseModel):
@@ -112,7 +124,7 @@ def build_runs_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "run_id": r["thread_id"],
                 "workspace": r["workspace"],
                 "state": r["state"] or "completed",
-                "current_action": (r.get("question") or "")[:40],
+                "current_action": _current_action(r, identity),
                 "created_at": r.get("created_at"),
                 "dataset_id": r.get("dataset_id", ""),
             }
@@ -142,7 +154,7 @@ def build_runs_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                         "thread_id": th["thread_id"],
                         "workspace": th["workspace"],
                         "state": th["state"] or "completed",
-                        "current_action": (th.get("question") or "")[:40],
+                        "current_action": _current_action(th, identity),
                         "trace_id": th["thread_id"],
                         "revision": 1,
                         "result_id": None,

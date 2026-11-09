@@ -101,6 +101,7 @@ CREATE TABLE IF NOT EXISTS threads (
     answer TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL DEFAULT '',
     dataset_id TEXT NOT NULL DEFAULT '',
+    access_json TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_threads_user ON threads(user_id, id DESC);
@@ -156,6 +157,11 @@ class AccountStore:
             if "dataset_id" not in cols:
                 self._conn.execute(
                     "ALTER TABLE threads ADD COLUMN dataset_id TEXT NOT NULL DEFAULT ''"
+                )
+            # P01 幂等迁移：旧 threads 表补 access_json；旧数据留空串，不回填假权限。
+            if "access_json" not in cols:
+                self._conn.execute(
+                    "ALTER TABLE threads ADD COLUMN access_json TEXT NOT NULL DEFAULT ''"
                 )
             self._conn.commit()
 
@@ -219,6 +225,34 @@ class AccountStore:
 
     # ---- threads（/history 本人问答记录） ------------------------------------
 
+    def current_grant_revision(self, user_id: str) -> int | None:
+        """当前权限修订（历史访问依赖核验用；账号不存在 → None）。"""
+        identity = self._load_identity(user_id)
+        return identity.grant_revision if identity is not None else None
+
+    def _derive_thread_access(self, user_id: str, workspace: str) -> "ThreadAccess | None":
+        """调用方未提供依赖时的最小合成（P01 过渡，失败关闭）：
+
+        - analysis：不依赖文档；数据范围以**记录时身份 scope** 为上界，
+          dataset 可用性在恢复时另行核验 → 合成可核验依赖，同权限可读。
+        - knowledge 等：document_keys 尚未登记（K02/K04 未接线），依赖不全
+          必须失败关闭 → 返回 None，落空串。
+        """
+        from .history_access import ThreadAccess  # 局部导入，避免循环依赖
+
+        if workspace != "analysis":
+            return None
+        account = self._load_identity(user_id)
+        if account is None:
+            return None
+        return ThreadAccess(
+            schema_version=1,
+            grant_revision=account.grant_revision,
+            data_scopes=sorted(account.data_scopes),
+            document_keys=[],
+            dependencies_complete=True,
+        )
+
     def record_thread(
         self,
         *,
@@ -230,17 +264,34 @@ class AccountStore:
         answer: str,
         state: str,
         dataset_id: str = "",
+        access: "ThreadAccess | None" = None,
     ) -> None:
+        """access：本次记录的访问依赖（C04/K02 提供）；缺省时按 _derive_thread_access
+        合成或落空串（空串=旧不可核验数据，读取时失败关闭）。"""
+        if access is None:
+            access = self._derive_thread_access(user_id, workspace)
+        access_json = access.model_dump_json() if access is not None else ""
         with self._lock:
             conn = self._require_conn()
             conn.execute(
                 """
-                INSERT INTO threads(thread_id, user_id, workspace, title, question, answer, state, dataset_id)
-                VALUES (?,?,?,?,?,?,?,?)
+                INSERT INTO threads(thread_id, user_id, workspace, title, question, answer, state, dataset_id, access_json)
+                VALUES (?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(thread_id) DO UPDATE SET
-                    answer=excluded.answer, state=excluded.state, dataset_id=excluded.dataset_id
+                    answer=excluded.answer, state=excluded.state, dataset_id=excluded.dataset_id,
+                    access_json=excluded.access_json
                 """,
-                (thread_id, user_id, workspace, title, question, answer, state, dataset_id),
+                (
+                    thread_id,
+                    user_id,
+                    workspace,
+                    title,
+                    question,
+                    answer,
+                    state,
+                    dataset_id,
+                    access_json,
+                ),
             )
             conn.commit()
 
@@ -249,7 +300,7 @@ class AccountStore:
             conn = self._require_conn()
             rows = conn.execute(
                 """
-                SELECT thread_id, user_id, workspace, title, question, state, dataset_id, created_at
+                SELECT thread_id, user_id, workspace, title, question, state, dataset_id, access_json, created_at
                 FROM threads WHERE user_id=? ORDER BY id DESC LIMIT ?
                 """,
                 (user_id, int(limit)),
@@ -261,7 +312,7 @@ class AccountStore:
             conn = self._require_conn()
             row = conn.execute(
                 """
-                SELECT thread_id, user_id, workspace, title, question, answer, state, dataset_id, created_at
+                SELECT thread_id, user_id, workspace, title, question, answer, state, dataset_id, access_json, created_at
                 FROM threads WHERE thread_id=? AND user_id=?
                 """,
                 (thread_id, user_id),

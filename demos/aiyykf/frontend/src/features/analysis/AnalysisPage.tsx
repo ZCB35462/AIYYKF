@@ -11,8 +11,12 @@ import { useAuth } from "../../app/auth";
 import {
   appendChat,
   appendHistory,
+  conversationStorageKey,
   newConversation,
+  parseStoredConversations,
   renameFromQuestion,
+  serializeConversations,
+  toConversationShell,
   type Conversation,
 } from "../../app/conversations";
 import type {
@@ -330,10 +334,6 @@ function parseAgentResult(
   return null;
 }
 
-function convKey(user: string): string {
-  return `aiyykf.conversations.v1:${user || "anon"}`;
-}
-
 /** "2026-02-01" → "2月"；期间键统一到月份。 */
 function monthZh(iso?: string): string {
   const m = /(\d{4})-(\d{2})/.exec(iso || "");
@@ -533,18 +533,16 @@ function buildAgentCharts(
 }
 
 function loadConversations(user: string): Conversation[] {
+  // 本地只存会话元数据：旧整包格式也只取元数据，旧答案不复活（M0-P01）。
   try {
-    const raw = localStorage.getItem(convKey(user));
-    if (raw) {
-      const parsed = JSON.parse(raw) as Conversation[];
-      if (Array.isArray(parsed) && parsed.length) {
-        return parsed;
-      }
-    }
+    const convs = parseStoredConversations(
+      localStorage.getItem(conversationStorageKey(user))
+    ).map(toConversationShell);
+    return convs.length ? convs : [newConversation()];
   } catch {
-    /* 损坏的本地存储静默回退到新会话 */
+    /* 损坏/不可用的本地存储静默回退到新会话 */
+    return [newConversation()];
   }
-  return [newConversation()];
 }
 
 function hintTone(state: string): BadgeTone {
@@ -797,7 +795,11 @@ export function AnalysisPage() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(convKey(user), JSON.stringify(convs));
+      // 持久化走序列化器：只落会话元数据，question/answer/tools/SQL 不落盘
+      localStorage.setItem(
+        conversationStorageKey(user),
+        serializeConversations(convs)
+      );
     } catch {
       /* 存储不可用时仅丢失持久化，不影响当次会话 */
     }

@@ -14,9 +14,35 @@ from fastapi import APIRouter, Cookie
 from fastapi.responses import JSONResponse
 
 from ..core.audit import AuditLog
-from ..core.identity import AccountStore, AccessDenied, authorize
+from ..core.history_access import parse_thread_access, require_thread_access
+from ..core.identity import AccountStore, AccessDenied, Identity, authorize
 
 SESSION_COOKIE = "session"
+REAUTH_PLACEHOLDER = "历史需要重新核验"
+
+
+def _access_ok(thread: dict, identity: Identity) -> bool:
+    """历史内容只有依赖可核验且权限未变时才可见；失败一律关闭。"""
+    try:
+        require_thread_access(parse_thread_access(thread.get("access_json")), identity)
+    except AccessDenied:
+        return False
+    return True
+
+
+def _public_thread(thread: dict) -> dict:
+    return {k: v for k, v in thread.items() if k != "access_json"}
+
+
+def _list_entry(thread: dict, identity: Identity) -> dict:
+    entry = _public_thread(thread)
+    if _access_ok(thread, identity):
+        return entry
+    # 未核验记录：隐藏标题与原问题，不返回旧内容，也不删除记录
+    entry["title"] = REAUTH_PLACEHOLDER
+    entry["question"] = ""
+    entry["needs_reauth"] = True
+    return entry
 
 
 def _err(code: str, message: str, status: int) -> JSONResponse:
@@ -57,7 +83,10 @@ def build_threads_router(
         except AccessDenied as exc:
             return _err(exc.code, exc.message, 401)
         threads = store.list_threads(identity.user_id)
-        return JSONResponse(status_code=200, content={"threads": threads})
+        return JSONResponse(
+            status_code=200,
+            content={"threads": [_list_entry(t, identity) for t in threads]},
+        )
 
     @router.post("/threads/{thread_id}/restore")
     def restore_thread(
@@ -73,6 +102,9 @@ def build_threads_router(
         thread = store.get_thread(thread_id, identity.user_id)
         if thread is None:
             return _err("NOT_FOUND", "记录不存在", 404)
+        if not _access_ok(thread, identity):
+            # 旧/缺依赖历史：409，响应不携带旧答案
+            return _err("HISTORY_REAUTH_REQUIRED", "历史需要重新核验，请重新提问", 409)
         if thread["workspace"] == "analysis":
             try:
                 authorize(identity, "run_analysis")
@@ -100,7 +132,7 @@ def build_threads_router(
         )
         return JSONResponse(
             status_code=200,
-            content={"thread": thread, "dataset_available": True},
+            content={"thread": _public_thread(thread), "dataset_available": True},
         )
 
     @router.get("/threads/{thread_id}")
@@ -115,6 +147,9 @@ def build_threads_router(
         thread = store.get_thread(thread_id, identity.user_id)
         if thread is None:
             return _err("NOT_FOUND", "记录不存在", 404)
-        return JSONResponse(status_code=200, content={"thread": thread})
+        if not _access_ok(thread, identity):
+            # 旧/缺依赖历史：409，响应不携带旧答案
+            return _err("HISTORY_REAUTH_REQUIRED", "历史需要重新核验，请重新提问", 409)
+        return JSONResponse(status_code=200, content={"thread": _public_thread(thread)})
 
     return router
