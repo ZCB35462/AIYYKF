@@ -73,7 +73,7 @@ if (Test-Path $factsPath) {
     $reg = @($facts.items | Where-Object { $_.item_id -eq "REG-ALL" }) | Select-Object -First 1
     if ($null -ne $reg -and $null -ne $reg.counts) {
       $c = $reg.counts
-      Ok "tests:baseline" "读自 docs/FACTS.json REG-ALL：collected=$($c.collected) passed=$($c.passed) failed=$($c.failed) skipped=$($c.skipped)（failed 为已知环境性失败，照实计、非产品回归，详见 $facts.source）"
+      Ok "tests:baseline" "读自 docs/FACTS.json REG-ALL：collected=$($c.collected) passed=$($c.passed) failed=$($c.failed) skipped=$($c.skipped)（failed 为已知环境性失败，照实计、非产品回归，详见 $($facts.source)）"
     } else {
       Missing "tests:baseline" "docs/FACTS.json 里找不到 REG-ALL 计数"
     }
