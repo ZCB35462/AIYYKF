@@ -52,6 +52,7 @@ class ReleaseService:
         self._eval = evaluation_store or EvaluationStore()
         # M1 S04：语义模型候选（保存≠生效）与运行记录/缓存
         self._model_candidates: dict[str, dict[str, Any]] = {}
+        self._prompt_candidates: dict[str, dict[str, Any]] = {}
         self._run_records: dict[str, dict[str, Any]] = {}
         self._run_cache: dict[str, Any] = {}
         self._releases: list[ReleaseManifest] = []
@@ -234,6 +235,52 @@ class ReleaseService:
             return None
         entry = self._model_candidates.get(release.candidate_hash)
         return entry["model"] if entry else None
+
+    # —— M2 O04：Prompt 候选 → 验证 → 发布 → 回滚（沿用同一条发布链） ——
+
+    def register_prompt_candidate(
+        self, prompt_hash: str, payload: dict[str, Any], *, saved_by: str = ""
+    ) -> str:
+        """登记 Prompt 候选。**保存≠生效**：不影响任何活动请求。"""
+        self._prompt_candidates[str(prompt_hash)] = {
+            "payload": dict(payload),
+            "saved_by": saved_by,
+        }
+        return str(prompt_hash)
+
+    def prompt_candidates(self) -> list[dict[str, Any]]:
+        active_hash = (
+            self.active_release().candidate_hash if self.active_release() else None
+        )
+        return [
+            {
+                "prompt_hash": digest,
+                "saved_by": entry["saved_by"],
+                "published": digest == active_hash,
+                **entry["payload"],
+            }
+            for digest, entry in sorted(self._prompt_candidates.items())
+        ]
+
+    def publish_prompt_candidate(
+        self, prompt_hash: str, revision: int, identity: Identity
+    ) -> ReleaseView:
+        """发布 Prompt 候选 —— 复用 activate：验证证据 + revision CAS；
+        未通过评测的候选不能发布，失败发布不替换现行。"""
+        if prompt_hash not in self._prompt_candidates:
+            raise ReleaseBlocked(
+                "CANDIDATE_NOT_FOUND",
+                f"Prompt 候选 {prompt_hash[:12]}… 未登记 —— 未登记的候选不能发布",
+            )
+        return self.activate(prompt_hash, revision, identity)
+
+    def active_prompt(self) -> dict[str, Any] | None:
+        """活动发布包绑定的 Prompt 候选载荷；候选未发布不生效。"""
+        release = self.active_release()
+        if release is None:
+            return None
+        entry = self._prompt_candidates.get(release.candidate_hash)
+        return dict(entry["payload"]) if entry else None
 
     def run(
         self,

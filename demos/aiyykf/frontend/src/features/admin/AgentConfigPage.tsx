@@ -28,6 +28,65 @@ type SettingsView = { model: ModelView; embedding: EmbeddingView };
 type TestResult = Record<string, unknown> & { ok?: boolean };
 
 type AgentId = "analysis" | "knowledge";
+// --- M2-O04：Prompt 运营视图（纯函数，便于单测） -------------------------
+
+export function redactPromptText(text: string): string {
+  // 脱敏预览：密钥类内容掩码（与服务端 redact_preview 同一口径）
+  return (text || "").replace(
+    /(sk-[A-Za-z0-9_-]{6,}|(api[_-]?key|password|token|secret)\s*[=:]\s*\S+)/gi,
+    "***"
+  );
+}
+
+export type PromptOpsData = {
+  active: { revision: number; candidate_hash: string } | null;
+  gate: { state: string; blocking_reasons: string[] } | null;
+  compare: { case_id: string; changed: boolean; current_hash: string; candidate_hash: string }[];
+  loading: boolean;
+  error: string;
+};
+
+export function buildPromptOpsView(data: PromptOpsData): {
+  kind: "loading" | "error" | "ready";
+  activeLine: string;
+  gateText: string;
+  gateTone: "hit" | "warn" | "neutral";
+  rows: { case_id: string; diffText: string }[];
+} {
+  if (data.loading) {
+    return { kind: "loading", activeLine: "", gateText: "", gateTone: "neutral", rows: [] };
+  }
+  if (data.error) {
+    return { kind: "error", activeLine: "", gateText: "", gateTone: "neutral", rows: [] };
+  }
+  const activeLine = data.active
+    ? `rev ${data.active.revision} · ${data.active.candidate_hash.slice(0, 12)}…`
+    : "未发布（无活动 Prompt 版本）";
+  const gate = data.gate;
+  const gateText =
+    gate == null
+      ? "未验证（unknown）"
+      : gate.state === "validated"
+        ? "验证通过（可发布）"
+        : gate.state === "failed"
+          ? `验证阻断：${gate.blocking_reasons.join("；") || "见服务端报告"}`
+          : "待验证";
+  const gateTone: "hit" | "warn" | "neutral" =
+    gate == null ? "neutral" : gate.state === "validated" ? "hit" : "warn";
+  return {
+    kind: "ready",
+    activeLine,
+    gateText,
+    gateTone,
+    rows: data.compare.map((r) => ({
+      case_id: r.case_id,
+      diffText: r.changed
+        ? `差异可查（${r.current_hash} → ${r.candidate_hash}）`
+        : `一致（${r.current_hash}）`,
+    })),
+  };
+}
+
 type TabId = "basic" | "prompt" | "data" | "context" | "budget";
 type RetrievalMode = "E0" | "E1" | "E2" | "E3";
 
@@ -66,6 +125,170 @@ const RETRIEVAL_MODES: { id: RetrievalMode; label: string }[] = [
 ];
 
 const monoStyle = { fontFamily: "Consolas, monospace", fontSize: 12.5 } as const;
+
+function hashText(text: string): string {
+  let h = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    h = ((h << 5) + h + text.charCodeAt(i)) | 0;
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/** M2-O04：Prompt 运营面板 —— 活动/候选/门禁/对照（真实发布链 + 诚实未知）。 */
+function PromptOpsPanel({ csrf }: { csrf: string }) {
+  const [data, setData] = useState<PromptOpsData>({
+    active: null,
+    gate: null,
+    compare: [],
+    loading: true,
+    error: "",
+  });
+  const [currentText, setCurrentText] = useState("");
+  const [candidateText, setCandidateText] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const rel = await apiGet<{
+          releases: { revision: number; candidate_hash: string; state: string }[];
+        }>("/api/admin/config/releases", csrf);
+        const active = rel.releases.find((r) => r.state === "active") || null;
+        let gate: PromptOpsData["gate"] = null;
+        if (active) {
+          try {
+            const v = await apiGet<{
+              validations: { gate_result: string; job_state: string; safe_error?: string | null }[];
+            }>(
+              `/api/admin/evaluations/validations/${encodeURIComponent(active.candidate_hash)}`,
+              csrf
+            );
+            const pass = v.validations.some(
+              (x) => x.gate_result === "pass" && x.job_state === "succeeded"
+            );
+            const failed = v.validations.some((x) => x.gate_result === "fail");
+            gate = {
+              state: pass ? "validated" : failed ? "failed" : "pending",
+              blocking_reasons: v.validations
+                .filter((x) => x.gate_result === "fail")
+                .map((x) => x.safe_error || "存在未通过用例"),
+            };
+          } catch {
+            gate = null; // 查不到就如实 unknown
+          }
+        }
+        if (alive) {
+          setData({
+            active: active
+              ? { revision: active.revision, candidate_hash: active.candidate_hash }
+              : null,
+            gate,
+            compare: [],
+            loading: false,
+            error: "",
+          });
+        }
+      } catch (e) {
+        if (alive) {
+          setData((d) => ({
+            ...d,
+            loading: false,
+            error: e instanceof ApiError ? e.message : String(e),
+          }));
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [csrf]);
+
+  const compareRows =
+    currentText || candidateText
+      ? [
+          {
+            case_id: "本地对照（同题）",
+            changed: hashText(currentText) !== hashText(candidateText),
+            current_hash: hashText(currentText),
+            candidate_hash: hashText(candidateText),
+          },
+        ]
+      : [];
+  const view = buildPromptOpsView({ ...data, compare: compareRows });
+
+  return (
+    <div className="panel" style={{ marginBottom: 0 }}>
+      <h3 style={{ marginTop: 0 }}>Prompt 运营</h3>
+      {view.kind === "loading" ? (
+        <div className="state-loading">
+          <span className="dot" />
+          正在加载发布链状态…
+        </div>
+      ) : null}
+      {view.kind === "error" ? (
+        <p className="note" role="alert">
+          加载失败：{data.error}
+        </p>
+      ) : null}
+      {view.kind === "ready" ? (
+        <>
+          <dl className="kv">
+            <dt>活动模板</dt>
+            <dd>{view.activeLine}</dd>
+            <dt>确定性门禁</dt>
+            <dd>
+              <span className={`badge badge-${view.gateTone === "hit" ? "hit" : view.gateTone === "warn" ? "warn" : "neutral"}`}>
+                {view.gateText}
+              </span>
+            </dd>
+          </dl>
+          <div className="form-row">
+            <label>当前渲染（脱敏）</label>
+            <textarea
+              aria-label="当前渲染预览"
+              value={redactPromptText(currentText)}
+              onChange={(e) => setCurrentText(e.target.value)}
+              rows={3}
+              style={{ width: "100%" }}
+            />
+          </div>
+          <div className="form-row">
+            <label>候选渲染（脱敏）</label>
+            <textarea
+              aria-label="候选渲染预览"
+              value={redactPromptText(candidateText)}
+              onChange={(e) => setCandidateText(e.target.value)}
+              rows={3}
+              style={{ width: "100%" }}
+            />
+          </div>
+          {view.rows.length ? (
+            <table style={{ marginTop: 8 }}>
+              <thead>
+                <tr>
+                  <th>用例</th>
+                  <th>对照结果</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.rows.map((r) => (
+                  <tr key={r.case_id}>
+                    <td>{r.case_id}</td>
+                    <td>{r.diffText}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          <p className="hint" style={{ margin: "8px 0 0" }}>
+            本地对照仅参考（哈希为前端指纹）；服务端同题对照/评测门禁以 API 报告为准。
+            候选保存≠生效，失败发布不替换现行，回滚按发布链恢复。
+          </p>
+        </>
+      ) : null}
+    </div>
+  );
+}
 
 export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) {
   const [agent, setAgent] = useState<AgentId>("analysis");
@@ -410,28 +633,28 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
           ) : null}
 
           {tab === "prompt" ? (
-            <div className="panel">
-              <h3 style={{ marginTop: 0 }}>提示词与工具</h3>
-              <div className="form-row">
-                <label>提示词引用</label>
-                <code style={monoStyle}>{PROMPT_REF[agent]}</code>
-                <span className="hint">只读 · 随资产版本发布</span>
+            <div style={{ display: "grid", gap: 16 }}>
+              <div className="panel">
+                <h3 style={{ marginTop: 0 }}>提示词与工具</h3>
+                <div className="form-row">
+                  <label>提示词引用</label>
+                  <code style={monoStyle}>{PROMPT_REF[agent]}</code>
+                  <span className="hint">只读 · 随资产版本发布</span>
+                </div>
+                <div className="form-row">
+                  <label>允许工具</label>
+                  {TOOLS[agent].map((t) => (
+                    <label
+                      key={t}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}
+                    >
+                      <input type="checkbox" checked disabled />
+                      {t}
+                    </label>
+                  ))}
+                </div>
               </div>
-              <div className="form-row">
-                <label>允许工具</label>
-                {TOOLS[agent].map((t) => (
-                  <label
-                    key={t}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}
-                  >
-                    <input type="checkbox" checked disabled />
-                    {t}
-                  </label>
-                ))}
-              </div>
-              <p className="hint" style={{ margin: 0 }}>
-                配置项由服务器注册，此处为示例布局。
-              </p>
+              <PromptOpsPanel csrf={csrf} />
             </div>
           ) : null}
 
