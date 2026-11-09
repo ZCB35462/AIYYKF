@@ -287,6 +287,8 @@ export function DocumentsMetricsPage() {
   const [modelLoading, setModelLoading] = useState(false);
   const [detail, setDetail] = useState<ModelDetailView | null>(null);
   const [detailErr, setDetailErr] = useState("");
+  // 授权预览按需加载（默认不渲染数据行）
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   useEffect(() => {
     if (tab !== "metrics") return;
@@ -598,58 +600,151 @@ export function DocumentsMetricsPage() {
             </p>
           ) : null}
           {detail ? (
-            <div className="panel">
-              <h3>模型详情</h3>
-              <div
-                style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
-              >
-                {buildModelGroups(detail).map((g) => (
-                  <div key={g.title}>
-                    <h5 style={{ marginTop: 0 }}>{g.title}</h5>
-                    <dl className="kv">
-                      {g.fields.map(([k, v]) => (
-                        <React.Fragment key={k}>
-                          <dt>{k}</dt>
-                          <dd>{v}</dd>
-                        </React.Fragment>
+            (() => {
+              // 详情四组：指标 id 只在「指标维度」表里出现一次（业务模型视图
+              // 不重复散布 id，避免同一标识多处渲染）；其余组显示业务名。
+              const md = ((detail.groups || {})["指标维度"] || {}) as {
+                metric_rows?: {
+                  metric_id: string;
+                  name: string;
+                  unit: string;
+                  caliber_version: string;
+                }[];
+                dimensions?: string[];
+              };
+              const metricRows = md.metric_rows || [];
+              const nameOf = (mid: string): string =>
+                metricRows.find((r) => r.metric_id === mid)?.name || mid;
+              const skip = new Set([
+                "metrics",
+                "dimensions",
+                "metric_rows",
+                "caliber_versions",
+                "affected_metrics",
+              ]);
+              const caliberVersions = ((
+                (detail.groups || {})["质量来源"] || {}
+              ).caliber_versions || {}) as Record<string, string>;
+              const affected = ((
+                (detail.groups || {})["验证发布"] || {}
+              ).affected_metrics || []) as string[];
+              return (
+                <div className="panel">
+                  <h3>模型详情</h3>
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "1fr 1fr",
+                      gap: 12,
+                    }}
+                  >
+                    {buildModelGroups(detail)
+                      .filter((g) => g.title !== "指标维度")
+                      .map((g) => (
+                        <div key={g.title}>
+                          <h5 style={{ marginTop: 0 }}>{g.title}</h5>
+                          <dl className="kv">
+                            {g.fields
+                              .filter(([k]) => !skip.has(k))
+                              .map(([k, v]) => (
+                                <React.Fragment key={k}>
+                                  <dt>{k}</dt>
+                                  <dd>{v}</dd>
+                                </React.Fragment>
+                              ))}
+                            {g.title === "质量来源" ? (
+                              <>
+                                <dt>caliber_versions</dt>
+                                <dd>
+                                  {Object.entries(caliberVersions)
+                                    .map(([mid, v]) => `${nameOf(mid)} ${v}`)
+                                    .join("；") || "unknown"}
+                                </dd>
+                              </>
+                            ) : null}
+                            {g.title === "验证发布" ? (
+                              <>
+                                <dt>affected_metrics</dt>
+                                <dd>{affected.map(nameOf).join("、") || "unknown"}</dd>
+                              </>
+                            ) : null}
+                          </dl>
+                        </div>
                       ))}
-                    </dl>
-                  </div>
-                ))}
-              </div>
-              <h5 style={{ marginTop: 12 }}>授权只读预览（≤20 行）</h5>
-              {detail.preview.available ? (
-                <>
-                  <table>
-                    <thead>
-                      <tr>
-                        {(detail.preview.rows?.[0]
-                          ? Object.keys(detail.preview.rows[0])
-                          : []
-                        ).map((c) => (
-                          <th key={c}>{c}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {(detail.preview.rows || []).map((row, i) => (
-                        <tr key={i}>
-                          {Object.keys(detail.preview.rows?.[0] || {}).map((c) => (
-                            <td key={c}>{String((row as Record<string, unknown>)[c])}</td>
+                    <div>
+                      <h5 style={{ marginTop: 0 }}>指标维度</h5>
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>指标</th>
+                            <th>名称</th>
+                            <th>单位</th>
+                            <th>口径版本</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {metricRows.map((r) => (
+                            <tr key={r.metric_id}>
+                              <td>
+                                <code>{r.metric_id}</code>
+                              </td>
+                              <td>{r.name}</td>
+                              <td>{r.unit}</td>
+                              <td>{r.caliber_version}</td>
+                            </tr>
                           ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <p className="hint">
-                    源：{detail.preview.source_view}（上限 {detail.preview.row_limit} 行
-                    {detail.preview.truncated ? "，已截断" : ""}；按数据范围过滤）
-                  </p>
-                </>
-              ) : (
-                <p className="muted">预览不可用：{detail.preview.reason || "无权限"}</p>
-              )}
-            </div>
+                        </tbody>
+                      </table>
+                      <p className="hint" style={{ margin: "6px 0 0" }}>
+                        维度：{(md.dimensions || []).join("、") || "unknown"}
+                      </p>
+                    </div>
+                  </div>
+                  <h5 style={{ marginTop: 12 }}>授权只读预览（≤20 行）</h5>
+                  {!detail.preview.available ? (
+                    <p className="muted">预览不可用：{detail.preview.reason || "无权限"}</p>
+                  ) : previewOpen ? (
+                    <>
+                      <table>
+                        <thead>
+                          <tr>
+                            {(detail.preview.rows?.[0]
+                              ? Object.keys(detail.preview.rows[0])
+                              : []
+                            ).map((c) => (
+                              <th key={c}>{c}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(detail.preview.rows || []).map((row, i) => (
+                            <tr key={i}>
+                              {Object.keys(detail.preview.rows?.[0] || {}).map((c) => (
+                                <td key={c}>
+                                  {String((row as Record<string, unknown>)[c])}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                      <p className="hint">
+                        源：{detail.preview.source_view}（上限 {detail.preview.row_limit} 行
+                        {detail.preview.truncated ? "，已截断" : ""}；按数据范围过滤）
+                      </p>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-ghost"
+                      onClick={() => setPreviewOpen(true)}
+                    >
+                      加载授权预览
+                    </button>
+                  )}
+                </div>
+              );
+            })()
           ) : null}
         </div>
       ) : null}
