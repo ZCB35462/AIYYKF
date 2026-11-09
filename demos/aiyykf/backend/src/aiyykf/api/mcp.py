@@ -201,9 +201,16 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 strict=True,
             )
             wanted = str(args.get("product_id") or "").strip()
+            # D0 Task 5：没有技术元数据能力的调用方看不到物理落点。
+            # 模型不需要知道数字存在哪张表，只需要知道它来自哪个 DM 视图。
+            scrub = "view_technical_meta" not in identity.capabilities
+
+            def _card(raw: dict) -> dict:
+                return {**raw, "serving_table": ""} if scrub else raw
+
             if wanted:
                 product = registry.get(wanted)
-                payload = product.detail() if product else None
+                payload = _card(product.detail()) if product else None
                 if payload is None:
                     return {
                         "content": [
@@ -217,7 +224,7 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                         "isError": True,
                     }
             else:
-                payload = [p.summary() for p in registry.products.values()]
+                payload = [_card(p.summary()) for p in registry.products.values()]
             return {
                 "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]
             }

@@ -12,7 +12,7 @@ from fastapi import APIRouter, Cookie, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from ..agents.summary import is_json_like, salvage_json
+from ..agents.summary import is_json_like, salvage_json
 from ..analysis.compiler import CompileError
 from ..analysis.comparison import Comparability, evaluate_change
 from ..analysis.executor import query_metrics
@@ -652,6 +652,23 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             return []
         return [p.summary() for p in registry.for_metrics(metric_ids)]
 
+    def _product_card(product, identity) -> dict:
+        """产品卡对外字段：没有技术元数据能力的账号看不到物理落点。
+
+        D0 Task 5：模型/业务方只需要知道「这个数来自哪个已发布 DM 视图」，
+        物理表名（serving_table）是内部实现细节，不该出现在业务面的接口里。
+        """
+        payload = product.summary()
+        if "view_technical_meta" not in identity.capabilities:
+            payload["serving_table"] = ""
+        return payload
+
+    def _product_detail(product, identity) -> dict:
+        payload = product.detail()
+        if "view_technical_meta" not in identity.capabilities:
+            payload["serving_table"] = ""
+        return payload
+
     def _requirement_registry():
         """加载需求单（T43），并校验引用的指标真实存在。
 
@@ -988,7 +1005,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         每张卡回答三件事：口径哪一版、质量过了哪些门禁、数据多新鲜。
         """
         try:
-            _identity(session)
+            identity = _identity(session)
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
@@ -1003,7 +1020,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "version": registry.version,
                 "updated_at": registry.updated_at,
                 "count": len(registry.products),
-                "products": [p.summary() for p in registry.products.values()],
+                "products": [
+                    _product_card(p, identity) for p in registry.products.values()
+                ],
             },
         )
 
@@ -1014,7 +1033,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
     ) -> JSONResponse:
         """单张数据产品卡（含完整契约与 SLA）。"""
         try:
-            _identity(session)
+            identity = _identity(session)
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
@@ -1025,7 +1044,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         product = registry.get(product_id)
         if product is None:
             return _err("NOT_FOUND", f"数据产品不存在: {product_id}", 404)
-        return JSONResponse(status_code=200, content=product.detail())
+        return JSONResponse(
+            status_code=200, content=_product_detail(product, identity)
+        )
 
     @router.get("/semantic/domains")
     def semantic_domains(

@@ -36,6 +36,8 @@ from typing import Any
 
 import yaml
 
+from ..data.dm_views import DM_CASH_VIEWS, DM_INVENTORY_VIEWS, DM_RECORD_VIEWS
+
 __all__ = [
     "DataProduct",
     "DataProductContract",
@@ -43,7 +45,19 @@ __all__ = [
     "ContractViolation",
     "data_products_path",
     "load_data_products",
+    "CHATBI_DM_VIEWS",
+    "serves_ai_application",
 ]
+
+# D0 Task 5：ChatBI 的唯一合法数据对象 = 已发布 DM 视图。
+CHATBI_DM_VIEWS: frozenset[str] = frozenset(
+    (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS, *DM_RECORD_VIEWS)
+)
+
+
+def serves_ai_application(consumers: tuple[str, ...] | list[str]) -> bool:
+    """这张卡有没有直接喂给 AI 应用（模型不会质疑来源）。"""
+    return any(str(c).startswith("ai-application:") for c in consumers)
 
 
 class ContractViolation(ValueError):
@@ -70,6 +84,8 @@ class DataProductContract:
     caliber_versions: tuple[str, ...] = ()
     access: str = ""
     unit: str = ""
+    # D0 Task 5：水位只报有来源的值；没来源就是 unknown，不许假造成「已验」。
+    source_watermark: str = "unknown"
 
 
 @dataclass(frozen=True)
@@ -81,6 +97,9 @@ class DataProduct:
     domain: str = ""
     layer: str = ""
     serving_table: str = ""
+    # D0 Task 5：ChatBI 只认已发布的 DM 视图。serving_table 保留给 BI 等
+    # 内部消费者做向后兼容，业务/模型消费一律看 serving_views。
+    serving_views: tuple[str, ...] = ()
     grain: str = ""
     description: str = ""
     metrics: tuple[str, ...] = ()
@@ -96,6 +115,7 @@ class DataProduct:
             "domain": self.domain,
             "layer": self.layer,
             "serving_table": self.serving_table,
+            "serving_views": list(self.serving_views),
             "grain": self.grain,
             "metric_count": len(self.metrics),
             "metrics": list(self.metrics),
@@ -118,6 +138,7 @@ class DataProduct:
                 "caliber_versions": list(self.contract.caliber_versions),
                 "access": self.contract.access,
                 "unit": self.contract.unit,
+                "source_watermark": self.contract.source_watermark,
             },
             "sla": dict(self.sla),
         }
@@ -166,6 +187,7 @@ def _load_contract(raw: Any) -> DataProductContract:
         ),
         access=str(raw.get("access") or ""),
         unit=str(raw.get("unit") or ""),
+        source_watermark=str(raw.get("source_watermark") or "unknown"),
     )
 
 
@@ -209,6 +231,7 @@ def load_data_products(
             domain=str(raw.get("domain") or ""),
             layer=str(raw.get("layer") or ""),
             serving_table=str(raw.get("serving_table") or ""),
+            serving_views=tuple(str(x) for x in (raw.get("serving_views") or ())),
             grain=str(raw.get("grain") or ""),
             description=str(raw.get("description") or ""),
             metrics=tuple(str(x) for x in (raw.get("metrics") or ())),
@@ -248,6 +271,16 @@ def load_data_products(
                 violations.append(
                     ContractViolation(pid, "未声明的口径版本", missing)
                 )
+        # D0 Task 5：面向 AI 应用的产品只能声明已发布的 DM 视图。
+        # 模型不会质疑来源；卡上写物理表，等于给它留了一条绕过 DM 的后门。
+        if serves_ai_application(product.consumers):
+            if not product.serving_views:
+                violations.append(
+                    ContractViolation(pid, "DM 服务视图", "（未声明）")
+                )
+            for view in product.serving_views:
+                if view not in CHATBI_DM_VIEWS:
+                    violations.append(ContractViolation(pid, "DM 服务视图", view))
         if violations:
             if strict:
                 raise violations[0]
