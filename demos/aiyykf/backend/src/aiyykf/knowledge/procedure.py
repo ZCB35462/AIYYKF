@@ -37,10 +37,17 @@ def _parse_json_object(text: str) -> dict[str, Any] | None:
 
 
 def _validated_items(
-    raw: Any, retrieved: list[dict[str, Any]]
+    raw: Any,
+    retrieved: list[dict[str, Any]],
+    manifest: list[dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     if not isinstance(raw, list):
         return []
+    # K02：引用条目携带稳定版本身份（缺依赖时留空，回放侧失败关闭）。
+    version_ids = {
+        (m.get("doc_id"), m.get("chunk_id")): str(m.get("version_id") or "")
+        for m in manifest or []
+    }
     items: list[dict[str, Any]] = []
     for entry in raw:
         if not isinstance(entry, dict):
@@ -60,12 +67,19 @@ def _validated_items(
                 "citation": citation,
                 "doc_id": chunk.get("doc_id"),
                 "chunk_id": chunk.get("chunk_id"),
+                "version_id": version_ids.get(
+                    (chunk.get("doc_id"), chunk.get("chunk_id")), ""
+                ),
             }
         )
     return items
 
 
-def _build_prompt(question: str, retrieved: list[dict[str, Any]]) -> str:
+def _build_prompt(
+    question: str,
+    retrieved: list[dict[str, Any]],
+    manifest: list[dict[str, Any]] | None = None,
+) -> str:
     lines = [
         "你是制度办理助手。根据下列编号制度片段，抽取「办理步骤」与「所需材料」。",
         "只输出一个 JSON 对象，格式：",
@@ -75,8 +89,17 @@ def _build_prompt(question: str, retrieved: list[dict[str, Any]]) -> str:
         "",
         "制度片段：",
     ]
+    # K02：生成输入用**完整授权块**（ContextManifest）——
+    # 显示摘要的展示预算不得截断生成上下文。
+    full_text = {
+        (m.get("doc_id"), m.get("chunk_id")): str(m.get("text") or "")
+        for m in manifest or []
+    }
     for i, chunk in enumerate(retrieved, start=1):
-        snippet = str(chunk.get("snippet") or "").replace("\n", " ")[:200]
+        body = full_text.get((chunk.get("doc_id"), chunk.get("chunk_id")))
+        snippet = (body if body else str(chunk.get("snippet") or "")[:200]).replace(
+            "\n", " "
+        )
         lines.append(f"[{i}] {chunk.get('doc_id')} {chunk.get('chunk_id')}: {snippet}")
     lines.append("")
     lines.append(f"用户问题：{question}")
@@ -109,6 +132,7 @@ def extract_procedure(
     )
     citations = base["citations"]
     retrieved = base["retrieved"]
+    manifest = base.get("context_manifest") or []
 
     payload: dict[str, Any] = {
         "mode": "structured",
@@ -118,6 +142,9 @@ def extract_procedure(
         "retrieved": retrieved,
         "answer": base["answer"],
         "used_stub_model": False,
+        # K02：授权上下文清单与版本依赖 —— 历史/索引/反馈/cache 同源记录。
+        "context_manifest": manifest,
+        "dependencies": base.get("dependencies") or [],
     }
 
     if gateway is None or gateway.is_stub:
@@ -137,7 +164,7 @@ def extract_procedure(
         return payload
 
     reply = gateway.respond(
-        [{"role": "user", "content": _build_prompt(question, retrieved)}]
+        [{"role": "user", "content": _build_prompt(question, retrieved, manifest)}]
     )
     if reply.error or not reply.content:
         payload["mode"] = "fallback_text"
@@ -148,8 +175,8 @@ def extract_procedure(
         payload["mode"] = "fallback_text"
         return payload
 
-    steps = _validated_items(parsed.get("steps"), retrieved)
-    materials = _validated_items(parsed.get("materials"), retrieved)
+    steps = _validated_items(parsed.get("steps"), retrieved, manifest)
+    materials = _validated_items(parsed.get("materials"), retrieved, manifest)
     if not steps and not materials:
         payload["mode"] = "no_procedure"
         return payload

@@ -30,9 +30,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
+from aiyykf.agents.model_gateway import ModelGateway, ModelReply
 from aiyykf.core.assets import corpus_dir
 from aiyykf.improvement.retrieval_eval import load_retrieval_cases
 from aiyykf.knowledge.answer import (
@@ -153,3 +155,64 @@ def test_the_snippet_budget_is_big_enough_for_a_chunk_with_two_rules() -> None:
 def test_the_citation_budget_can_hold_a_multi_part_answer() -> None:
     """**答案里最多列几条引用** —— 3 条装不下一道三问的题。"""
     assert _MAX_CITATIONS >= 5
+
+
+# --- K02：多块证据进模型输入；显示摘要缩短不截断生成上下文 -----------------
+
+
+class _CaptureGateway(ModelGateway):
+    """真类、脚本化回复 —— 只捕获模型输入，不联网。"""
+
+    def __init__(self) -> None:
+        super().__init__(api_key="sk-fake", base_url="http://127.0.0.1:1/v1")
+        self.calls: list[list[dict[str, Any]]] = []
+
+    def respond(self, messages, tool_schemas=None, *, deadline=None):  # type: ignore[override]
+        self.calls.append(messages)
+        return ModelReply(content=None, error=None, model="fake")
+
+
+def _model_input(gw: _CaptureGateway) -> str:
+    return "\n".join(str(m.get("content") or "") for m in gw.calls[0])
+
+
+def test_both_required_clauses_enter_the_model_input() -> None:
+    """**两块必需条款都要进模型输入** —— 不是只进显示答案（K02）。
+
+    A17 修的就是「同一份制度的两块都要留」；这里钉住它的另一半：
+    进了显示答案的两句话，也必须原样进入生成上下文。
+    """
+    case = next(c for c in _holdout() if c.case_id == "rag-holdout-037")
+    gw = _CaptureGateway()
+    res = answer_policy_question(case.question, corpus_dir(), k=5, model_gateway=gw)
+    assert res["mode"] == "answered"
+    assert gw.calls, "真实网关路径必须发生一次模型调用"
+    prompt = _model_input(gw)
+    assert "满 3 年不满 5 年" in prompt
+    assert "额度退回" in prompt
+
+
+def test_display_summary_shortening_does_not_truncate_generation_input(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """**显示摘要可以缩短，但生成上下文不得被它截断**（K02）。
+
+    显示侧（引用片段/答案摘录）受展示预算约束；生成侧必须拿完整授权块。
+    这里把显示片段压到极短，断言模型输入仍是完整条款 ——
+    修之前二者共用同一个 snippet，显示一缩生成跟着缺事实。
+    """
+    import aiyykf.knowledge.answer as answer_mod
+
+    monkeypatch.setattr(
+        answer_mod, "_snippet", lambda text, query, limit=240: "（显示摘要已缩短）"
+    )
+    case = next(c for c in _holdout() if c.case_id == "rag-holdout-037")
+    gw = _CaptureGateway()
+    res = answer_policy_question(case.question, corpus_dir(), k=5, model_gateway=gw)
+    # 显示侧确实被缩短了
+    assert "（显示摘要已缩短）" in res["answer"]
+    assert "满 3 年不满 5 年" not in res["answer"]
+    # 生成输入不受显示预算影响，必需条款仍在
+    prompt = _model_input(gw)
+    assert "满 3 年不满 5 年" in prompt
+    assert "额度退回" in prompt

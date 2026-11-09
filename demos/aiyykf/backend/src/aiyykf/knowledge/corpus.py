@@ -61,6 +61,9 @@ class DocumentMeta:
     source_path: str
     body: str
     transition_rule: str = ""
+    #: K02：独立 version_id（稳定身份，与文件名/旧 doc 别名无关）。
+    #: 旧构造路径不填时按 doc_id@version 补齐（见 versions.version_identity）。
+    version_id: str = ""
 
 
 def _normalize_body(body: str) -> str:
@@ -70,6 +73,15 @@ def _normalize_body(body: str) -> str:
 def content_hash(body: str) -> str:
     """Stable SHA-256 of normalized document body (frontmatter excluded)."""
     return hashlib.sha256(_normalize_body(body).encode("utf-8")).hexdigest()
+
+
+def version_id_for(doc_id: str, version: str) -> str:
+    """K02 稳定 version_id：document_id + 独立版本号。
+
+    同一文档可以有多个版本（各自独立 version_id）；历史/索引/反馈/cache
+    的依赖记录统一用这个 key，缺依赖不可回放。
+    """
+    return f"{doc_id}@{version}"
 
 
 def parse_frontmatter(text: str, source: str = "<memory>") -> tuple[dict[str, Any], str]:
@@ -105,9 +117,11 @@ def _document_from_text(text: str, source_path: str) -> DocumentMeta:
         scopes = [scopes]
     if not isinstance(scopes, (list, tuple)) or not all(isinstance(s, str) and s for s in scopes):
         raise CorpusError(f"{source_path}: read_scopes must be a non-empty string list")
+    doc_id = str(meta["doc_id"])
+    version = str(meta["version"])
     return DocumentMeta(
-        doc_id=str(meta["doc_id"]),
-        version=str(meta["version"]),
+        doc_id=doc_id,
+        version=version,
         title=str(meta["title"]),
         category=str(meta["category"]),
         status=str(meta["status"]),
@@ -118,6 +132,7 @@ def _document_from_text(text: str, source_path: str) -> DocumentMeta:
         source_path=source_path,
         body=_normalize_body(body),
         transition_rule=str(meta.get("transition_rule") or ""),
+        version_id=version_id_for(doc_id, version),
     )
 
 
@@ -166,8 +181,16 @@ def load_corpus(dir: Path | str) -> list[DocumentMeta]:
     if missing:
         raise CorpusError(f"corpus missing categories: {', '.join(missing)}")
 
-    seen_ids = [d.doc_id for d in docs]
+    # K02：同一文档允许并存多个版本（稳定 doc_id + 独立 version_id），
+    # 唯一性按 (doc_id, version) —— 同版本重复登记才是错误。
+    seen_ids = [(d.doc_id, d.version) for d in docs]
     if len(seen_ids) != len(set(seen_ids)):
-        raise CorpusError("duplicate doc_id in corpus")
+        raise CorpusError("duplicate doc_id+version in corpus")
+
+    # K02：同一文档多个版本的生效日期交叠 → 明确异常（不静默取舍）。
+    # 局部导入避免 corpus <-> versions 循环依赖。
+    from .versions import ensure_disjoint_versions
+
+    ensure_disjoint_versions(docs)
 
     return docs

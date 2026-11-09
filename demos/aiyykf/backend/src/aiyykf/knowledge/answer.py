@@ -16,7 +16,12 @@ from .corpus import DocumentMeta, allowed_documents, load_corpus
 from .embeddings import EmbeddingProvider
 from .pipeline import PROFILE_E0, RetrievalProfile, hybrid_retrieve
 from .splitters import Chunk, chunk_by_strategy
-from .versions import VersionError, parse_effective_range, resolve_applicable
+from .versions import (
+    VersionError,
+    parse_effective_range,
+    resolve_applicable,
+    version_identity,
+)
 
 # Questions about the caller's own balance/status that the corpus cannot answer.
 _PERSONAL_HINTS: tuple[str, ...] = (
@@ -344,6 +349,8 @@ def answer_policy_question(
             "citations": [],
             "retrieved": [],
             "mode": "needs_clarification",
+            "context_manifest": [],
+            "dependencies": [],
         }
 
     visible = _visible_docs(load_corpus(corpus_dir), ctx)
@@ -363,6 +370,8 @@ def answer_policy_question(
                 "hint": "联系权限管理员申请文档读取范围（如 employee/ops/hr/finance/warehouse）",
                 "authorized_doc_count": 0,
             },
+            "context_manifest": [],
+            "dependencies": [],
             "version_context": {
                 "resolved_as_of": _resolve_as_of(as_of).isoformat(),
                 "used_versions": [],
@@ -385,6 +394,8 @@ def answer_policy_question(
             "citations": [],
             "retrieved": [],
             "mode": "needs_clarification",
+            "context_manifest": [],
+            "dependencies": [],
             "version_context": version_context,
         }
 
@@ -404,11 +415,21 @@ def answer_policy_question(
     # K01：撤权后缓存/旧索引不得把无权原文带回答案 ——
     # 检索层返回的一切都要在**当前**授权范围内复核（取回后重新鉴权）。
     # 引用、原文摘录、弱命中明细同一出口，一处过滤。
-    visible_ids = {d.doc_id for d in visible}
-    hits = [h for h in hits if h.doc_id in visible_ids]
+    # K02：按**版本**复核（doc_id + 独立 version_id），旧版/无权引用直接丢弃。
+    visible_ids = {version_identity(d) for d in visible}
+    hits = [
+        h
+        for h in hits
+        if h.doc_id in by_doc and version_identity(by_doc[h.doc_id]) in visible_ids
+    ]
 
     retrieved: list[dict[str, Any]] = []
+    # K02：授权上下文清单（ContextManifest）—— 与 retrieved 对齐的**完整**块文本。
+    # 显示摘要（snippet）只用于展示，不得成为生成上下文的上限。
+    context_manifest: list[dict[str, Any]] = []
     for h in hits:
+        meta = by_doc.get(h.doc_id)
+        vid = version_identity(meta) if meta else ""
         retrieved.append(
             {
                 "doc_id": h.doc_id,
@@ -417,6 +438,17 @@ def answer_policy_question(
                 "score_kind": h.score_kind,
                 "profile_id": h.profile_id,
                 "snippet": _snippet(h.text, q),
+            }
+        )
+        context_manifest.append(
+            {
+                "doc_id": h.doc_id,
+                "version_id": vid,
+                "version": meta.version if meta else "",
+                "chunk_id": h.chunk_id,
+                "heading_path": list(getattr(h, "heading_path", ()) or ()),
+                "content_hash": meta.content_hash if meta else "",
+                "text": h.text,
             }
         )
 
@@ -447,6 +479,7 @@ def answer_policy_question(
                 "doc_id": h.doc_id,
                 "title": meta.title if meta else h.doc_id,
                 "version": meta.version if meta else "",
+                "version_id": version_identity(meta) if meta else "",
                 "effective_range": meta.effective_range if meta else "",
                 "transition_rule": (getattr(meta, "transition_rule", "") if meta else "") or "",
                 "snippet": _snippet(h.text, q),
@@ -457,6 +490,24 @@ def answer_policy_question(
                 "heading_path": list(getattr(h, "heading_path", ()) or ()),
             }
         )
+
+    # K02：历史/索引/反馈/cache 共用的版本依赖记录 —— 缺依赖不可回放。
+    dep_by_id: dict[str, dict[str, Any]] = {}
+    for c in citations:
+        meta = by_doc.get(c["doc_id"])
+        if meta is None:
+            continue
+        vid = version_identity(meta)
+        dep_by_id.setdefault(
+            vid,
+            {
+                "doc_id": meta.doc_id,
+                "version_id": vid,
+                "version": meta.version,
+                "content_hash": meta.content_hash,
+            },
+        )
+    dependencies = list(dep_by_id.values())
 
     if not hits:
         # T55: 拒答要**说清是哪种拒答** ——
@@ -476,6 +527,8 @@ def answer_policy_question(
                 "candidate_count": 0,
                 "hint": "换一个更具体的制度关键词再试，或改问已发布的制度条文",
             },
+            "context_manifest": [],
+            "dependencies": [],
             "version_context": version_context,
         }
 
@@ -517,6 +570,8 @@ def answer_policy_question(
             "citations": citations,
             "retrieved": retrieved,
             "mode": "needs_clarification",
+            "context_manifest": context_manifest,
+            "dependencies": dependencies,
             "version_context": version_context,
         }
 
@@ -557,6 +612,8 @@ def answer_policy_question(
                 "answer": _NO_ANSWER_TEXT,
                 "citations": [],
                 "retrieved": retrieved,
+                "context_manifest": context_manifest,
+                "dependencies": [],
                 "mode": "no_answer",
                 "refusal_reason": "insufficient_relevance",
                 "refusal_detail": {
@@ -581,13 +638,17 @@ def answer_policy_question(
         + f"\n\n{_DISCLAIMER}"
     )
     if model_gateway is not None and not model_gateway.is_stub:
-        composed = _compose_model_answer(q, citations, conflict_note + stale_note, model_gateway)
+        composed = _compose_model_answer(
+            q, citations, conflict_note + stale_note, model_gateway, manifest=context_manifest
+        )
         if composed:
             return {
                 "answer": composed,
                 "citations": citations,
                 "retrieved": retrieved,
                 "mode": "answered",
+                "context_manifest": context_manifest,
+                "dependencies": dependencies,
                 "version_context": version_context,
             }
     answer = fallback
@@ -596,6 +657,8 @@ def answer_policy_question(
         "citations": citations,
         "retrieved": retrieved,
         "mode": "answered",
+        "context_manifest": context_manifest,
+        "dependencies": dependencies,
         "version_context": version_context,
     }
 
@@ -614,6 +677,7 @@ def _compose_model_answer(
     conflict_note: str,
     model_gateway: Any,
     max_citations: int = 6,
+    manifest: list[dict[str, Any]] | None = None,
 ) -> str | None:
     """One grounded model call over numbered citation excerpts.
 
@@ -622,10 +686,17 @@ def _compose_model_answer(
     numbered excerpts so [n] markers resolve against `citations`.
     """
     try:
+        # K02：生成输入用**完整授权块**（ContextManifest），不用显示摘要 ——
+        # 显示摘要可以缩短，但不得成为生成上下文的上限。
+        full_text = {
+            (m.get("doc_id"), m.get("chunk_id")): str(m.get("text") or "")
+            for m in manifest or []
+        }
         excerpts = []
         for i, c in enumerate(citations[:max_citations], start=1):
+            body = full_text.get((c["doc_id"], c["chunk_id"])) or c["snippet"]
             excerpts.append(
-                f"[{i}] {c['title']} {c['doc_id']} v{c['version']} {c['effective_range']}\n{c['snippet']}"
+                f"[{i}] {c['title']} {c['doc_id']} v{c['version']} {c['effective_range']}\n{body}"
             )
         user_text = (
             f"用户问题：{question}\n\n制度摘录：\n" + "\n\n".join(excerpts)

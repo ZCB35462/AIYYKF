@@ -11,13 +11,17 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Sequence
+from typing import Any, Sequence
 
-from .corpus import DocumentMeta
+from .corpus import DocumentMeta, allowed_documents, version_id_for
 
 
 class VersionError(ValueError):
     """Invalid effective_range / applicability_event / transition_rule."""
+
+
+class VersionOverlapError(VersionError):
+    """K02：同一文档多个版本的生效日期交叠 —— 明确异常，不静默取舍。"""
 
 
 @dataclass(frozen=True)
@@ -161,3 +165,108 @@ def resolve_applicable(
         )
     out.sort(key=lambda v: (v.effective_range.start or date.min, v.doc.version), reverse=True)
     return out
+
+
+# --- K02：稳定 document_id + 独立 version_id + legacy alias 解析 -------------
+
+
+def version_identity(doc: DocumentMeta) -> str:
+    """稳定版本身份 doc_id@version（旧构造未填 version_id 时补齐）。"""
+    return getattr(doc, "version_id", "") or version_id_for(doc.doc_id, doc.version)
+
+
+def _ranges_overlap(a: EffectiveRange, b: EffectiveRange) -> bool:
+    """双闭生效期是否交叠（None=开放端；共用边界日也算交叠）。"""
+    if a.start is not None and b.end is not None and a.start > b.end:
+        return False
+    if b.start is not None and a.end is not None and b.start > a.end:
+        return False
+    return True
+
+
+def ensure_disjoint_versions(docs: Sequence[DocumentMeta]) -> None:
+    """同一 doc_id 的多个版本，生效日期不得交叠 —— 交叠抛 VersionOverlapError。
+
+    不同文档之间的交叠是并列冲突，由 resolve_applicable 完整返回
+    （展示不隐藏），不在此拒绝。
+    """
+    by_doc: dict[str, list[DocumentMeta]] = {}
+    for doc in docs:
+        by_doc.setdefault(doc.doc_id, []).append(doc)
+    for doc_id, group in by_doc.items():
+        if len(group) < 2:
+            continue
+        parsed: list[tuple[DocumentMeta, EffectiveRange]] = []
+        for doc in group:
+            try:
+                parsed.append((doc, parse_effective_range(doc.effective_range)))
+            except VersionError:
+                continue
+        for i, (a, ra) in enumerate(parsed):
+            for b, rb in parsed[i + 1 :]:
+                if _ranges_overlap(ra, rb):
+                    raise VersionOverlapError(
+                        f"document {doc_id} versions {a.version!r} and {b.version!r} "
+                        f"have overlapping effective ranges "
+                        f"({a.effective_range!r} vs {b.effective_range!r})"
+                    )
+
+
+def _split_ref(ref: str) -> tuple[str, str | None]:
+    """历史引用拆成 (文档键, 版本键)：支持 doc@ver / doc@ver#3 / doc#3 / doc。"""
+    text = (ref or "").strip()
+    if not text:
+        return "", None
+    doc_part, _, _chunk = text.partition("#")
+    doc_part = doc_part.strip()
+    if "@" in doc_part:
+        doc_key, _, ver = doc_part.partition("@")
+        return doc_key.strip(), (ver.strip() or None)
+    return doc_part, None
+
+
+def resolve_version_ref(
+    ref: str,
+    docs: Sequence[DocumentMeta],
+    *,
+    version: str | None = None,
+) -> DocumentMeta | None:
+    """legacy alias 解析 —— 历史引用 → 精确版本；缺依赖/歧义/未知一律 None。
+
+    支持的引用形态：
+    - 新式 version_id：doc_id@version（可带 #chunk 后缀）
+    - legacy：doc_id + version 参数
+    - legacy：单一版本的裸 doc_id（唯一时才解析；多版本裸引用不猜版本，
+      依赖不完整就是不可回放）
+    """
+    doc_key, ref_version = _split_ref(ref)
+    if not doc_key:
+        return None
+    wanted = version if version is not None else ref_version
+    candidates = [d for d in docs if d.doc_id == doc_key]
+    if not candidates:
+        return None
+    if wanted is not None:
+        matched = [d for d in candidates if d.version == wanted]
+        return matched[0] if len(matched) == 1 else None
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def replayable_version_ref(
+    ref: str,
+    docs: Sequence[DocumentMeta],
+    ctx: Any,
+    *,
+    version: str | None = None,
+) -> DocumentMeta | None:
+    """历史引用回放：legacy alias 解析 + 旧版阅读权限校验。
+
+    撤下版本的引用只对持有该版本 read_scopes 的身份可回放；
+    缺依赖（解析不到）或无权一律 None —— 失败关闭，不回落别的版本。
+    """
+    doc = resolve_version_ref(ref, docs, version=version)
+    if doc is None:
+        return None
+    if not allowed_documents(ctx, [doc]):
+        return None
+    return doc
