@@ -382,7 +382,7 @@ aiyykf/
 │   ├── data/          # 数据生成器 / 校验器 / schema
 │   ├── api/           # FastAPI 路由（含 M1 语义资产/发布 API）
 │   └── core/          # 契约 / 身份 / 审计 / 预算 / 配置
-├── backend/tests/     # 1858 collected（1856 passed / 2 条环境性失败）
+├── backend/tests/     # 1893 collected（1891 passed / 2 条环境性失败）
 ├── frontend/src/
 │   ├── app/           # API 客户端 / 契约 / 对话 / 图表规格 / 权限
 │   └── features/      # analysis / knowledge / admin / personal
@@ -399,10 +399,10 @@ aiyykf/
 ## 测试与质量
 
 ```bash
-# 后端全量：1858 collected / 1856 passed / 2 failed
+# 后端全量：1893 collected / 1891 passed / 2 failed
 cd backend && pytest -q
 
-# 前端 161 个测试（19 文件）
+# 前端 166 个测试（20 文件）
 cd frontend && npm test
 ```
 

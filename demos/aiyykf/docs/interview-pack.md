@@ -76,7 +76,7 @@ M02 显示的是 v2.0.0（生效 2026-02-01 起）、口径原文、3 条算入 
 A：不是，它解决两个真实问题：① 事实/推演隔离——推演区强制免责句+风险分级，防止模型把猜测混进事实；② 引导下钻——推荐追问是自然语言 chips，点击即问，替代传统 BI 的手动筛选器。这是参照一份真实 ChatBI 交付包的规范实现的，评测清单 11 条全过。
 
 **Q7 评测怎么防泄题/漂移？**
-A：holdout 的期望值以哈希形式存在独立文件（holdout_hashes.json），题目不含答案；normalize 层适配回答格式变化（六段式输出后先截取结论摘要段再比对）；rag 套件按文档引用判定而非文本匹配。三套自动化测试（pytest 1858 collected / vitest 161 / Playwright 全按钮普查）+ 三套评测，改 prompt 必跑。
+A：holdout 的期望值以哈希形式存在独立文件（holdout_hashes.json），题目不含答案；normalize 层适配回答格式变化（六段式输出后先截取结论摘要段再比对）；rag 套件按文档引用判定而非文本匹配。三套自动化测试（pytest 1893 collected / vitest 166 / Playwright 全按钮普查）+ 三套评测，改 prompt 必跑。
 （注：548 是当时的数字，现已增至 **796 pytest**；评测题量 20/40/36 不变。）
 
 ---
@@ -563,7 +563,7 @@ RRF 结果：9/9 组合完全相同
 - **GitHub Actions 配置已提交但本机没跑过**（见验收矩阵 §A2）；Playwright 历史一轮 49 passed / 1 failed / 2 skipped
   （失败项是已知缺口，不是全绿）；**本轮（2026-11-09）无运行中服务，Playwright NOT RUN**，断言已备
   （frontend/tests/full-pass.spec.ts 含 M1 F14 端到端断言）。
-- **单人项目**：没有协作/Code Review 流程证据。可展示的是独立完成度与测试纪律（当前 **1858 collected pytest（1856 passed）+ 161 vitest**，2026-11-09 实测；数字一律取自 docs/FACTS.json）。
+- **单人项目**：没有协作/Code Review 流程证据。可展示的是独立完成度与测试纪律（当前 **1893 collected pytest（1891 passed）+ 166 vitest**，2026-11-09 实测；数字一律取自 docs/FACTS.json）。
 - **RAG 评测的引用精确率是 `null` 不是 0** —— 没做就写没做，
   说数字时必须带判分口径。
 - **切片策略里 S4 语义切是默认关闭的** —— 有依据的取舍（当前 embedding 是本地兜底，
