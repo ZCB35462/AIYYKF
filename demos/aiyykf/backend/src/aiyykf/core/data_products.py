@@ -36,7 +36,12 @@ from typing import Any
 
 import yaml
 
-from ..data.dm_views import DM_CASH_VIEWS, DM_INVENTORY_VIEWS, DM_RECORD_VIEWS
+from ..data.dm_views import (
+    DM_CASH_VIEWS,
+    DM_INVENTORY_VIEWS,
+    DM_RECORD_VIEWS,
+    view_for_metric,
+)
 
 __all__ = [
     "DataProduct",
@@ -281,6 +286,16 @@ def load_data_products(
             for view in product.serving_views:
                 if view not in CHATBI_DM_VIEWS:
                     violations.append(ContractViolation(pid, "DM 服务视图", view))
+            # 「卡上写了视图」还不够：每个指标必须落在服务它的那张视图里。
+            # M02 挂 dm_payment_daily 会被全部门禁放行，但数字是错的 —— 这就是伪装。
+            for metric_id in product.metrics:
+                needed = view_for_metric(metric_id)
+                if needed and needed not in product.serving_views:
+                    violations.append(
+                        ContractViolation(
+                            pid, "指标对应的 DM 视图", f"{metric_id} 需要 {needed}"
+                        )
+                    )
         if violations:
             if strict:
                 raise violations[0]

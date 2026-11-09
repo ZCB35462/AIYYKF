@@ -118,12 +118,29 @@ def test_chatbi_products_reference_dm_views_only(registry, retail_db: Path) -> N
 
 
 def test_every_chatbi_metric_is_covered_by_a_dm_view(registry) -> None:
-    """覆盖到的指标不能出现「有卡但没视图」的半截契约。"""
+    """卡上每个「真有视图服务」的指标，必须落在服务它的那张视图里。
+
+    只断言 serving_views 非空不够 —— 一张 metrics:[M02] 却挂 dm_payment_daily
+    的卡也能通过那种检查，而它算出来的数字是错的。这里按指标→视图映射逐条核对。
+    """
+    from aiyykf.data.dm_views import view_for_metric
+
+    checked = 0
     for product in registry.products.values():
         if not serves_ai_application(product.consumers):
             continue
         assert product.serving_views, product.id
         assert product.serving_table, "BI 侧兼容字段不应被删"
+        for metric_id in product.metrics:
+            needed = view_for_metric(metric_id)
+            if not needed:
+                continue
+            checked += 1
+            assert needed in product.serving_views, (
+                f"{product.id} 的 {metric_id} 需要 {needed}，"
+                f"但卡上只写了 {product.serving_views}"
+            )
+    assert checked, "至少应该核到一个指标↔视图绑定"
 
 
 # ---------------------------------------------------------------------------
@@ -244,6 +261,40 @@ def test_business_projection_hides_physical_tables(retail_db: Path, ctx, catalog
     )
     for leaked in ("ads_cash_metric", "dwd_cash_fact", "dm_payment_daily"):
         assert leaked not in projected, f"业务投影泄漏了内部数据对象: {leaked}"
+
+
+def test_ai_card_with_wrong_view_for_its_metric_is_rejected(tmp_path: Path) -> None:
+    """M02（退款）挂到支付视图上，必须加载即拒 —— 名字合规不等于口径合规。"""
+    path = _write_card(
+        tmp_path,
+        "  - id: dp-wrong-view\n"
+        "    name: 视图挂错的卡\n"
+        "    serving_table: ads_cash_metric\n"
+        "    serving_views: [dm_payment_daily]\n"
+        "    metrics: [M02]\n"
+        "    consumers: [ai-application:aiyykf-agent]\n",
+    )
+    with pytest.raises(ContractViolation):
+        load_data_products(path=path, strict=True)
+
+
+def test_unprocessed_dataset_limitation_leaks_no_table_names(
+    retail_db: Path, ctx, catalog
+) -> None:
+    """「未加工」的降级提示会原样进业务投影 —— 它只能说业务语言，不能报物理表名。"""
+    with sqlite3.connect(retail_db) as conn:
+        conn.execute("DELETE FROM ads_cash_metric")
+
+    spec = QuerySpec(metric_ids=["M01"], period=FEB)
+    result = query_metrics(
+        spec, ctx, database_path=retail_db, dataset_id="unprocessed", catalog=catalog
+    )
+    assert any("未加工" in item for item in result.limitations), result.limitations
+    projected = json.dumps(
+        project_business_result(result, ctx.identity), ensure_ascii=False
+    )
+    for leaked in ("ads_", "dwd_", "dws_", "ods_", "dm_"):
+        assert leaked not in projected, f"业务投影泄漏了内部数据对象前缀: {leaked}"
 
 
 def test_source_watermark_is_unknown_without_a_source(registry) -> None:

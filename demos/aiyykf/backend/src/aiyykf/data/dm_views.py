@@ -293,3 +293,23 @@ def verify_published_views(conn: sqlite3.Connection) -> dict[str, str]:
             problems[view] = "视图定义与已发布 DDL 不一致（可能被改写）"
     return problems
 
+
+# 指标 -> 唯一 DM 视图（与 analysis.compiler 的编译口径一致）。
+# 派生指标（M03/M06）由程序计算，不落任何视图，故不在此表内。
+_METRIC_VIEWS: dict[str, str] = {
+    "M01": "dm_payment_daily",
+    "M04": "dm_payment_daily",
+    "M02": "dm_refund_daily",
+    "M08": "dm_inventory_metric",
+    "M09": "dm_inventory_metric",
+    "M12": "dm_inventory_metric",
+    "M20": "dm_inventory_metric",
+    "M21": "dm_inventory_metric",
+    "M14": "dm_inventory_snapshot_events",
+    "M15": "dm_inventory_snapshot_events",
+}
+
+
+def view_for_metric(metric_id: str) -> str | None:
+    """该指标必须从哪张 DM 视图取数；None = 非视图服务（未编译或程序派生）。"""
+    return _METRIC_VIEWS.get(str(metric_id))
