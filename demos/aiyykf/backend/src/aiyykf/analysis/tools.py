@@ -190,6 +190,7 @@ def make_query_metrics_tool(
     catalog: MetricCatalog | None = None,
     results: dict[str, AnalysisResult] | None = None,
     cache: dict[str, str] | None = None,
+    fact_ids: list[str] | None = None,
 ) -> Callable[..., dict[str, Any]]:
     """query_metrics(spec fields) → compact AnalysisResult summary.
 
@@ -285,6 +286,9 @@ def make_query_metrics_tool(
             cached_id = result_cache[key]
             if cached_id in store:
                 result = store[cached_id]
+                if fact_ids is not None:
+                    # C05：答案锚点只认承载事实的主查询（缓存命中也记）
+                    fact_ids.append(cached_id)
                 compact = _compact_result(result, cached=True, spec=spec_dict)
                 _record_tool(ctx, (time.perf_counter() - started) * 1000.0)
                 return compact
@@ -302,6 +306,10 @@ def make_query_metrics_tool(
             raise RuntimeError(f"ACCESS_DENIED: {exc}") from exc
         store[result.result_id] = result
         result_cache[key] = result.result_id
+        if fact_ids is not None:
+            # C05：答案锚点 = 承载答案事实的主查询结果；
+            # find/compare 的逐期扫描结果不得顶替锚点（单 ask 双 result_id 之源）。
+            fact_ids.append(result.result_id)
         compact = _compact_result(result, cached=False, spec=spec_dict)
         _record_tool(ctx, (time.perf_counter() - started) * 1000.0)
         return compact
@@ -561,6 +569,7 @@ def register_analysis_tools(
     catalog: MetricCatalog | None = None,
     results: dict[str, AnalysisResult] | None = None,
     cache: dict[str, str] | None = None,
+    fact_ids: list[str] | None = None,
     semantic_model: Any | None = None,
     fewshot: Any | None = None,
 ) -> dict[str, Any]:
@@ -602,6 +611,7 @@ def register_analysis_tools(
             catalog=catalog,
             results=store,
             cache=cache,
+            fact_ids=fact_ids,
         ),
         parameters=QUERY_METRICS_PARAMETERS,
         description="按指标/期间/范围执行受控只读查询，返回整数分单位的合计",

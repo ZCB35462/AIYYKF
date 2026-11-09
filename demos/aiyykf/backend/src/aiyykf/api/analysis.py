@@ -875,12 +875,17 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             registry = ToolRegistry()
             # C04：受控查询结果留在共享 store 里 —— /ask 的证据投影
             # 从这里取（结构化契约），不从模型文本里抠。
+            # C05：答案锚点只认**承载答案事实的主查询**（answer_fact_ids），
+            # find_metric_periods/compare 的逐期扫描结果不顶替锚点 ——
+            # 否则一次 ask 会串出两个 result_id（扫描件 vs 主查询）。
+            answer_fact_ids: list[str] = []
             result_store = register_analysis_tools(
                 registry,
                 ctx=ctx,
                 database_path=db_path,
                 dataset_id=getattr(request.app.state, "dataset_id", "unknown"),
                 catalog=catalog,
+                fact_ids=answer_fact_ids,
             )
             # A8: the external-request cap for this turn (model + embedding).
             from ..core.policy import ExternalRequestBudget
@@ -995,6 +1000,12 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 or final.get("content")
                 or ""
             )
+            # C05：同一答案的事实/证据/工作包共享同一锚点结果（one run_id）
+            anchor_result = (
+                result_store.get(answer_fact_ids[-1])
+                if answer_fact_ids and answer_fact_ids[-1] in result_store
+                else next(reversed(result_store.values()), None)
+            )
             body = {
                 "state": final.get("status") or final.get("state") or "completed",
                 "answer": answer,
@@ -1009,22 +1020,16 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "prompt": prompt_record,
                 # C04：与 /query 同一块结果证据（水位/批次/查询时间 +
                 # 期间/限制/口径/单位）。本轮没跑受控查询 → 全部 null。
-                "result_evidence": _result_evidence(
-                    next(reversed(result_store.values()), None)
-                ),
+                "result_evidence": _result_evidence(anchor_result),
                 # V03：WorkPackage —— kind/run_id/filters/facts/chart/limitations/
                 # source/events 共享同一 run_id；执行摘要只投影真实事件与耗时。
                 "work_package": _ask_work_package(
                     final,
-                    next(reversed(result_store.values()), None),
+                    anchor_result,
                     [
                         {
                             "run_id": (
-                                getattr(
-                                    next(reversed(result_store.values()), None),
-                                    "result_id",
-                                    "",
-                                )
+                                getattr(anchor_result, "result_id", "")
                                 or ctx.trace_id
                             ),
                             "stage": str(o.get("tool") or "step"),
