@@ -195,8 +195,10 @@ def test_the_query_result_admits_it_read_an_empty_layer_table(retail_db: Path) -
     assert result.status == "no_data"
 
     joined = " | ".join(result.limitations)
-    assert "ads_cash_metric" in joined
+    assert "未加工" in joined
     assert "0 结果不等于业务为 0" in joined
+    # D0 Task 5：业务面限制文本不报物理表名
+    assert "ads_cash_metric" not in joined
 
 
 def test_a_healthy_query_has_no_empty_layer_limitation(retail_db: Path) -> None:

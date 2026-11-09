@@ -280,5 +280,8 @@ def test_an_empty_layer_table_is_reported_in_the_result(retail_db: Path) -> None
         empty_layer_tables=("ads_cash_metric",),
     )
     assert result.limitations, "分层表空的时候必须有限制说明"
-    assert any("ads_cash_metric" in w for w in result.limitations)
+    # D0 Task 5：限制文本会随业务投影原样给业务账号 —— 说「哪一层没算」，
+    # 不报物理表名；物理落点不是业务语言，也不该从业务面泄出去。
+    assert any("未加工" in w for w in result.limitations)
+    assert not any("ads_cash_metric" in w for w in result.limitations)
     assert any("不等于业务为 0" in w for w in result.limitations)
