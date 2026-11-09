@@ -14,7 +14,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..agents.summary import is_json_like, salvage_json
 from ..analysis.compiler import CompileError
-from ..analysis.comparison import Comparability, evaluate_change
+from ..analysis.comparison import (
+    ComparabilityError,
+    PeriodSpan,
+    SideFacts,
+    evaluate_change,
+    recheck_comparability,
+)
 from ..analysis.executor import query_metrics
 from ..analysis.query_spec import ValidationException
 from ..analysis.render import (
@@ -62,6 +68,8 @@ class AnalysisQueryIn(BaseModel):
 
 
 class ComparabilityIn(BaseModel):
+    """客户端「可比」声明。**服务端不信任该标志**，只按事实重算（M0 C02）。"""
+
     model_config = ConfigDict(extra="forbid")
 
     same_scope: bool
@@ -71,13 +79,52 @@ class ComparabilityIn(BaseModel):
     quality_ok: bool
 
 
+class ChangeSideIn(BaseModel):
+    """一期的结构化事实（金额/期间/口径版本/单位/币种）——服务端据此重算。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cents: int | None = None
+    period: PeriodModel | None = None
+    metric_ids: list[str] = Field(default_factory=list)
+    group_by: list[str] = Field(default_factory=list)
+    filters: list[dict[str, Any]] = Field(default_factory=list)
+    as_of: str | None = None
+    version: str = ""
+    unit: str = ""
+    currency: str = ""
+
+
 class ChangeHintIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # QA 回归（ISSUE-2）：缺 base/current 属业务输入，交给服务层判 not_applicable
     base_cents: int | None = None
     current_cents: int | None = None
-    comparability: ComparabilityIn
+    # C02：客户端声明保留做对照，服务端重算结论一律覆盖它
+    comparability: ComparabilityIn | None = None
+    # natural_month=完整自然月对比（默认）；equal_length=等长窗口
+    period_mode: Literal["natural_month", "equal_length"] = "natural_month"
+    base: ChangeSideIn | None = None
+    current: ChangeSideIn | None = None
+    # 口径漂移出路；recompute_* 未实现 → 明确返回不支持
+    remedy: Literal["recompute_new", "recompute_old", "annotate"] | None = None
+
+
+def _side_facts(side: ChangeSideIn | None) -> SideFacts:
+    if side is None:
+        return SideFacts()
+    return SideFacts(
+        cents=side.cents,
+        period=PeriodSpan.from_dict(side.period.model_dump()) if side.period else None,
+        metric_ids=tuple(side.metric_ids),
+        group_by=tuple(side.group_by),
+        filters=tuple(side.filters),
+        as_of=side.as_of or "",
+        version=side.version or "",
+        unit=side.unit or "",
+        currency=side.currency or "",
+    )
 
 
 def _default_catalog_path() -> Path:
@@ -1190,25 +1237,36 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
             if "run_analysis" not in identity.capabilities:
                 raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
+            # C02：**服务端重算可比性** —— 请求里的 comparability 只是
+            # 客户端声明，一律不信任；缺事实则 fail-closed 判不可比。
+            comparability = recheck_comparability(
+                payload.period_mode,
+                _side_facts(payload.base),
+                _side_facts(payload.current),
+            )
+            base_cents = (
+                payload.base_cents
+                if payload.base_cents is not None
+                else (payload.base.cents if payload.base else None)
+            )
+            current_cents = (
+                payload.current_cents
+                if payload.current_cents is not None
+                else (payload.current.cents if payload.current else None)
+            )
             hint = evaluate_change(
-                payload.base_cents,
-                payload.current_cents,
-                Comparability(**payload.comparability.model_dump()),
+                base_cents,
+                current_cents,
+                comparability,
+                remedy=payload.remedy or "",
             )
-            return JSONResponse(
-                status_code=200,
-                content={
-                    "state": hint.state,
-                    "base_cents": hint.base_cents,
-                    "current_cents": hint.current_cents,
-                    "delta_cents": hint.delta_cents,
-                    "rule": hint.rule,
-                    "reason": hint.reason,
-                },
-            )
+            return JSONResponse(status_code=200, content=hint.as_dict())
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
+        except ComparabilityError as exc:
+            # 混合单位/币种、非法期间模式等 —— 显式拒绝（400），不给结论
+            return _err(exc.code, exc.message, 400)
 
     @router.post("/export")
     def export(

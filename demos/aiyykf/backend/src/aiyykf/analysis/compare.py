@@ -34,6 +34,13 @@ from typing import Any, Callable, Sequence
 from ..core.contracts import AnalysisResult, RequestContext
 from ..core.identity import authorize
 from .catalog import MetricCatalog
+from .comparison import (
+    PERIOD_MODES,
+    ComparabilityError,
+    PeriodSpan,
+    remedy_status,
+    resolve_base_period,
+)
 from .drift import DriftWarning
 from .executor import ExecutionError, query_metrics
 
@@ -44,13 +51,31 @@ COMPARE_PERIODS_PARAMETERS: dict[str, Any] = {
         "base_period": {
             "type": "object",
             "description": (
-                "基期，键为 start/end/tz 的对象；"
-                "左闭右开区间 [start, end)，查询某月 end 写下个月 1 号"
+                "基期，键为 start/end/tz 的对象；左闭右开区间 [start, end)，"
+                "查询某月 end 写下个月 1 号。缺省时由服务端按 period_mode 推导"
+                "（natural_month → 本期之前完整自然月，绝不是「上一期减 30 天」；"
+                "equal_length → 紧邻本期之前的等长窗口）"
             ),
         },
         "current_period": {
             "type": "object",
-            "description": "当期，键为 start/end/tz 的对象；与基期同口径同粒度",
+            "description": "本期，键为 start/end/tz 的对象；与基期同口径同粒度",
+        },
+        "period_mode": {
+            "type": "string",
+            "enum": ["natural_month", "equal_length"],
+            "description": (
+                "基期语义：natural_month=完整自然月对比（默认，2 月对比 1 月整月）；"
+                "equal_length=与本期等长的窗口对比"
+            ),
+        },
+        "remedy": {
+            "type": "string",
+            "enum": ["recompute_new", "recompute_old", "annotate"],
+            "description": (
+                "口径漂移的处理选择；recompute_* 当前未实现，"
+                "会明确返回不支持且不给裸差值"
+            ),
         },
         "metric_ids": {
             "type": "array",
@@ -65,7 +90,7 @@ COMPARE_PERIODS_PARAMETERS: dict[str, Any] = {
             "description": "过滤条件数组，元素含 field/op/value；两期必须一致",
         },
     },
-    "required": ["base_period", "current_period", "metric_ids"],
+    "required": ["current_period", "metric_ids"],
 }
 
 GET_RECORDS_PARAMETERS: dict[str, Any] = {
@@ -121,6 +146,20 @@ class PeriodComparison:
             return None
         return self.current_value / self.base_value
 
+    @property
+    def growth_rate(self) -> float | None:
+        """增长率 (current − base) / base。
+
+        **基期为 0 → None（null）**，不可比/缺值也 None —— 不算假增长率。
+        """
+        if not self.comparable:
+            return None
+        if self.base_value is None or self.current_value is None:
+            return None
+        if self.base_value == 0:
+            return None
+        return (self.current_value - self.base_value) / self.base_value
+
     def as_dict(self) -> dict[str, Any]:
         return {
             "metric_id": self.metric_id,
@@ -133,6 +172,7 @@ class PeriodComparison:
             "blocked_reason": self.blocked_reason,
             "delta": self.delta,
             "ratio": self.ratio,
+            "growth_rate": self.growth_rate,
         }
 
 
@@ -146,6 +186,11 @@ class ComparisonResult:
     drift_warnings: tuple[DriftWarning, ...] = ()
     comparable: bool = True
     blocked_reason: str = ""
+    # M0 C02：基期语义、服务端实际使用的两期区间与可比理由。
+    period_mode: str = ""
+    base_period: dict[str, str] | None = None
+    current_period: dict[str, str] | None = None
+    comparability_reason: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -153,6 +198,10 @@ class ComparisonResult:
             "current_result_id": self.current_result_id,
             "comparable": self.comparable,
             "blocked_reason": self.blocked_reason,
+            "period_mode": self.period_mode,
+            "base_period": self.base_period,
+            "current_period": self.current_period,
+            "comparability_reason": self.comparability_reason,
             "comparisons": [c.as_dict() for c in self.comparisons],
             "drift_warnings": [w.summary() for w in self.drift_warnings],
         }
@@ -179,13 +228,16 @@ def metric_key_for(total_key: str, metric_ids: Sequence[str]) -> str | None:
     return None
 
 
-def _period_span(period: dict[str, Any]) -> tuple[str, str] | None:
-    """Normalize a period dict into a (start, end) pair."""
-    start = str(period.get("start") or "").strip()
-    end = str(period.get("end") or "").strip()
-    if not start or not end:
+def _period_span(period: dict[str, Any] | None) -> PeriodSpan | None:
+    """Normalize a period dict into a PeriodSpan ([start, end) ISO dates)."""
+    if not period:
         return None
-    return start, end
+    if not str(period.get("start") or "").strip() or not str(period.get("end") or "").strip():
+        return None
+    try:
+        return PeriodSpan.from_dict(period)
+    except ComparabilityError:
+        return None
 
 
 def _comparable_shape(
@@ -226,11 +278,13 @@ def make_compare_periods_tool(
     store: dict[str, AnalysisResult] = results if results is not None else {}
 
     def compare_periods(
-        base_period: dict[str, Any],
-        current_period: dict[str, Any],
-        metric_ids: list[str],
+        base_period: dict[str, Any] | None = None,
+        current_period: dict[str, Any] | None = None,
+        metric_ids: list[str] | None = None,
         group_by: list[str] | None = None,
         filters: list[dict[str, Any]] | None = None,
+        period_mode: str = "natural_month",
+        remedy: str | None = None,
     ) -> dict[str, Any]:
         authorize(ctx.identity, "run_analysis")
 
@@ -238,13 +292,18 @@ def make_compare_periods_tool(
             {"group_by": group_by or [], "filters": filters or []},
             {"group_by": group_by or [], "filters": filters or []},
         )
-        base_span = _period_span(base_period)
+        if period_mode not in PERIOD_MODES:
+            return {
+                "ok": False,
+                "code": "INVALID_PERIOD_MODE",
+                "message": f"未知 period_mode={period_mode!r}，只支持 {PERIOD_MODES}",
+            }
         current_span = _period_span(current_period)
-        if base_span is None or current_span is None:
+        if current_span is None:
             return {
                 "ok": False,
                 "code": "INVALID_PERIOD",
-                "message": "两期都必须给出 start 与 end",
+                "message": "本期必须给出 start 与 end",
             }
         if not metric_ids:
             return {
@@ -252,20 +311,66 @@ def make_compare_periods_tool(
                 "code": "NO_METRICS",
                 "message": "至少要给一个指标 ID",
             }
+        # 基期缺省 → **服务端推导**（natural_month=前一完整自然月，
+        # 绝不是「上一期减 30 天」；equal_length=等长窗口）。
+        try:
+            derived_span = resolve_base_period(current_span, period_mode)
+        except ComparabilityError as exc:
+            return {"ok": False, "code": exc.code, "message": exc.message}
+        base_span = _period_span(base_period) if base_period else derived_span
+        if base_span is None:
+            return {
+                "ok": False,
+                "code": "INVALID_PERIOD",
+                "message": "基期必须给出 start 与 end，或省略由服务端推导",
+            }
+        if period_mode == "natural_month" and not (
+            base_span.is_complete_natural_month and current_span.is_complete_natural_month
+        ):
+            return {
+                "ok": False,
+                "code": "PERIOD_NOT_COMPARABLE",
+                "message": (
+                    f"natural_month 要求完整自然月：基期 "
+                    f"{base_span.start}~{base_span.end}、本期 "
+                    f"{current_span.start}~{current_span.end}"
+                    f"（本期前一完整自然月应为 {derived_span.start}~{derived_span.end}）"
+                ),
+            }
+        if period_mode == "equal_length" and base_span.days != current_span.days:
+            return {
+                "ok": False,
+                "code": "PERIOD_NOT_COMPARABLE",
+                "message": (
+                    f"equal_length 要求两期等长：基期 {base_span.days} 天、"
+                    f"本期 {current_span.days} 天（等长基期应为 "
+                    f"{derived_span.start}~{derived_span.end}）"
+                ),
+            }
         if base_span == current_span:
             return {
                 "ok": False,
                 "code": "SAME_PERIOD",
                 "message": "基期与当期是同一区间，不构成对比",
             }
+        remedy_info: dict[str, Any] | None = None
+        forced_block = ""
+        if remedy:
+            try:
+                remedy_info = remedy_status(remedy)
+            except ComparabilityError as exc:
+                return {"ok": False, "code": exc.code, "message": exc.message}
+            if not remedy_info["supported"]:
+                # 用户选了未实现的重算 → 明确不支持，也绝不给裸差值。
+                forced_block = remedy_info["reason"]
 
-        def _run(span: tuple[str, str]) -> AnalysisResult:
+        def _run(span: PeriodSpan) -> AnalysisResult:
             spec = {
                 "metric_ids": list(metric_ids),
                 "period": {
-                    "start": span[0],
-                    "end": span[1],
-                    "tz": base_period.get("tz") or "Asia/Shanghai",
+                    "start": span.start.isoformat(),
+                    "end": span.end.isoformat(),
+                    "tz": (base_period or current_period or {}).get("tz") or "Asia/Shanghai",
                 },
                 "group_by": list(group_by or []),
                 "filters": list(filters or []),
@@ -339,16 +444,32 @@ def make_compare_periods_tool(
                         current_value=current_value,
                         base_version=base_version,
                         current_version=current_version,
+                        comparable=not forced_block,
+                        blocked_reason=forced_block,
                     )
                 )
 
+        if forced_block and not blocked_reason:
+            blocked_reason = forced_block
+        comparability_reason = _comparability_reason(
+            period_mode=period_mode,
+            base_span=base_span,
+            current_span=current_span,
+            derived=base_period is None,
+            drift=bool(warnings),
+            forced_block=forced_block,
+        )
         result = ComparisonResult(
             base_result_id=base_result.result_id,
             current_result_id=current_result.result_id,
             comparisons=tuple(comparisons),
             drift_warnings=tuple(warnings),
-            comparable=not warnings,
+            comparable=not warnings and not forced_block,
             blocked_reason=blocked_reason,
+            period_mode=period_mode,
+            base_period=base_span.as_dict(),
+            current_period=current_span.as_dict(),
+            comparability_reason=comparability_reason,
         )
         return {
             "ok": True,
@@ -357,6 +478,11 @@ def make_compare_periods_tool(
             "current_result_id": result.current_result_id,
             "comparable": result.comparable,
             "blocked_reason": result.blocked_reason,
+            "period_mode": result.period_mode,
+            "base_period": result.base_period,
+            "current_period": result.current_period,
+            "comparability_reason": result.comparability_reason,
+            "remedy": remedy_info,
             "comparisons": [c.as_dict() for c in result.comparisons],
             "drift_warnings": [w.summary() for w in result.drift_warnings],
             "record_refs": sorted(
@@ -365,6 +491,38 @@ def make_compare_periods_tool(
         }
 
     return compare_periods
+
+
+def _comparability_reason(
+    *,
+    period_mode: str,
+    base_span: PeriodSpan,
+    current_span: PeriodSpan,
+    derived: bool,
+    drift: bool,
+    forced_block: str,
+) -> str:
+    """可比理由（M0 C02）：写进结构化契约，供答案卡直接引用。"""
+    if period_mode == "natural_month":
+        span_note = (
+            f"基期 {base_span.start}~{base_span.end} 与本期 "
+            f"{current_span.start}~{current_span.end} 均为完整自然月"
+        )
+    else:
+        span_note = (
+            f"基期 {base_span.start}~{base_span.end} 与本期 "
+            f"{current_span.start}~{current_span.end} 等长（{current_span.days} 天）"
+        )
+    if derived:
+        span_note += "（基期由服务端推导）"
+    parts = [f"period_mode={period_mode}", span_note]
+    if drift:
+        parts.append("存在口径版本不一致的指标，不出裸差值")
+    else:
+        parts.append("两期口径版本一致")
+    if forced_block:
+        parts.append(forced_block)
+    return "；".join(parts)
 
 
 def _metric_name(catalog: MetricCatalog, metric_id: str) -> str:

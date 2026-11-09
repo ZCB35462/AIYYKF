@@ -78,6 +78,8 @@ def test_analysis_query_requires_auth(tmp_path: Path) -> None:
 
 
 def test_analysis_change_hint_endpoint(tmp_path: Path) -> None:
+    """C02 起 /change-hint 由服务端按结构化事实**重算**可比性，不信任客户端
+    「可比」标志：只发标志、不发事实 → 无法核验，不得返回 hit（fail-closed）。"""
     client, _ = _client(tmp_path)
     csrf = _login(client)
     r = client.post(
@@ -92,6 +94,49 @@ def test_analysis_change_hint_endpoint(tmp_path: Path) -> None:
                 "same_snapshot": True,
                 "complete_periods": True,
                 "quality_ok": True,
+            },
+        },
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["state"] != "hit"  # 伪造「可比」不再生效
+    assert r.json()["delta_cents"] is None
+
+
+def test_change_hint_with_server_verifiable_facts_hits(tmp_path: Path) -> None:
+    """补齐服务端可核验的两期事实（区间/版本/单位/币种）→ 正常给变化提示，
+    证明服务端重算不是一刀切拒绝。"""
+    client, _ = _client(tmp_path)
+    csrf = _login(client)
+    r = client.post(
+        "/api/analysis/change-hint",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "base_cents": 100000,
+            "current_cents": 80000,
+            # 即使给了也只是客户端声明；服务端结论只认下面的结构化事实
+            "comparability": {
+                "same_scope": True,
+                "same_metric": True,
+                "same_snapshot": True,
+                "complete_periods": True,
+                "quality_ok": True,
+            },
+            "period_mode": "natural_month",
+            "base": {
+                "cents": 100000,
+                "period": {"start": "2026-01-01", "end": "2026-02-01"},
+                "metric_ids": ["M01"],
+                "version": "1.0.0",
+                "unit": "cent",
+                "currency": "CNY",
+            },
+            "current": {
+                "cents": 80000,
+                "period": {"start": "2026-02-01", "end": "2026-03-01"},
+                "metric_ids": ["M01"],
+                "version": "1.0.0",
+                "unit": "cent",
+                "currency": "CNY",
             },
         },
     )
