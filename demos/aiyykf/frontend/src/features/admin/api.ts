@@ -69,6 +69,117 @@ async function apiSend<T>(method: string, path: string, csrf: string, payload: u
   return body as T;
 }
 
+export async function apiPatch<T>(path: string, csrf: string, payload: unknown): Promise<T> {
+  return apiSend<T>("PATCH", path, csrf, payload);
+}
+
+// --- M1 V01/V02：语义模型资产与发布闭环 ---
+
+export type ModelValidation = { state: string; blocking_reasons: string[] };
+
+export type SemanticModelEntry = {
+  model_id: string;
+  business_name: string;
+  version: string;
+  status: "published" | "candidate" | "failed";
+  owner: string;
+  metrics: string[];
+  dimensions: string[];
+  dm_source_summary: string;
+  dm_views?: string[];
+  watermark: string;
+  candidate_hash: string;
+  active_hash: string;
+  affected_metrics: string[];
+  consumers: string[];
+  validation: ModelValidation;
+};
+
+export type ModelPreview = {
+  available: boolean;
+  reason?: string;
+  source_view?: string;
+  rows?: Record<string, unknown>[];
+  truncated?: boolean;
+  row_limit?: number;
+};
+
+export type ModelDetailView = {
+  model_id: string;
+  groups: Record<string, Record<string, unknown>>;
+  preview: ModelPreview;
+};
+
+export type CandidateSaveResult = {
+  candidate_hash: string;
+  revision: number;
+  effective: boolean;
+  note?: string;
+};
+
+export type ValidateVerdict = {
+  ok: boolean;
+  candidate_hash: string;
+  blocking_reasons: string[];
+  affected_metrics: string[];
+  consumers: string[];
+  validation: ModelValidation;
+};
+
+export async function fetchSemanticModels(
+  csrf: string
+): Promise<{ models: SemanticModelEntry[] }> {
+  return apiGet<{ models: SemanticModelEntry[] }>(
+    "/api/admin/config/semantic-models",
+    csrf
+  );
+}
+
+export async function fetchSemanticModel(
+  modelId: string,
+  csrf: string
+): Promise<ModelDetailView> {
+  return apiGet<ModelDetailView>(
+    `/api/admin/config/semantic-models/${encodeURIComponent(modelId)}`,
+    csrf
+  );
+}
+
+export async function saveModelCandidate(
+  modelId: string,
+  csrf: string,
+  payload: { expected_revision: number; changes: Record<string, unknown> }
+): Promise<CandidateSaveResult> {
+  return apiPatch<CandidateSaveResult>(
+    `/api/admin/config/semantic-models/${encodeURIComponent(modelId)}/candidate`,
+    csrf,
+    payload
+  );
+}
+
+export async function validateModelCandidate(
+  modelId: string,
+  csrf: string,
+  candidateHash: string
+): Promise<ValidateVerdict> {
+  return apiPost<ValidateVerdict>(
+    `/api/admin/config/semantic-models/${encodeURIComponent(modelId)}/validate`,
+    csrf,
+    { candidate_hash: candidateHash }
+  );
+}
+
+export async function rollbackSemanticModel(
+  csrf: string,
+  expectedBaseRevision: number
+): Promise<{ ok: boolean; release: ReleaseViewLike | null; recheck: { ok: boolean; blocking_reasons: string[] } }> {
+  return apiPost(`/api/admin/config/semantic-model/rollback`, csrf, {
+    expected_base_revision: expectedBaseRevision,
+  });
+}
+
+type ReleaseViewLike = { release_id: string; candidate_hash: string; revision: number };
+
 export async function fetchHealthLive(): Promise<{ status: string }> {
   const r = await fetch(`${API}/health/live`, { credentials: "include" });
   return (await r.json()) as { status: string };

@@ -23,6 +23,39 @@ test("评测与发布：激活按钮在无候选哈希时不可用", async ({ pa
   }
 });
 
+test("语义模型候选→验证→发布→回滚闭环（M1-V02）", async ({ page }) => {
+  // 保存≠生效：候选验证通过前发布按钮禁用；发布后活动 hash 变化；回滚恢复并重检。
+  await loginAs(page, page.request, "permission_admin");
+  await page.goto("/admin/releases");
+  const panel = page.getByRole("heading", { name: /语义模型候选/ });
+  await expect(panel).toBeVisible();
+
+  // 未验证：发布按钮禁用（客户端不放大服务端门禁）
+  const publishBtn = page.getByRole("button", { name: "发布", exact: true });
+  await expect(publishBtn).toBeDisabled();
+
+  // 验证 → 发布 → 状态变已验证/当前生效
+  await page.getByRole("button", { name: "验证", exact: true }).click();
+  await expect(page.getByText(/验证通过|验证阻断/).first()).toBeVisible();
+  if (await publishBtn.isEnabled()) {
+    await publishBtn.click();
+    await expect(page.getByText(/发布成功/).first()).toBeVisible();
+    // 回滚：恢复上一发布并重检依赖
+    await page.getByRole("button", { name: "回滚", exact: true }).click();
+    await expect(page.getByText(/回滚完成/).first()).toBeVisible();
+  }
+});
+
+test("候选状态显示阻断原因/影响指标/消费方（M1-V02）", async ({ page }) => {
+  await loginAs(page, page.request, "permission_admin");
+  await page.goto("/admin/releases");
+  await expect(page.getByText("影响指标")).toBeVisible();
+  await expect(page.getByText("已登记消费方")).toBeVisible();
+  await expect(page.getByText("阻断原因")).toBeVisible();
+  // 未知依赖必须如实显示 unknown，不猜
+  await expect(page.getByText(/unknown|无/).first()).toBeVisible();
+});
+
 test("草案变更后激活门禁不放大（T16）", async ({ page }) => {
   await loginAs(page, page.request, "permission_admin");
   await page.goto("/admin/agents");

@@ -1,6 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Badge, type BadgeTone } from "../../app/Badge";
-import { apiGet, apiPost, ApiError } from "./api";
+import {
+  apiGet,
+  apiPost,
+  ApiError,
+  fetchSemanticModels,
+  rollbackSemanticModel,
+  saveModelCandidate,
+  validateModelCandidate,
+  type SemanticModelEntry,
+  type ValidateVerdict,
+} from "./api";
 
 type ReleaseView = {
   release_id: string;
@@ -130,6 +140,171 @@ function ReleaseListItem({
         </span>
       </button>
     </li>
+  );
+}
+
+/** M1 V02：语义模型候选 → 验证 → 发布 → 回滚（保存≠生效）。 */
+function ModelCandidatePanel({ csrf }: { csrf: string }) {
+  const [entry, setEntry] = useState<SemanticModelEntry | null>(null);
+  const [verdict, setVerdict] = useState<ValidateVerdict | null>(null);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [expectedRevision, setExpectedRevision] = useState(1);
+
+  const refresh = useCallback(async () => {
+    try {
+      const body = await fetchSemanticModels(csrf);
+      setEntry(body.models[0] || null);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : String(e));
+    }
+  }, [csrf]);
+
+  useEffect(() => {
+    if (csrf) void refresh();
+  }, [csrf, refresh]);
+
+  const validationState = entry?.validation?.state || "pending";
+  const stateLabel =
+    validationState === "validated"
+      ? "已验证（可发布）"
+      : validationState === "failed"
+        ? "验证阻断"
+        : "待验证";
+
+  const onValidate = useCallback(async () => {
+    if (!entry) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const v = await validateModelCandidate(entry.model_id, csrf, entry.candidate_hash);
+      setVerdict(v);
+      setMsg(v.ok ? "验证通过，可发布" : "验证阻断");
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [entry, csrf, refresh]);
+
+  const onPublish = useCallback(async () => {
+    if (!entry) return;
+    setBusy(true);
+    setErr("");
+    try {
+      await apiPost("/api/admin/config/semantic-model/publish", csrf, {
+        candidate_hash: entry.candidate_hash,
+        expected_base_revision: expectedRevision,
+      });
+      setMsg("发布成功：下一请求按新活动 hash 执行");
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [entry, csrf, expectedRevision, refresh]);
+
+  const onRollback = useCallback(async () => {
+    setBusy(true);
+    setErr("");
+    try {
+      const body = await rollbackSemanticModel(csrf, expectedRevision);
+      setMsg(
+        body.recheck.ok
+          ? "回滚完成，依赖重检通过"
+          : `回滚完成，但依赖重检阻断：${body.recheck.blocking_reasons.join("；")}`
+      );
+      await refresh();
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }, [csrf, expectedRevision, refresh]);
+
+  return (
+    <div className="panel" style={{ marginBottom: 16 }}>
+      <h3 style={{ marginTop: 0 }}>
+        语义模型候选{" "}
+        <Badge tone={validationState === "validated" ? "hit" : "warn"}>{stateLabel}</Badge>
+      </h3>
+      {entry ? (
+        <dl className="kv">
+          <dt>业务模型</dt>
+          <dd>
+            {entry.business_name} <code style={{ fontSize: 12 }}>{entry.version}</code>
+          </dd>
+          <dt>候选哈希</dt>
+          <dd>
+            <code style={{ fontSize: 12 }}>{entry.candidate_hash.slice(0, 12)}…</code>
+            {entry.status === "published" ? <Badge tone="hit">当前生效</Badge> : null}
+          </dd>
+          <dt>影响指标</dt>
+          <dd>{entry.affected_metrics.join("、") || "unknown"}</dd>
+          <dt>已登记消费方</dt>
+          <dd>{entry.consumers.join("、") || "unknown"}</dd>
+          <dt>阻断原因</dt>
+          <dd>
+            {(verdict?.blocking_reasons || entry.validation?.blocking_reasons || []).length
+              ? (verdict?.blocking_reasons || entry.validation?.blocking_reasons || []).join("；")
+              : "无"}
+          </dd>
+        </dl>
+      ) : (
+        <p className="muted">暂无候选。</p>
+      )}
+      <div className="form-row" style={{ marginTop: 8 }}>
+        <label htmlFor="model-expected-rev">预期修订号</label>
+        <input
+          id="model-expected-rev"
+          value={String(expectedRevision)}
+          onChange={(e) => setExpectedRevision(Number(e.target.value) || 0)}
+          style={{ width: 80 }}
+        />
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={!entry || busy}
+          onClick={() => void onValidate()}
+          title="绑定候选 hash/DM 定义/口径做独立核对"
+        >
+          验证
+        </button>
+        <button
+          type="button"
+          disabled={!entry || busy || validationState !== "validated"}
+          onClick={() => void onPublish()}
+          title="未验证的候选不能发布（服务端门禁）"
+        >
+          发布
+        </button>
+        <button
+          type="button"
+          className="btn-secondary"
+          disabled={busy}
+          onClick={() => void onRollback()}
+          title="回滚并重检源/权限/依赖"
+        >
+          回滚
+        </button>
+      </div>
+      {msg ? (
+        <p className="note-info" role="status" style={{ margin: "8px 0 0" }}>
+          {msg}
+        </p>
+      ) : null}
+      {err ? (
+        <p className="note" role="alert" style={{ margin: "8px 0 0" }}>
+          {err}
+        </p>
+      ) : null}
+      <p className="hint" style={{ margin: "8px 0 0" }}>
+        保存≠生效：候选需验证通过并显式发布才影响新请求；并发保存按修订号 409 冲突。
+      </p>
+    </div>
   );
 }
 
@@ -819,8 +994,9 @@ export function ReleasesPage({ csrf, user }: Props) {
           </div>
         </div>
 
-        {/* 右：兼容检查 + 发布须知 */}
+        {/* 右：语义模型候选 + 兼容检查 + 发布须知 */}
         <div>
+          {csrf ? <ModelCandidatePanel csrf={csrf} /> : null}
           <div className="panel">
             <h3 style={{ marginTop: 0 }}>兼容检查</h3>
             <dl className="kv">

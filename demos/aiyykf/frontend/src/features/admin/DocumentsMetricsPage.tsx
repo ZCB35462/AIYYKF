@@ -1,7 +1,74 @@
 // 后台·资料与口径（效果图 10-documents-metrics）：指标、制度与索引资产按版本核验。
 // 资产管理接口尚未接入，本页为设计示例布局（虚构制度示例），不发起写操作。
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import {
+  ApiError,
+  fetchSemanticModel,
+  fetchSemanticModels,
+  type ModelDetailView,
+  type SemanticModelEntry,
+} from "./api";
+
+// --- M1 V01：语义模型视图（真实数据；纯函数便于单测） -------------------
+
+export function modelStatusText(status: string): string {
+  return status === "published"
+    ? "已发布"
+    : status === "failed"
+      ? "验证阻断"
+      : "待发布";
+}
+
+export type ModelRowView = {
+  model_id: string;
+  business_name: string;
+  version: string;
+  status: string;
+  status_text: string;
+  watermark: string;
+};
+
+export function buildModelView(
+  models: SemanticModelEntry[] | null,
+  error: string,
+  loading: boolean
+): { kind: "loading" | "empty" | "error" | "ready"; rows: ModelRowView[] } {
+  if (loading) return { kind: "loading", rows: [] };
+  if (error) return { kind: "error", rows: [] };
+  if (!models) return { kind: "loading", rows: [] };
+  if (models.length === 0) return { kind: "empty", rows: [] };
+  return {
+    kind: "ready",
+    rows: models.map((m) => ({
+      model_id: m.model_id,
+      business_name: m.business_name,
+      version: m.version,
+      status: m.status,
+      status_text: modelStatusText(m.status),
+      watermark: m.watermark === "unknown" ? "未知（未核验）" : m.watermark,
+    })),
+  };
+}
+
+const GROUP_TITLES = ["基础字段", "指标维度", "质量来源", "验证发布"] as const;
+
+export function buildModelGroups(
+  detail: ModelDetailView | null
+): { title: string; fields: [string, string][] }[] {
+  return GROUP_TITLES.map((title) => {
+    const raw = (detail?.groups || {})[title] || {};
+    const fields = Object.entries(raw).map(([k, v]) => [
+      k,
+      v == null || v === ""
+        ? "unknown"
+        : typeof v === "object"
+          ? JSON.stringify(v)
+          : String(v),
+    ]) as [string, string][];
+    return { title, fields };
+  });
+}
 
 type TabId = "metrics" | "documents" | "indexing";
 
@@ -102,12 +169,8 @@ const DOCS: DocRow[] = [
   },
 ];
 
-const METRICS = [
-  { id: "M01", formula: "支付金额＝当期支付流水合计", tone: "hit" as const, status: "生效(示例)" },
-  { id: "M02", formula: "成功退款＝当期退款成功合计", tone: "hit" as const, status: "生效(示例)" },
-  { id: "M03", formula: "期间净收款＝当期支付−当期成功退款", tone: "hit" as const, status: "生效(示例)" },
-  { id: "M04", formula: "期末可售库存＝时点量", tone: "neutral" as const, status: "示例" },
-];
+// M1 V01：指标数据来自 /api/admin/config/semantic-models（真实语义模型），
+// 不再维护静态「(示例)」假指标。
 
 const CHUNK_PROFILES = [
   {
@@ -132,6 +195,59 @@ export function DocumentsMetricsPage() {
   const [drawerTab, setDrawerTab] = useState<"原文预览" | "适用条件" | "阅读范围">(
     "原文预览"
   );
+  // M1 V01：语义模型真实数据（GET 只读，凭会话 Cookie 鉴权）
+  const [models, setModels] = useState<SemanticModelEntry[] | null>(null);
+  const [modelErr, setModelErr] = useState("");
+  const [modelLoading, setModelLoading] = useState(false);
+  const [detail, setDetail] = useState<ModelDetailView | null>(null);
+  const [detailErr, setDetailErr] = useState("");
+
+  useEffect(() => {
+    if (tab !== "metrics") return;
+    let alive = true;
+    setModelLoading(true);
+    setModelErr("");
+    fetchSemanticModels("")
+      .then((body) => {
+        if (alive) setModels(body.models);
+      })
+      .catch((e) => {
+        if (alive) {
+          setModels(null);
+          setModelErr(e instanceof ApiError ? e.message : String(e));
+        }
+      })
+      .finally(() => {
+        if (alive) setModelLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab]);
+
+  const modelView = buildModelView(models, modelErr, modelLoading);
+
+  const firstModelId = modelView.rows[0]?.model_id || "";
+  useEffect(() => {
+    if (tab !== "metrics" || !firstModelId) {
+      return;
+    }
+    let alive = true;
+    setDetailErr("");
+    fetchSemanticModel(firstModelId, "")
+      .then((body) => {
+        if (alive) setDetail(body);
+      })
+      .catch((e) => {
+        if (alive) {
+          setDetail(null);
+          setDetailErr(e instanceof ApiError ? e.message : String(e));
+        }
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, firstModelId]);
 
   const rows = DOCS.filter((d) => d.category === category)
     .filter((d) =>
@@ -334,31 +450,121 @@ export function DocumentsMetricsPage() {
       ) : null}
 
       {tab === "metrics" ? (
-        <div className="panel">
-          <h3>指标词典</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>指标</th>
-                <th>口径</th>
-                <th>状态</th>
-              </tr>
-            </thead>
-            <tbody>
-              {METRICS.map((m) => (
-                <tr key={m.id}>
-                  <td>
-                    <code>{m.id}</code>
-                  </td>
-                  <td>{m.formula}</td>
-                  <td>
-                    <span className={`badge badge-${m.tone}`}>{m.status}</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="hint">口径变更走候选与发布流程，不在词典内直接改数。</p>
+        <div style={{ display: "grid", gap: 16 }}>
+          <div className="panel">
+            <h3>语义模型资产</h3>
+            {modelView.kind === "loading" ? (
+              <div className="state-loading">
+                <span className="dot" />
+                正在加载语义模型…
+              </div>
+            ) : null}
+            {modelView.kind === "error" ? (
+              <p className="note" role="alert">
+                加载失败：{modelErr}
+              </p>
+            ) : null}
+            {modelView.kind === "empty" ? (
+              <div className="state-empty">暂无已登记的语义模型。</div>
+            ) : null}
+            {modelView.kind === "ready" ? (
+              <table>
+                <thead>
+                  <tr>
+                    <th>业务模型</th>
+                    <th>版本</th>
+                    <th>状态</th>
+                    <th>数据水位</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {modelView.rows.map((m) => (
+                    <tr key={m.model_id}>
+                      <td>{m.business_name}</td>
+                      <td>
+                        <code>{m.version}</code>
+                      </td>
+                      <td>
+                        <span
+                          className={`badge badge-${
+                            m.status === "published"
+                              ? "hit"
+                              : m.status === "failed"
+                                ? "danger"
+                                : "warn"
+                          }`}
+                        >
+                          {m.status_text}
+                        </span>
+                      </td>
+                      <td>{m.watermark}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : null}
+            <p className="hint">数据来自语义模型注册与发布链（真实状态）。</p>
+          </div>
+
+          {detailErr ? (
+            <p className="note" role="alert">
+              详情加载失败：{detailErr}
+            </p>
+          ) : null}
+          {detail ? (
+            <div className="panel">
+              <h3>模型详情</h3>
+              <div
+                style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
+              >
+                {buildModelGroups(detail).map((g) => (
+                  <div key={g.title}>
+                    <h5 style={{ marginTop: 0 }}>{g.title}</h5>
+                    <dl className="kv">
+                      {g.fields.map(([k, v]) => (
+                        <React.Fragment key={k}>
+                          <dt>{k}</dt>
+                          <dd>{v}</dd>
+                        </React.Fragment>
+                      ))}
+                    </dl>
+                  </div>
+                ))}
+              </div>
+              <h5 style={{ marginTop: 12 }}>授权只读预览（≤20 行）</h5>
+              {detail.preview.available ? (
+                <>
+                  <table>
+                    <thead>
+                      <tr>
+                        {(detail.preview.rows?.[0]
+                          ? Object.keys(detail.preview.rows[0])
+                          : []
+                        ).map((c) => (
+                          <th key={c}>{c}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(detail.preview.rows || []).map((row, i) => (
+                        <tr key={i}>
+                          {Object.keys(detail.preview.rows?.[0] || {}).map((c) => (
+                            <td key={c}>{String((row as Record<string, unknown>)[c])}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="hint">
+                    源：{detail.preview.source_view}（上限 {detail.preview.row_limit} 行
+                    {detail.preview.truncated ? "，已截断" : ""}；按数据范围过滤）
+                  </p>
+                </>
+              ) : (
+                <p className="muted">预览不可用：{detail.preview.reason || "无权限"}</p>
+              )}
+            </div>
+          ) : null}
         </div>
       ) : null}
 
