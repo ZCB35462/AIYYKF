@@ -2,7 +2,7 @@
 
 > 用途：面试官或验收人按图索骥核对「说到的有没有落盘」。  
 > 原则：**可点击、可复跑、不夸大**。占位项显式标注 `PENDING`。  
-> 生成：T24-interview-demo；**刷新：2026-11-08**（测试基线 **1578 passed** / 前端 **117 vitest**，轨迹 **6** 份）。  
+> 生成：T24-interview-demo；**刷新：2026-11-10**（当前基线引用 `docs/FACTS.json`：后端 **1893 collected / 1891 passed / 2 failed**（2 条 test_data_worker 环境性）/ 前端 **166 passed / 20 文件**）。历史（2026-11-08）：1578 passed / 117 vitest，轨迹 6 份。**当前数字以 docs/FACTS.json 为准。**  
 > **本文所有数字都是实跑出来的**，不是抄来的 —— 复核方式见每节的「怎么复跑」。  
 > 验收总表：[`acceptance-matrix.md`](./acceptance-matrix.md)。
 
@@ -12,10 +12,14 @@
 
 | 证据类别 | 状态 | 入口 |
 |----------|------|------|
-| 确定性测试（后端） | ✅ **1578 tests passed**（2026-11-08 实跑，272.20s；A18 拒答理由透传后） | `demos/aiyykf/backend/` → `pytest -q` |
-| 确定性测试（前端） | ✅ **117 vitest passed**（17 文件） | `demos/aiyykf/frontend/` → `npm test -- --run` |
-| 交付自检（T18） | ✅ **OK 14 / PENDING 3 / MISSING 0** | `demos/aiyykf/scripts/verify-delivery.ps1` |
+| 确定性测试（后端） | ✅ **1893 collected / 1891 passed / 2 failed**（2026-11-09 实跑，581.31s；2 条 test_data_worker 环境性；历史 2026-11-08：1578/1578，272.20s） | `demos/aiyykf/backend/` → `pytest -q`；数字以 `docs/FACTS.json` 为准 |
+| 确定性测试（前端） | ✅ **166 vitest passed**（20 文件；历史 2026-11-08：117/17） | `demos/aiyykf/frontend/` → `npm test -- --run` |
+| 交付自检（T18） | ✅ **OK 13 / PENDING 4 / MISSING 0**（2026-11-09 实跑；历史 2026-11-08 口径 14/3/0） | `demos/aiyykf/scripts/verify-delivery.ps1`（基线读 `docs/FACTS.json`） |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
+| 阶段验收 D0（治理维度/DM 消费视图） | ✅ | [`reports/d0/acceptance.md`](./d0/acceptance.md) |
+| 阶段验收 M0（可信计算/评测证据） | ✅ | [`reports/m0/acceptance.md`](./m0/acceptance.md) |
+| 阶段验收 M1（语义资产/双 DM 闭环） | ✅ | [`reports/m1/acceptance.md`](./m1/acceptance.md) |
+| 阶段验收 M2（对账/知识运营/Prompt） | ✅ | [`reports/m2/acceptance.md`](./m2/acceptance.md) |
 | 独立 oracle 对账 | ✅ | `backend/tests/test_oracle.py`（不 import generator/compiler） |
 | 环境探针 | ✅ 有落盘 | `demos/aiyykf/reports/environment.json` |
 | 真模型 roundtrip | ✅ 有记录 | 同上 `model_probe`；`scripts/probe-model.ps1` |
@@ -42,9 +46,9 @@
 
 | 项 | 值 |
 |----|-----|
-| 后端收集/通过用例 | **1578 passed**（`pytest -q`，2026-11-08 实跑，272.20s） |
-| 前端用例 | **117 passed / 17 文件**（`npm test -- --run`，2026-11-08 实跑） |
-| 后端测试文件数 | 90 个（`backend/tests/`） |
+| 后端收集/通过用例 | **1893 collected / 1891 passed / 2 failed**（`pytest -q`，2026-11-09 实跑，581.31s；2 条环境性；历史 2026-11-08：1578 passed，272.20s） |
+| 前端用例 | **166 passed / 20 文件**（`npm test -- --run`，2026-11-09 实跑；历史 2026-11-08：117/17） |
+| 后端测试文件数 | 152 个（`backend/tests/`，2026-11-09 实测；历史 90 个） |
 | 里程碑 | 169（T17）→ 175（T24）→ 178（T13 fix）→ 258（S01-S10）→ 300（T19 +42）→ 548 → 589（T31）→ 614（T44）→ 979（T36）→ 1042（T34 + T53 复核）→ **1068**（2026-11-08：分层加工门禁 +7 / 线程安全 +4 / 摘要恒为合法 JSON +15）→ **1073**（2026-11-08：API 层摘要 JSON 契约 +5）→ **1099**（2026-11-08，A8：策略文件变成真控件 +26）→ **1485**（2026-11-08，A9：补齐计划点名的 11 个测试文件 + 按实际模块名补的 8 个，共 +386）→ **1486**（2026-11-08，A13：运行层数字接地闸门）→ **1505**（2026-11-08，A14 偏好开关竞态 + A15 截断闸门 + A10 worker，共 +19） |
 | 一键脚本 | `demos/aiyykf/scripts/acceptance-smoke.ps1`（可选探针/构建） |
 | 纯回归脚本 | `demos/aiyykf/scripts/verify-core.ps1` |
@@ -55,10 +59,10 @@
 
 ```bash
 cd demos/aiyykf/backend
-PYTHONPATH=src python -m pytest -q          # 期望 1578 passed
+PYTHONPATH=src python -m pytest -q          # 期望 1893 collected / 1891 passed / 2 failed（2 条环境性；以 docs/FACTS.json 为准）
 
 cd ../frontend
-npm test -- --run                            # 期望 117 passed (17 files)
+npm test -- --run                            # 期望 166 passed (20 files)
 npm run build                                # tsc -b && vite build
 
 cd ..
