@@ -19,8 +19,13 @@ test("probe ask network", async ({ page }) => {
   await loginAs(page, page.request, "ops_east");
   await page.goto("/analysis");
   await page.getByRole("textbox", { name: "业务问题" }).fill("2月支付金额是多少？");
+  // 条件等待：先挂 ask 响应监听再点击，等「回答完成」（显式 90s），替代盲等 8s
+  const askResp = page.waitForResponse(
+    (r) => r.url().includes("/api/analysis/") && r.request().method() === "POST",
+    { timeout: 90_000 }
+  );
   await page.getByRole("button", { name: "提问" }).click();
-  await page.waitForTimeout(8000);
+  await askResp;
   console.log("RESPONSES:", JSON.stringify(responses, null, 1));
   console.log("bubbles:", await page.locator(".chat-bubble-user").count());
 });
@@ -43,8 +48,21 @@ test("probe ask blocks share one run_id", async ({ page }) => {
   await loginAs(page, page.request, "ops_east");
   await page.goto("/analysis");
   await page.getByRole("textbox", { name: "业务问题" }).fill("2月支付金额是多少？");
+  // 条件等待：先挂 ask 响应监听再点击，替代盲等 8s ——
+  // ① 等 ask 响应到达（显式 90s）；② 等响应收集器完成 JSON 解析（有界 15s）；
+  // ③ 结果卡若在场则等其渲染（模型直答无卡时按原语义跳过 DOM 卡断言）。
+  const askResp = page.waitForResponse(
+    (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+    { timeout: 90_000 }
+  );
   await page.getByRole("button", { name: "提问" }).click();
-  await page.waitForTimeout(8000);
+  await askResp;
+  await expect.poll(() => payloads.length, { timeout: 15_000 }).toBeGreaterThan(0).catch(() => {});
+  await page
+    .getByText("来自提问")
+    .first()
+    .waitFor({ state: "visible", timeout: 30_000 })
+    .catch(() => {});
 
   // 同一次提问的所有结果块共享同一 run/result id —— 晚到/缓存不得串 run（C05）。
   // 证据块必须在场：期间/水位/口径/单位随结果投影（C04）。

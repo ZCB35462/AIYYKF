@@ -83,8 +83,30 @@ test("晚到的旧请求不得覆盖新结果（run 竞争）", async ({ page })
     timeout: 120000,
   });
 
-  // 放行旧响应：晚到的 2 月结果不得覆盖 1 月的新结果
+  // 放行旧响应：晚到的 2 月结果不得覆盖 1 月的新结果。
+  // 条件等待：先挂被放行响应的监听再释放 —— 等「晚到响应真的送达并处理」，
+  // 再以连续采样（6×250ms）验证 1 月结果持续在场，替代盲等 3s 后单点断言。
+  const lateResp = page.waitForResponse(
+    (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+    { timeout: 60_000 }
+  );
   releaseFirst?.();
-  await page.waitForTimeout(3000);
+  await lateResp;
   await expect(page.getByText(/期间\s*2026-01-01\s*~\s*2026-02-01/).first()).toBeVisible();
+  await expect
+    .poll(
+      async () => {
+        for (let i = 0; i < 6; i++) {
+          if (
+            !(await page.getByText(/期间\s*2026-01-01\s*~\s*2026-02-01/).first().isVisible())
+          ) {
+            return false;
+          }
+          await page.waitForTimeout(250); // 采样间隔，非时序门
+        }
+        return true;
+      },
+      { timeout: 20_000, intervals: [500] }
+    )
+    .toBe(true);
 });

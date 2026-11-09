@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:e2e:structure": "playwright test tests/shell.spec.ts tests/admin.spec.ts tests/datasets.spec.ts tests/eval-run.spec.ts tests/capture-job-state.spec.ts"
   },
   "dependencies": {
     "echarts": "^5.5.1",

@@ -34,14 +34,28 @@ test("经营分析纯提问驱动（无查询表单），不含 SQL", async ({ p
   // 表单已移除：引导卡可见，无查询按钮
   await expect(page.getByRole("heading", { name: "用一句话开始分析" })).toBeVisible();
   await expect(page.getByRole("button", { name: "查询", exact: true })).toHaveCount(0);
-  // 提问驱动出结果（模型偶发直答不走工具，重试一次）
+  // 提问驱动出结果（模型偶发直答不走工具，重试一次）。
+  // 条件等待：先挂 ask 响应监听再点击，等「回答完成」而非固定时长
+  // （真模型观测延迟 6.6–13.2s，气泡出现≠回答完成）。
   for (let i = 0; i < 2; i++) {
     await page.getByRole("textbox", { name: "业务问题" }).fill("2月支付金额是多少？");
+    const askResp = page.waitForResponse(
+      (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+      { timeout: 90_000 }
+    );
     await page.getByRole("button", { name: "提问" }).click();
     await expect(page.locator(".chat-bubble-user").first()).toBeVisible({ timeout: 90000 });
-    if (await page.getByText("来自提问").isVisible()) break;
+    await askResp;
+    const cardReady = await page
+      .getByText("来自提问")
+      .first()
+      .waitFor({ state: "visible", timeout: 20_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (cardReady) break;
   }
-  await expect(page.getByText("来自提问")).toBeVisible({ timeout: 5000 });
+  // 显式上限 30s：等待 ask 响应到达后的结果卡渲染
+  await expect(page.getByText("来自提问")).toBeVisible({ timeout: 30_000 });
   // 业务页不出现 SQL 关键字
   const body = await page.locator("main").innerText();
   expect(body.toLowerCase()).not.toContain("select ");

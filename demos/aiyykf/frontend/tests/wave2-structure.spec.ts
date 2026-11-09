@@ -16,14 +16,29 @@ test("01 结果叙事屏：标题/条件chips/KPI/关键发现/继续下钻/依�
   await expect(page.getByRole("button", { name: "查询", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "高级查询" })).toHaveCount(0);
 
-  // 真实提问 → 自动出结果叙事（模型偶发直答不走工具，重试一次）
+  // 真实提问 → 自动出结果叙事（模型偶发直答不走工具，重试一次）。
+  // 条件等待：先挂 ask 响应监听再点击 —— 等的是「本轮回答真的完成」，
+  // 替代固定 sleep / 5s 短等（真模型观测延迟 6.6–13.2s，气泡出现≠回答完成）。
   for (let i = 0; i < 2; i++) {
     await page.getByRole("textbox", { name: "业务问题" }).fill("2月支付金额是多少？");
+    const askResp = page.waitForResponse(
+      (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+      { timeout: 90_000 }
+    );
     await page.getByRole("button", { name: "提问" }).click();
     await expect(page.locator(".chat-bubble-user").first()).toBeVisible({ timeout: 60000 });
-    if (await page.getByText("来自提问").isVisible()) break;
+    await askResp;
+    // 结果卡渲染完成 → 本轮成功；模型直答无结果卡 → 重试一次
+    const cardReady = await page
+      .getByText("来自提问")
+      .first()
+      .waitFor({ state: "visible", timeout: 20_000 })
+      .then(() => true)
+      .catch(() => false);
+    if (cardReady) break;
   }
-  await expect(page.getByText("来自提问")).toBeVisible({ timeout: 5000 });
+  // 显式上限 30s：等待对象是 ask 响应到达后的结果卡渲染，不是固定时长
+  await expect(page.getByText("来自提问")).toBeVisible({ timeout: 30_000 });
 
   // 结果叙事结构（六段式交付包范式：提问流=①摘要②明细⑤追问；
   // 模型未按六段输出时回退旧渲染=关键发现，两路径都合法）
@@ -46,10 +61,16 @@ test("01 结果叙事屏：标题/条件chips/KPI/关键发现/继续下钻/依�
   await page
     .getByRole("textbox", { name: "业务问题" })
     .fill("2月支付金额主要是哪个渠道贡献的？");
+  const askResp2 = page.waitForResponse(
+    (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+    { timeout: 90_000 }
+  );
   await page.getByRole("button", { name: "提问" }).click();
   await expect(page.locator(".chat-bubble-user").last()).toBeVisible({ timeout: 90000 });
+  await askResp2;
+  // 渠道列随归因结果卡渲染：显式 30s（含渲染），替代贴着气泡的 15s 短等
   await expect(page.getByRole("columnheader", { name: "渠道" }).first()).toBeVisible({
-    timeout: 15000,
+    timeout: 30000,
   });
 });
 

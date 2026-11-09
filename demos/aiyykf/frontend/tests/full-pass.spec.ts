@@ -88,51 +88,87 @@ test("F2 经营分析页全按钮（运营）", async ({ page }) => {
     await expect(page.getByRole("button", { name: "高级查询" })).toHaveCount(0);
   });
   await step("提问驱动出结果（下钻前置）", async () => {
+    // 条件等待：先挂 ask 响应监听再点击，回答完成后等结果卡 ——
+    // 替代「气泡出现即瞬时判定 + 5s 短等」（真模型观测延迟 6.6–13.2s）。
     for (let i = 0; i < 3; i++) {
       await page.getByRole("textbox", { name: "业务问题" }).fill("2026年2月期间净收款是多少？");
+      const askResp = page.waitForResponse(
+        (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+        { timeout: 90_000 }
+      );
       await page.getByRole("button", { name: "提问" }).click();
       await expect(page.locator(".chat-bubble-user").first()).toBeVisible({ timeout: 90000 });
-      if (await page.getByText("来自提问").isVisible()) break;
+      await askResp;
+      const cardReady = await page
+        .getByText("来自提问")
+        .first()
+        .waitFor({ state: "visible", timeout: 20_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (cardReady) break;
     }
-    await expect(page.getByText("来自提问")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByText("来自提问")).toBeVisible({ timeout: 30_000 });
   });
   await step("下钻·渠道归因（提问驱动，中文列）", async () => {
+    // 条件等待：ask 响应到达（回答完成）后再判渠道列，替代瞬时判定+10s 短等。
     for (let i = 0; i < 2; i++) {
       await page
         .getByRole("textbox", { name: "业务问题" })
         .fill("2月支付金额主要是哪个渠道贡献的？");
+      const askResp = page.waitForResponse(
+        (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+        { timeout: 90_000 }
+      );
       await page.getByRole("button", { name: "提问" }).click();
       await expect(page.locator(".chat-bubble-user").last()).toBeVisible({
         timeout: 90000,
       });
-      if (await page.getByRole("columnheader", { name: "渠道" }).first().isVisible())
-        break;
+      await askResp;
+      const colReady = await page
+        .getByRole("columnheader", { name: "渠道" })
+        .first()
+        .waitFor({ state: "visible", timeout: 20_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (colReady) break;
     }
     await expect(page.getByRole("columnheader", { name: "渠道" }).first()).toBeVisible({
-      timeout: 10000,
+      timeout: 30000,
     });
   });
   await step("下钻·地区维度列（提问驱动）", async () => {
+    // 条件等待：ask 响应到达（回答完成）后再判地区列，替代瞬时判定+10s 短等。
     for (let i = 0; i < 2; i++) {
       await page
         .getByRole("textbox", { name: "业务问题" })
         .fill("华东和华南2月的支付金额分别是多少？");
+      const askResp = page.waitForResponse(
+        (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+        { timeout: 90_000 }
+      );
       await page.getByRole("button", { name: "提问" }).click();
       await expect(page.locator(".chat-bubble-user").last()).toBeVisible({
         timeout: 90000,
       });
-      if (await page.getByRole("columnheader", { name: "地区" }).first().isVisible())
-        break;
+      await askResp;
+      const colReady = await page
+        .getByRole("columnheader", { name: "地区" })
+        .first()
+        .waitFor({ state: "visible", timeout: 20_000 })
+        .then(() => true)
+        .catch(() => false);
+      if (colReady) break;
     }
     await expect(page.getByRole("columnheader", { name: "地区" }).first()).toBeVisible({
-      timeout: 10000,
+      timeout: 30000,
     });
   });
   await step("历史卡还原（回得去）", async () => {
     await page.getByRole("button", { name: "回到此卡" }).first().click();
+    // 还原路径含会话/卡面恢复：显式 15s（客户端还原渲染），替代 5s 短等
     await expect(
       page.locator(".six-h", { hasText: "结论摘要" }).first()
-    ).toBeVisible({ timeout: 5000 });
+    ).toBeVisible({ timeout: 15000 });
   });
   await step("技术核对区（真实执行 SQL 只读）", async () => {
     await page.getByText(/查询 SQL 与受控图表定义/).click();
