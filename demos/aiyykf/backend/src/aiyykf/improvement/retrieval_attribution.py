@@ -592,6 +592,176 @@ def pack_chunks(
     return out[:packed_k]
 
 
+
+
+# ---------------------------------------------------------------------------
+# M2 O03：分段诊断 —— 纯检索 / 打包 / 生成三段独立计数与原因
+# （不做一个总分糊；哪一段丢了就归哪一段）
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class StageReport:
+    """一段诊断：独立计数与原因。未核验的段 checked=False，绝不从别段推断。"""
+
+    stage: str  # retrieval | packing | generation
+    required: int
+    delivered: int
+    missing: tuple[str, ...] = ()
+    reasons: tuple[str, ...] = ()
+    checked: bool = True
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "stage": self.stage,
+            "required": self.required,
+            "delivered": self.delivered,
+            "missing": list(self.missing),
+            "reasons": list(self.reasons),
+            "checked": self.checked,
+        }
+
+
+@dataclass(frozen=True)
+class StagedDiagnostics:
+    """三段归因结果：瓶颈=第一个 checked 且有缺失的段。"""
+
+    retrieval: StageReport
+    packing: StageReport
+    generation: StageReport
+    bottleneck: str  # retrieval | packing | generation | none
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "retrieval": self.retrieval.as_dict(),
+            "packing": self.packing.as_dict(),
+            "generation": self.generation.as_dict(),
+            "bottleneck": self.bottleneck,
+        }
+
+
+def staged_diagnostics(
+    case: Any,
+    *,
+    candidates: Sequence[Any],
+    packed: Sequence[Any],
+    answer_text: str | None = None,
+    citations: Sequence[Mapping[str, Any]] = (),
+    as_of: Any = None,
+    allowed_doc_ids: Sequence[str] | None = None,
+    stage_notes: Mapping[str, str] | None = None,
+) -> StagedDiagnostics:
+    """按段归因：检索（授权候选）→ 打包（进上下文）→ 生成（答案用到）。
+
+    - 检索段：锚点是否进入授权候选；未进 = 漏召回或版本/授权过滤；
+    - 打包段：候选里的锚点是否进了打包清单（去重/条数/预算丢失）；
+    - 生成段：必需事实是否进了答案（answer_text=None → 不核验，checked=False，
+      **绝不从 hit/recall 推断答案正确**）。
+    """
+    golds: Sequence[GoldChunk] = ()
+    raw_golds = getattr(case, "gold_chunks", None)
+    if raw_golds is None and isinstance(case, Mapping):
+        raw_golds = case.get("gold_chunks", ())
+    golds = tuple(raw_golds or ())
+    notes = dict(stage_notes or {})
+
+    cand_refs = _chunk_refs(candidates)
+    pack_refs = _chunk_refs(packed)
+
+    # —— 检索段 ——
+    retrieved_keys = tuple(_anchor_key(g) for g in golds if _covers(cand_refs, g))
+    missing_retrieval = tuple(
+        _anchor_key(g) for g in golds if not _covers(cand_refs, g)
+    )
+    retrieval_reasons: list[str] = []
+    if missing_retrieval:
+        retrieval_reasons.append(
+            f"锚点未进入授权候选：{'、'.join(missing_retrieval)}"
+            "（漏召回，或命中后被版本/授权过滤）"
+        )
+    if notes.get("retrieval"):
+        retrieval_reasons.append(notes["retrieval"])
+    retrieval = StageReport(
+        stage="retrieval",
+        required=len(golds),
+        delivered=len(retrieved_keys),
+        missing=missing_retrieval,
+        reasons=tuple(retrieval_reasons),
+    )
+
+    # —— 打包段：只对检索交付的部分负责（进了候选却没进打包）——
+    loss = tuple(
+        _anchor_key(g)
+        for g in golds
+        if _covers(cand_refs, g) and not _covers(pack_refs, g)
+    )
+    packing_reasons: list[str] = []
+    if loss:
+        packing_reasons.append(
+            f"命中但打包丢失：{'、'.join(loss)}（按 doc 去重/条数上限/预算截断）"
+        )
+    if notes.get("packing"):
+        packing_reasons.append(notes["packing"])
+    packing = StageReport(
+        stage="packing",
+        required=len(retrieved_keys),
+        delivered=len([g for g in golds if _covers(pack_refs, g)]),
+        missing=loss,
+        reasons=tuple(packing_reasons),
+    )
+
+    # —— 生成段：不做核验就是未核验，不推断 ——
+    if answer_text is None:
+        generation = StageReport(
+            stage="generation",
+            required=0,
+            delivered=0,
+            missing=(),
+            reasons=(notes.get("generation") or "未做生成核验（未提供试答文本）",),
+            checked=False,
+        )
+    else:
+        layer = check_answer(
+            case,
+            answer_text=answer_text,
+            citations=citations,
+            packed_refs=pack_refs,
+            as_of=as_of,
+            allowed_doc_ids=allowed_doc_ids,
+        )
+        gen_reasons: list[str] = []
+        if layer.missing_facts:
+            gen_reasons.append(
+                f"打包完整但答案缺必需材料：{'、'.join(layer.missing_facts)}"
+            )
+        if not layer.citations_supported and layer.citations:
+            gen_reasons.append("引用缺少正文支持（生成段引用未落实）")
+        if not layer.citations_applicable and layer.citations:
+            gen_reasons.append("引用版本在作答时点不适用（生成段引用过期）")
+        if notes.get("generation"):
+            gen_reasons.append(notes["generation"])
+        generation = StageReport(
+            stage="generation",
+            required=len(layer.required_facts),
+            delivered=len(layer.facts_in_answer),
+            missing=tuple(layer.missing_facts),
+            reasons=tuple(gen_reasons),
+        )
+
+    bottleneck = "none"
+    for stage in (retrieval, packing, generation):
+        if stage.checked and stage.missing:
+            bottleneck = stage.stage
+            break
+
+    return StagedDiagnostics(
+        retrieval=retrieval,
+        packing=packing,
+        generation=generation,
+        bottleneck=bottleneck,
+    )
+
+
 def attribute_case(
     case: RetrievalCase,
     *,

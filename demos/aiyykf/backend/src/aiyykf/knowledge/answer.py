@@ -671,6 +671,80 @@ def answer_policy_question(
     }
 
 
+
+
+# ---------------------------------------------------------------------------
+# M2 O03：生成试答 —— 打包清单 + 引用/事实支持 + 未回答材料
+# 与「纯检索诊断」分开：本流程走实际 provider（无网关时确定性回退），
+# 权限/预算门禁与 answer_policy_question 同一条链路。
+# ---------------------------------------------------------------------------
+
+
+def trial_answer(
+    question: str,
+    corpus_dir,
+    ctx,
+    *,
+    model_gateway=None,
+    embedding_provider=None,
+    vector_store=None,
+    as_of: str | None = None,
+    required_facts: tuple[str, ...] = (),
+) -> dict:
+    """生成试答：返回打包清单/引用支持/未回答材料与分段计数。
+
+    未回答材料 = 进了生成上下文但答案未引用的块 —— 打包完整也可能答漏，
+    这正是「生成段」要单独立账的地方。
+    """
+    result = answer_policy_question(
+        question,
+        corpus_dir,
+        ctx,
+        as_of=as_of,
+        embedding_provider=embedding_provider,
+        model_gateway=model_gateway,
+        vector_store=vector_store,
+    )
+    manifest = list(result.get("context_manifest") or [])
+    citations = list(result.get("citations") or [])
+    answer_text = str(result.get("answer") or "")
+    cited = {
+        (str(c.get("doc_id") or ""), str(c.get("chunk_id") or "")) for c in citations
+    }
+    unanswered = [
+        {
+            "doc_id": m.get("doc_id"),
+            "chunk_id": m.get("chunk_id"),
+            "version_id": m.get("version_id"),
+        }
+        for m in manifest
+        if (str(m.get("doc_id") or ""), str(m.get("chunk_id") or "")) not in cited
+    ]
+    plain = answer_text.replace("**", "")
+    facts_in = tuple(f for f in required_facts if str(f).replace("**", "") in plain)
+    missing = tuple(f for f in required_facts if str(f).replace("**", "") not in plain)
+    return {
+        "mode": result.get("mode"),
+        "packing_manifest": manifest,
+        "citations": citations,
+        "fact_support": {
+            "required_facts": list(required_facts),
+            "facts_in_answer": list(facts_in),
+            "missing_facts": list(missing),
+        },
+        "unanswered_materials": unanswered,
+        "stages": {
+            "retrieval": {"count": len(result.get("retrieved") or [])},
+            "packing": {"count": len(manifest)},
+            "generation": {
+                "cited": len(citations),
+                "unanswered": len(unanswered),
+                "missing_facts": len(missing),
+            },
+        },
+    }
+
+
 _GROUNDING_SYSTEM_PROMPT = (
     "你是企业制度问答助手。只依据给定的编号制度摘录回答用户问题；"
     "引用某条摘录时在其对应结论后标注 [编号]，如 [1][2]；"

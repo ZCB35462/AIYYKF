@@ -16,7 +16,7 @@ Every result carries ``profile_id`` / ``mode`` / ``embedding_profile`` /
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Any, Mapping, Sequence
 
 from .embeddings import EmbeddingProvider, cosine_similarity, default_embedding_provider
 from .rerank import LexicalOverlapReranker, RerankProvider
@@ -319,6 +319,90 @@ def _bm25_ranked(
     for c in pool:
         index.add(c.chunk_id, c.text)
     return [(h.doc_id, h.score) for h in index.search(query, k=len(pool))]
+
+
+
+
+# ---------------------------------------------------------------------------
+# M2 O03：纯检索诊断 —— 授权候选 + 排名/过滤 + 版本指纹；不发模型请求
+# ---------------------------------------------------------------------------
+
+
+def diagnose_retrieval(
+    question: str,
+    ctx: Any,
+    profile: RetrievalProfile,
+    *,
+    chunks: Sequence[Any],
+    k: int = 5,
+    embedding_provider: Any = None,
+    reranker: Any = None,
+    vector_store: Any = None,
+    allowed_doc_ids: Sequence[str] | None = None,
+    doc_versions: Mapping[str, str] | None = None,
+    applicable_versions: Mapping[str, str] | None = None,
+) -> dict[str, Any]:
+    """纯检索诊断（与「生成试答」分开）：**不发任何模型请求**。
+
+    返回授权候选（带排名/评分/指纹）、被过滤的命中（带原因）与版本指纹。
+    授权/版本过滤在这里如实记因 —— 过滤不是「没检索到」，两者的修法不同。
+    """
+    hits = hybrid_retrieve(
+        question,
+        chunks,
+        profile,
+        k=k,
+        embedding_provider=embedding_provider,
+        reranker=reranker,
+        vector_store=vector_store,
+    )
+    allowed = {str(d) for d in (allowed_doc_ids or ())}
+    versions = dict(doc_versions or {})
+    required_versions = dict(applicable_versions or {})
+
+    candidates: list[dict[str, Any]] = []
+    filtered: list[dict[str, Any]] = []
+    for rank, hit in enumerate(hits, start=1):
+        entry = {
+            "rank": rank,
+            "chunk_id": hit.chunk_id,
+            "doc_id": hit.doc_id,
+            "score": round(float(hit.score), 6),
+            "score_kind": hit.score_kind,
+            "profile_id": hit.profile_id,
+            "heading_path": list(hit.heading_path),
+        }
+        if allowed_doc_ids is not None and hit.doc_id not in allowed:
+            filtered.append({**entry, "reason": "无权（不在当前授权文档范围）"})
+            continue
+        want = required_versions.get(hit.doc_id)
+        have = versions.get(hit.doc_id)
+        if want is not None and have is not None and str(have) != str(want):
+            filtered.append(
+                {
+                    **entry,
+                    "reason": f"版本不适用（文档版本 {have} ≠ 作答时点适用版本 {want}）",
+                }
+            )
+            continue
+        candidates.append(entry)
+
+    fingerprints = {
+        doc_id: str(versions.get(doc_id, ""))
+        for doc_id in sorted({c["doc_id"] for c in candidates})
+    }
+    return {
+        "question": question,
+        "profile": {
+            "id": result_profile_id(profile.mode, profile.embedding_profile, profile.rerank_profile),
+            "fingerprint": profile.param_fingerprint,
+        },
+        "candidates": candidates,
+        "filtered": filtered,
+        "version_fingerprints": fingerprints,
+        "model_called": False,
+    }
+
 
 
 def _dense_ranked(

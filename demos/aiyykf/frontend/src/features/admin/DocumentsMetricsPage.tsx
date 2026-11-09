@@ -51,6 +51,92 @@ export function buildModelView(
   };
 }
 
+// --- M2 O03：检索/打包/生成 分段诊断视图（不做单一总分） -------------------
+
+export type StageEntry = {
+  stage: string;
+  required: number;
+  delivered: number;
+  missing: string[];
+  reasons: string[];
+  checked: boolean;
+};
+
+export type StagedDiagnosticsLike = {
+  retrieval: StageEntry;
+  packing: StageEntry;
+  generation: StageEntry;
+  bottleneck: string;
+};
+
+export const STAGE_LABELS: Record<string, string> = {
+  retrieval: "检索（纯检索，无模型费用）",
+  packing: "打包（进生成上下文）",
+  generation: "生成（答案引用/事实）",
+};
+
+export function buildStageRows(
+  diag: StagedDiagnosticsLike | null
+): { stage: string; label: string; counts: string; reasons: string[] }[] {
+  if (!diag) return [];
+  return (["retrieval", "packing", "generation"] as const).map((key) => {
+    const entry = diag[key];
+    return {
+      stage: key,
+      label: STAGE_LABELS[key] || key,
+      counts: entry.checked
+        ? String(entry.delivered) + "/" + String(entry.required)
+        : "未核验（不推断）",
+      reasons: entry.reasons,
+    };
+  });
+}
+
+export function StageDiagnosticsView({
+  diag,
+}: {
+  diag: StagedDiagnosticsLike | null;
+}) {
+  const rows = buildStageRows(diag);
+  return (
+    <section style={{ marginTop: 16 }}>
+      <h4>检索 / 打包 / 生成 分段诊断</h4>
+      <p className="muted" style={{ margin: "4px 0" }}>
+        三段独立计数与原因，不做单一总分；哪一段丢失就归哪一段。
+      </p>
+      {rows.length === 0 ? (
+        <p className="muted">尚未运行诊断 —— 运行后按段显示命中/丢失与原因。</p>
+      ) : (
+        <>
+          <table style={{ width: "100%", fontSize: 13 }}>
+            <thead>
+              <tr>
+                <th>阶段</th>
+                <th>交付/所需</th>
+                <th>原因</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.stage}>
+                  <td>{r.label}</td>
+                  <td>{r.counts}</td>
+                  <td>{r.reasons.length ? r.reasons.join("；") : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {diag && diag.bottleneck !== "none" ? (
+            <p style={{ margin: "6px 0", fontSize: 13 }}>
+              <b>瓶颈段：{STAGE_LABELS[diag.bottleneck] || diag.bottleneck}</b>
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}
+
 const GROUP_TITLES = ["基础字段", "指标维度", "质量来源", "验证发布"] as const;
 
 export function buildModelGroups(
@@ -601,6 +687,8 @@ export function DocumentsMetricsPage() {
           <p className="note note-info" style={{ marginTop: 12 }}>
             过滤或top-k变化不一律重嵌入；embedding模型或切块变化需兼容索引。
           </p>
+          {/* M2 O03：检索/打包/生成分段诊断（不做单一总分） */}
+          <StageDiagnosticsView diag={null} />
         </div>
       ) : null}
     </div>

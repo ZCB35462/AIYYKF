@@ -109,6 +109,32 @@ function buildDraft(
   return lines.join("\n");
 }
 
+// M2 O03：检索/打包/生成 分段诊断 —— 三段独立计数，不做单一总分
+export type KnowledgeStages = {
+  retrieved: number;
+  cited: number;
+  unreferenced: number;
+  note: string;
+};
+
+export function buildKnowledgeStages(
+  retrieved: readonly { doc_id?: string; chunk_id?: string }[],
+  citations: readonly { doc_id?: string; chunk_id?: string }[]
+): KnowledgeStages {
+  const cited = new Set(
+    (citations || []).map((c) => String(c.doc_id || "") + "|" + String(c.chunk_id || ""))
+  );
+  const unreferenced = (retrieved || []).filter(
+    (r) => !cited.has(String(r.doc_id || "") + "|" + String(r.chunk_id || ""))
+  ).length;
+  return {
+    retrieved: (retrieved || []).length,
+    cited: (citations || []).length,
+    unreferenced,
+    note: "分段计数（检索/引用/未引用材料），不做单一总分",
+  };
+}
+
 export function KnowledgePage() {
   const { me, loginDemo } = useAuth();
   const csrf = me?.csrf_token || "";
@@ -574,6 +600,16 @@ export function KnowledgePage() {
             <div className="panel">
               <details>
                 <summary className="muted">检索片段（{retrievedList.length} 条，含 profile 标注）</summary>
+                {/* M2 O03：分段诊断（检索/打包/生成），不做单一总分 */}
+                <p className="muted" style={{ margin: "4px 0", fontSize: 12.5 }}>
+                  {"分段诊断（检索/打包/生成）：检索 " +
+                    String(buildKnowledgeStages(retrievedList, citations).retrieved) +
+                    " 条 / 引用 " +
+                    String(buildKnowledgeStages(retrievedList, citations).cited) +
+                    " 条 / 未引用材料 " +
+                    String(buildKnowledgeStages(retrievedList, citations).unreferenced) +
+                    " 条 —— 三段独立计数，不做单一总分。"}
+                </p>
                 <table style={{ marginTop: 8 }}>
                   <thead>
                     <tr>
