@@ -10,6 +10,7 @@ D0 Task 3：ChatBI 的每一个数据库执行入口（主问数、反向找数�
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 import uuid
@@ -101,6 +102,51 @@ def _probe_layer_population(
         if layer_rows == 0:
             findings.append(table)
     return findings
+
+def _manifest_evidence(conn: sqlite3.Connection) -> dict[str, str | None]:
+    """从数据集 manifest（dataset_manifest 表）取真实水位/批次证据。
+
+    C04：data_cutoff 只能是「数据侧声明的水位」——
+
+    * 有批次/水位记录 → 用 manifest 里的值；
+    * 没有来源 → None（unknown），绝不回填 datetime.now。
+
+    现状：生成器只写 seed/schema_version/template_version/counts/layers，
+    没有水位字段，所以现库的 data_cutoff 如实为空（U11 补真实水位后再有值）。
+    判定基准是**值**而不是「有没有字段」：unknown/空串不算证据。
+    """
+    meta: dict[str, Any] = {}
+    try:
+        rows = conn.execute("SELECT key, value FROM dataset_manifest").fetchall()
+    except sqlite3.Error:
+        rows = []
+    for key, value in rows:
+        try:
+            parsed = json.loads(value)
+        except (TypeError, ValueError):
+            parsed = value
+        if isinstance(parsed, dict):
+            meta.update(parsed)
+        else:
+            meta[str(key)] = parsed
+
+    def _evidence(*names: str) -> str | None:
+        for name in names:
+            raw = meta.get(name)
+            text = str(raw).strip() if raw is not None else ""
+            if text and text.lower() != "unknown":
+                return text
+        return None
+
+    return {
+        # 水位 = 数据覆盖到什么时候（data_cutoff / source_watermark）
+        "data_cutoff": _evidence("data_cutoff", "source_watermark", "watermark"),
+        # 最近一次成功加工批次（batch 记录的完成/生成时间）
+        "last_successful_batch_at": _evidence(
+            "last_successful_batch_at", "generated_at", "processed_at"
+        ),
+    }
+
 
 def _open_readonly(database_path: Path) -> sqlite3.Connection:
     path = Path(database_path)
@@ -320,6 +366,8 @@ def execute_queries(
     # A8: the SQL duration cap, now actually enforced (see _run_one).
     sql_duration_budget = float(getattr(ctx.budget, "max_sql_duration_seconds", 0) or 0)
     conn = _open_readonly(database_path)
+    # C04：真实水位/批次证据只从数据集 manifest 取（无来源 → None）。
+    evidence = _manifest_evidence(conn)
     plan_warnings: list[str] = []
     # T31: wall clock for guard + EXPLAIN dry-plan + the actual SELECTs.
     exec_started = time.perf_counter()
@@ -478,6 +526,13 @@ def execute_queries(
                 "该数据集的分层表存在但没有数据（应用指标层未加工）："
                 "查询命中空表，0 结果不等于业务为 0，请先重跑分层加工链"
             )
+        # C04：水位未知要自己说清楚 —— 查询时刻是「什么时候问的」，
+        # 不是「数据到什么时候」，绝不拿它冒充新鲜度。
+        if not evidence["data_cutoff"]:
+            limitations.append(
+                "数据水位未知：数据集 manifest 无真实批次/水位证据，"
+                "data_cutoff 留空（unknown），不以查询时刻冒充"
+            )
         # dry-plan 计划警告随结果透出（提示层，不作废查询）
         limitations.extend(plan_warnings[:2])
 
@@ -530,7 +585,11 @@ def execute_queries(
             totals=ordered_totals,
             period_or_as_of=dict(period_or_as_of),
             scope_summary=scope_summary,
-            data_cutoff=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            # C04：查询时刻如实记录；水位/批次只报有来源的值，
+            # 无证据留 None（unknown）—— 假新鲜是最贵的一种错。
+            queried_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            data_cutoff=evidence["data_cutoff"],
+            last_successful_batch_at=evidence["last_successful_batch_at"],
             status=status,  # type: ignore[arg-type]
             limitations=limitations,
             record_refs=record_refs,

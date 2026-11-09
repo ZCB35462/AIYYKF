@@ -162,6 +162,38 @@ def _tool_summaries(final: dict[str, Any]) -> list[dict[str, Any]]:
     ]
 
 
+def _result_evidence(result: Any) -> dict[str, Any]:
+    """C04：结果证据投影 —— 水位/批次/查询时间 + 期间/限制/口径/单位。
+
+    /query 与 /ask 都投影这一块，不只给 Agent：
+
+    * data_cutoff / last_successful_batch_at 只报有来源的值（manifest/批次），
+      无证据如实为 None（unknown）—— 查询时刻绝不冒充水位；
+    * 单位/口径是结构化投影，不是模型文本 —— 摘要与回答只解释、不改数字。
+    """
+    if result is None:
+        # 本轮没有受控查询 → 没有证据，全部留 null，不造新鲜度
+        return {
+            "queried_at": None,
+            "data_cutoff": None,
+            "last_successful_batch_at": None,
+            "period": None,
+            "limitations": [],
+            "caliber": [],
+            "units": {},
+        }
+    caliber = [c.model_dump() for c in result.caliber]
+    return {
+        "queried_at": result.queried_at,
+        "data_cutoff": result.data_cutoff,
+        "last_successful_batch_at": result.last_successful_batch_at,
+        "period": result.period_or_as_of,
+        "limitations": list(result.limitations),
+        "caliber": caliber,
+        "units": {c["metric_id"]: c["unit"] for c in caliber if c.get("unit")},
+    }
+
+
 def _harvest_spec(final: dict[str, Any]) -> dict[str, Any] | None:
     """从成功 ask 的工具轨迹提取最后一次 query_metrics 的意图参数（few-shot 回收）。"""
     for o in reversed(final.get("observations") or []):
@@ -321,6 +353,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 # T33：答案卡的口径引用 —— 结构化投影，不是模型写的自由文本。
                 # 模型可以补充解读，但不能自己描述口径。
                 "caliber": [c.model_dump() for c in result.caliber],
+                # C04：结果证据（真实水位/批次/查询时间 + 期间/限制/口径/单位）。
+                # 无来源的水位字段是 None —— 不拿查询时刻冒充新鲜度。
+                "result_evidence": _result_evidence(result),
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()
@@ -392,7 +427,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 catalog = None
 
             registry = ToolRegistry()
-            register_analysis_tools(
+            # C04：受控查询结果留在共享 store 里 —— /ask 的证据投影
+            # 从这里取（结构化契约），不从模型文本里抠。
+            result_store = register_analysis_tools(
                 registry,
                 ctx=ctx,
                 database_path=db_path,
@@ -503,6 +540,11 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "tool_summaries": _tool_summaries(final),
                 "contains_sql": False,
                 "used_stub_model": gateway.is_stub,
+                # C04：与 /query 同一块结果证据（水位/批次/查询时间 +
+                # 期间/限制/口径/单位）。本轮没跑受控查询 → 全部 null。
+                "result_evidence": _result_evidence(
+                    next(reversed(result_store.values()), None)
+                ),
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()

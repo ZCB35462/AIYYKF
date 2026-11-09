@@ -90,11 +90,18 @@ MINIMAL_FIELDS: tuple[str, ...] = CORE_FIELDS + (
     "limitations",
     "metric_versions",
     "spec",
+    # C04: 水位/批次证据是事实的一部分 —— 压缩只能丢行数/附录，
+    # 不能把「数据到什么时候」压没，更不能让读者拿查询时刻当水位。
+    "queried_at",
+    "data_cutoff",
+    "last_successful_batch_at",
 )
 """Last-resort envelope: the facts plus the query spec.
 
 spec is kept because the few-shot harvester reads it; without it the example
-library would silently stop growing.
+library would silently stop growing. The cutoff trio is kept because a
+summary that drops the watermark invites the reader to mistake the query
+time for data freshness — the exact fake-freshness this project forbids.
 """
 
 MAX_LIST_ITEMS = 20

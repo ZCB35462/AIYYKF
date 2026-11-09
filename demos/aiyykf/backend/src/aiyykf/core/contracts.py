@@ -111,7 +111,14 @@ class AnalysisResult(BaseModel):
     totals: dict[str, Any]
     period_or_as_of: dict[str, Any]
     scope_summary: str
-    data_cutoff: str
+    # C04: 真实水位语义 —— data_cutoff/last_successful_batch_at 只能来自
+    # 数据侧证据（数据集 manifest / 批次记录）。没有来源就是 None（unknown），
+    # 绝不用查询当前时刻冒充（假新鲜比不新鲜更危险）。queried_at 是
+    # 「什么时候问的」，如实记录查询时刻，它不是水位。三个字段都带默认值，
+    # 旧构造路径不变（extra=forbid 不破）。
+    queried_at: str | None = None
+    data_cutoff: str | None = None
+    last_successful_batch_at: str | None = None
     status: Literal["completed", "no_data", "insufficient_evidence", "conflict"]
     limitations: list[str] = Field(default_factory=list)
     record_refs: list[str] = Field(default_factory=list)
@@ -135,7 +142,11 @@ _BUSINESS_RESULT_FIELDS = (
     "totals",
     "period_or_as_of",
     "scope_summary",
+    # C04: 水位/批次证据属于业务字段 —— 「这个数到什么时候为止」
+    # 是业务问题，不是技术细节；无来源时如实为 null。
+    "queried_at",
     "data_cutoff",
+    "last_successful_batch_at",
     "status",
     "limitations",
     "record_refs",
