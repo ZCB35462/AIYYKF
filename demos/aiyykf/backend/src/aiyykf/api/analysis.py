@@ -99,6 +99,47 @@ class ChangeSideIn(BaseModel):
     currency: str = ""
 
 
+class ReferenceLineIn(BaseModel):
+    """M2 O01：独立权威对照的一行（参考报表的一格）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric_id: str
+    version: str
+    value: int | None = None
+    scope: str = "all"
+    rule_id: str = ""
+    rule_note: str = ""
+    document_ref: str = ""
+
+
+class ReferenceIn(BaseModel):
+    """独立权威对照：来源/期间/范围/版本/单位/批次/权限缺一不可。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source: str
+    period: PeriodModel
+    scope: str = "all"
+    version: str
+    unit: str
+    batch: str
+    access_scopes: list[str] = Field(default_factory=list)
+    lines: list[ReferenceLineIn] = Field(default_factory=list)
+
+
+class ReconciliationIn(BaseModel):
+    """M2 O01 对账入参：主侧由服务端查已发布 DM，参考侧为独立对照。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    metric_ids: list[str]
+    period: PeriodModel
+    reference: ReferenceIn
+    dimensions: list[str] = Field(default_factory=list)
+    filters: list[dict[str, Any]] = Field(default_factory=list)
+
+
 class SemanticPlanIn(BaseModel):
     """S04 受控语义计划入参（业务意图；不含 SQL/表名）。"""
 
@@ -1189,6 +1230,153 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
         return JSONResponse(status_code=200, content=body)
+
+    def _ctx_from(identity: Any):
+        from ..core.contracts import RequestContext
+        from ..core.policy import policy_budget
+
+        return RequestContext(
+            identity=identity,
+            release_id=None,
+            trace_id=secrets.token_hex(8),
+            budget=policy_budget(),
+        )
+
+    def _primary_run_for(payload: ReconciliationIn, request: Request, identity: Any):
+        """主侧运行：只查已发布 DM（受控执行器），差额不接受客户端数字。"""
+        from ..analysis.executor import query_metrics
+        from ..core.contracts import RequestContext
+        from ..core.policy import policy_budget
+
+        ctx = RequestContext(
+            identity=identity,
+            release_id=None,
+            trace_id=secrets.token_hex(8),
+            budget=policy_budget(),
+        )
+        return query_metrics(
+            {
+                "metric_ids": payload.metric_ids,
+                "period": payload.period.model_dump(),
+                "group_by": payload.dimensions,
+                "filters": payload.filters,
+            },
+            ctx,
+            database_path=_db_path(request),
+            dataset_id=str(getattr(request.app.state, "dataset_id", "unknown")),
+        )
+
+    def _reference_from(payload: ReferenceIn):
+        from ..analysis.reconciliation import ReferenceLine, ReferenceReport
+
+        return ReferenceReport(
+            source=payload.source,
+            period=(payload.period.start, payload.period.end),
+            scope=payload.scope,
+            version=payload.version,
+            unit=payload.unit,
+            batch=payload.batch,
+            access_scopes=tuple(payload.access_scopes),
+            lines=tuple(
+                ReferenceLine(
+                    metric_id=line.metric_id,
+                    version=line.version,
+                    value=line.value,
+                    scope=line.scope,
+                    rule_id=line.rule_id,
+                    rule_note=line.rule_note,
+                    document_ref=line.document_ref,
+                )
+                for line in payload.lines
+            ),
+        )
+
+    @router.post("/reconciliation")
+    def reconciliation(
+        payload: ReconciliationIn,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """可比对账（M2 O01，只读）：已发布 DM 运行 × 独立权威对照。
+
+        期间/口径不同拒绝给净差；参考源无权/不全显式拒绝；不落技术 SQL。
+        """
+        try:
+            identity = _identity(session)
+            sess = store.get_session(session)
+            if (
+                not sess
+                or not x_csrf_token
+                or not secrets.compare_digest(x_csrf_token, sess.csrf_token)
+            ):
+                raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+            from ..analysis.executor import ExecutionError
+            from ..analysis.query_spec import ValidationException
+            from ..analysis.reconciliation import ReconciliationError, reconcile
+
+            try:
+                primary = _primary_run_for(payload, request, identity)
+                report = reconcile(primary, _reference_from(payload.reference), _ctx_from(identity))
+            except ReconciliationError as exc:
+                status = 403 if exc.code == "REFERENCE_UNAUTHORIZED" else 400
+                return _err(exc.code, exc.message, status)
+            except (ValidationException, ExecutionError) as exc:
+                return _err(
+                    str(getattr(exc, "code", "QUERY_FAILED")),
+                    str(getattr(exc, "message", exc)),
+                    400,
+                )
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        return JSONResponse(status_code=200, content=report)
+
+    @router.post("/marketing-topic")
+    def marketing_topic(
+        payload: ReconciliationIn,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """营销净收款专题（M2 O01，只读）：概览/可比性/统计贡献/差异核对/待核查假设。
+
+        事实/推断/建议分开标；贡献只统计不作因果；无可靠成本不评估投入产出。
+        """
+        try:
+            identity = _identity(session)
+            sess = store.get_session(session)
+            if (
+                not sess
+                or not x_csrf_token
+                or not secrets.compare_digest(x_csrf_token, sess.csrf_token)
+            ):
+                raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+            from ..analysis.executor import ExecutionError
+            from ..analysis.query_spec import ValidationException
+            from ..analysis.reconciliation import (
+                ReconciliationError,
+                build_marketing_topic,
+            )
+
+            try:
+                primary = _primary_run_for(payload, request, identity)
+                topic = build_marketing_topic(
+                    primary, _reference_from(payload.reference), _ctx_from(identity)
+                )
+            except ReconciliationError as exc:
+                status = 403 if exc.code == "REFERENCE_UNAUTHORIZED" else 400
+                return _err(exc.code, exc.message, status)
+            except (ValidationException, ExecutionError) as exc:
+                return _err(
+                    str(getattr(exc, "code", "QUERY_FAILED")),
+                    str(getattr(exc, "message", exc)),
+                    400,
+                )
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        return JSONResponse(status_code=200, content=topic)
 
     @router.get("/fewshot")
     def fewshot_list(

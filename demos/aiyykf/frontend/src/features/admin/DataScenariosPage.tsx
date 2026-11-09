@@ -3,6 +3,9 @@
 // 规模与行业包参数当前由模板决定，界面如实禁用；S01–S10 勾选参与模板选择。
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+
+// M2 O01：质量与对账 tab 复用分析侧的可比对账展示（差异与不可比原因）
+import { ReconciliationPanel } from "../analysis/AnalysisPage";
 import { ApiError, api } from "../../app/api";
 import { useAuth } from "../../app/auth";
 import { statusView } from "../../app/statuses";
@@ -561,7 +564,13 @@ export function DataScenariosPage() {
 
       {/* T42: 质量规则库 —— 替掉原来硬编码的四条检查项说明，
           界面上每一条都能追到 YAML 里的规则定义（编号 / 级别 / 理由） */}
-      {tab === "quality" ? <QualityRulesPage /> : null}
+      {tab === "quality" ? (
+        <>
+          {/* M2 O01：对账差异与不可比原因（参考报表期间/口径不同只给原因，不给净差） */}
+          <ReconciliationPanel csrf={csrf} metricIds={["M03"]} start="2026-02-01" end="2026-03-01" />
+          <QualityRulesPage />
+        </>
+      ) : null}
 
       {tab === "packages" ? (
         <div className="panel">
