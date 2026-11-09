@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChartSpec } from "./contracts";
-import { toEChartsOption } from "./chartSpec";
+import { decideChartType, toEChartsOption } from "./chartSpec";
 
 const SPEC: ChartSpec = {
   type: "bar",
@@ -66,5 +66,53 @@ describe("toEChartsOption", () => {
       display_unit: "yuan",
     });
     expect(multi.legend?.data).toEqual(["支付", "退款"]);
+  });
+});
+
+describe("decideChartType（C03 图表规则）", () => {
+  it("混合单位不混同一数值轴", () => {
+    const decision = decideChartType("bar", [
+      { unit: "cent", data: [30000] },
+      { unit: "件", data: [500] },
+    ]);
+    expect(decision.ok).toBe(false);
+    if (!decision.ok) {
+      expect(decision.code).toBe("mixed_units");
+      expect(decision.units).toEqual(["cent", "件"]);
+    }
+  });
+
+  it("同一单位的 series 可以共用一个数值轴", () => {
+    const decision = decideChartType("bar", [
+      { unit: "cent", data: [30000] },
+      { unit: "cent", data: [10000] },
+    ]);
+    expect(decision).toEqual({ ok: true, type: "bar", unit: "cent" });
+  });
+
+  it("负值不用饼图", () => {
+    const decision = decideChartType("pie", [{ unit: "cent", data: [300, -50] }]);
+    expect(decision.ok).toBe(false);
+    if (!decision.ok) {
+      expect(decision.code).toBe("negative_pie");
+    }
+  });
+
+  it("同样的负值序列可以用柱图", () => {
+    expect(decideChartType("bar", [{ unit: "cent", data: [300, -50] }]).ok).toBe(true);
+  });
+
+  it("非负值可以用饼图", () => {
+    const decision = decideChartType("pie", [{ unit: "件", data: [3, 5] }]);
+    expect(decision).toEqual({ ok: true, type: "pie", unit: "件" });
+  });
+
+  it("null 空档（比值 undefined）不参与负值判断", () => {
+    expect(decideChartType("pie", [{ unit: "件", data: [null, 5] }]).ok).toBe(true);
+  });
+
+  it("未声明单位不构成混合单位，但明确标为 unknown", () => {
+    const decision = decideChartType("bar", [{ data: [1] }, { data: [2] }]);
+    expect(decision).toEqual({ ok: true, type: "bar", unit: "unknown" });
   });
 });

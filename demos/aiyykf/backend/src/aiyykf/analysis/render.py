@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from ..core.contracts import RequestContext
 from ..core.identity import AccessDenied
+from .catalog import UNKNOWN_UNIT, MetricCatalog, UnitSpec, normalize_unit
 from .comparison import Comparability, ChangeHint, evaluate_change
 
 
@@ -22,9 +24,12 @@ class RenderError(Exception):
 class ResultFact:
     result_id: str
     metric_id: str
-    value_cents: int
+    # 金额是整数分；None = 比值分母为零等“不适用”（undefined），与 0 区分
+    value_cents: int | None
     label: str = ""
     dims: dict[str, Any] = field(default_factory=dict)
+    # M0-C03：可选单位投影；目录查不到该指标时兜底。旧调用不带也兼容。
+    unit: str | None = None
 
 
 @dataclass
@@ -94,6 +99,79 @@ def _filter_claims(
     return safe, notes
 
 
+@lru_cache(maxsize=1)
+def _default_catalog() -> MetricCatalog | None:
+    """旧调用不带 catalog 时，从打包指标目录投影单位。"""
+    try:
+        from ..core.assets import catalog_path
+        from .catalog import load_catalog
+
+        return load_catalog(catalog_path())
+    except Exception:  # pragma: no cover - 目录不可用时按缺单位处理
+        return None
+
+
+def _unit_spec_for(
+    metric_id: str, catalog: MetricCatalog | None, unit: str | None
+) -> UnitSpec:
+    """单位从 catalog.unit 投影；目录查不到该指标时用事实自带 unit 兜底。"""
+    spec = catalog.unit_of(metric_id) if catalog is not None else UNKNOWN_UNIT
+    if spec.known:
+        return spec
+    return normalize_unit(unit)
+
+
+def format_metric_value(
+    metric_id: str,
+    value: int | None,
+    catalog: MetricCatalog | None,
+    *,
+    unit: str | None = None,
+) -> dict[str, Any]:
+    """把结果值投影成单位/倍率/规范展示（M0-C03）。
+
+    - 计算链保持存储原值（金额整数分），只有展示层按 display_divisor 换算；
+    - value=None 表示比值分母为零等“不适用”：undefined/null，不是 0；
+    - catalog 缺明确单位时明确 unknown，不冒充金额。
+    """
+    spec = _unit_spec_for(metric_id, catalog, unit)
+    entry: dict[str, Any] = {
+        "metric_id": metric_id,
+        "value": value,
+        "unit": spec.raw if spec.known else "unknown",
+        "unit_kind": spec.kind,
+        "display_unit": spec.display or None,
+        "display_divisor": spec.display_divisor,
+    }
+    if value is None:
+        entry["value_display"] = None
+        entry["display_state"] = "undefined"
+        return entry
+    if not spec.known:
+        entry["value_display"] = f"{value}（单位未知）"
+        entry["display_state"] = "unknown_unit"
+        return entry
+    if spec.kind == "money":
+        entry["value_display"] = f"{value / spec.display_divisor:.2f}{spec.display}"
+    else:
+        entry["value_display"] = f"{int(value)}{spec.display}"
+    entry["display_state"] = "ok"
+    return entry
+
+
+def _unit_projection(
+    metric_id: str,
+    value: int | None,
+    catalog: MetricCatalog | None,
+    unit: str | None,
+) -> dict[str, Any]:
+    """KPI/表共用的单位元数据（不含重复的 value/metric_id 键）。"""
+    entry = format_metric_value(metric_id, value, catalog, unit=unit)
+    entry.pop("metric_id", None)
+    entry.pop("value", None)
+    return entry
+
+
 def render_analysis(
     result_facts: list[ResultFact],
     model_claims: list[ModelClaim],
@@ -102,6 +180,7 @@ def render_analysis(
     comparability: Comparability | None = None,
     base_fact: ResultFact | None = None,
     current_fact: ResultFact | None = None,
+    catalog: MetricCatalog | None = None,
 ) -> AnalysisResultView:
     """Backend owns all amounts/charts. Model text is filtered to bound claims."""
     if "run_analysis" not in ctx.identity.capabilities:
@@ -113,30 +192,45 @@ def render_analysis(
             if r not in allowed:
                 raise RenderError("UNKNOWN_RESULT_REF", f"未知结果引用: {r}")
 
-    # 计数型指标（2026-10-24）：存的是个数不是分，不得 ÷100 当金额展示
-    _COUNT_UNITS = {"M04": "单", "M05": "人"}
+    # M0-C03：单位/倍率从 catalog.unit 投影（金额是分不是元，件数/人数不得 ÷100）；
+    # 目录缺明确单位时明确 unknown，不冒充金额
+    cat = catalog if catalog is not None else _default_catalog()
     kpis = [
         {
             "metric_id": f.metric_id,
             "label": f.label or f.metric_id,
-            "value_cents": int(f.value_cents),
-            "value_display": (
-                f"{int(f.value_cents)}{_COUNT_UNITS[f.metric_id]}"
-                if f.metric_id in _COUNT_UNITS
-                else f"{f.value_cents / 100:.2f}元"
-            ),
+            "value_cents": f.value_cents,
             "result_id": f.result_id,
+            **_unit_projection(f.metric_id, f.value_cents, cat, f.unit),
         }
         for f in result_facts
     ]
     table_rows = [
         {
             "metric_id": f.metric_id,
-            "value_cents": int(f.value_cents),
+            "value_cents": f.value_cents,
+            **_unit_projection(f.metric_id, f.value_cents, cat, f.unit),
             **{k: v for k, v in f.dims.items()},
         }
         for f in result_facts
     ]
+
+    specs = [_unit_spec_for(f.metric_id, cat, f.unit) for f in result_facts]
+    unit_keys = {(s.raw if s.known else "unknown") for s in specs}
+    if len(unit_keys) == 1:
+        only = specs[0]
+        if not only.known:
+            chart_unit: str | None = "unknown"
+            chart_display: str | None = None
+            axis_policy = "unknown_unit"
+        else:
+            # 金额：存储整数分、展示元 —— 沿用前端 cent/yuan 换算契约
+            chart_unit = "cent" if only.kind == "money" and only.display_divisor == 100 else only.raw
+            chart_display = "yuan" if only.kind == "money" else only.display
+            axis_policy = "single_unit"
+    else:
+        # 混合单位不混同一数值轴（C03/Review Focus #3）
+        chart_unit, chart_display, axis_policy = "mixed", None, "mixed_units_no_shared_axis"
 
     chart = {
         "type": "bar" if len(result_facts) > 1 else "kpi",
@@ -144,11 +238,16 @@ def render_analysis(
         "series": [
             {
                 "name": "value_cents",
-                "data": [int(f.value_cents) for f in result_facts],
+                # 计算链保持整数分；undefined（None）与 0 区分
+                "data": [
+                    int(f.value_cents) if f.value_cents is not None else None
+                    for f in result_facts
+                ],
             }
         ],
-        "unit": "cent",
-        "display_unit": "yuan",
+        "unit": chart_unit,
+        "display_unit": chart_display,
+        "axis_policy": axis_policy,
     }
 
     change_payload = None
@@ -161,6 +260,12 @@ def render_analysis(
             raise RenderError(
                 "COMPARABILITY_REQUIRED",
                 "必须显式提供 comparability，不得默认视为可比",
+            )
+        if base_fact.value_cents is None or current_fact.value_cents is None:
+            # 比值分母为零 = undefined，不是 0，不参与差值（不遮错）
+            raise RenderError(
+                "UNDEFINED_VALUE",
+                "比值分母为零（undefined）的期间不参与差值比较",
             )
         hint: ChangeHint = evaluate_change(
             base_fact.value_cents, current_fact.value_cents, comparability
@@ -177,7 +282,7 @@ def render_analysis(
     safe_text, notes = _filter_claims(
         model_claims,
         allowed,
-        {f.value_cents / 100.0 for f in result_facts},
+        {f.value_cents / 100.0 for f in result_facts if f.value_cents is not None},
     )
 
     evidence = {

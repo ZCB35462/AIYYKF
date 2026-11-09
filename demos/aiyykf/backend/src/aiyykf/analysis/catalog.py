@@ -12,6 +12,47 @@ from .caliber import CaliberError, MetricVersion, parse_version
 import yaml
 
 
+# M0-C03：单位规范化表。
+# 从哪来：assets/catalogs/metrics-v1.yaml 的 unit 取值（cent/单/人/件）+
+# 文件头语义（"storage is integer cents ... Display layer converts cents ->
+# yuan"）+ 口径卡 unit 文本（如"分（存储），展示层除 100 转元"）。
+# 规则：金额存储整数分、展示层才 ÷100；人数/件数/单数原样展示。
+# 目录没写清楚的单位一律 unknown —— 不冒充金额。
+_UNIT_TABLE: dict[str, tuple[str, str, int]] = {
+    # raw -> (kind, display, display_divisor)：展示值 = 存储值 / display_divisor
+    "cent": ("money", "元", 100),
+    "分": ("money", "元", 100),
+    "元": ("money", "元", 1),
+    "单": ("count", "单", 1),
+    "人": ("count", "人", 1),
+    "件": ("count", "件", 1),
+}
+
+
+@dataclass(frozen=True)
+class UnitSpec:
+    """指标单位的规范化投影（M0-C03）。"""
+
+    raw: str  # 目录里的原始单位
+    kind: str  # money | count | unknown
+    display: str  # 展示单位：元/单/人/件；unknown 时为空
+    display_divisor: int  # 展示倍率：展示值 = 存储值 / display_divisor
+    known: bool  # False = 目录缺单位，明确 unknown，不冒充金额
+
+
+UNKNOWN_UNIT = UnitSpec(raw="unknown", kind="unknown", display="", display_divisor=1, known=False)
+
+
+def normalize_unit(raw: str | None) -> UnitSpec:
+    """把目录单位串规范化成 UnitSpec；认不出就是 unknown，不猜成金额。"""
+    text = (raw or "").strip()
+    hit = _UNIT_TABLE.get(text)
+    if hit is None:
+        return UNKNOWN_UNIT
+    kind, display, divisor = hit
+    return UnitSpec(raw=text, kind=kind, display=display, display_divisor=divisor, known=True)
+
+
 @dataclass(frozen=True)
 class CaliberCard:
     """指标口径卡（T41）。
@@ -83,6 +124,16 @@ class MetricDef:
         return tuple(out)
 
     @property
+    def unit_spec(self) -> UnitSpec:
+        """该指标单位的规范化投影；metric.unit 缺失时按口径卡语义回退。"""
+        spec = normalize_unit(self.unit)
+        if spec.known or self.caliber is None:
+            return spec
+        # 口径卡 unit 是说明文本："分（存储），展示层除 100 转元" -> "分"
+        prose = (self.caliber.unit or "").split("（", 1)[0].strip()
+        return normalize_unit(prose)
+
+    @property
     def has_full_card(self) -> bool:
         """口径卡是否完整 —— 验收标准之一（21 个指标都要有完整卡）。"""
         c = self.caliber
@@ -117,6 +168,11 @@ class MetricCatalog:
 
     def get(self, metric_id: str) -> MetricDef:
         return self.metrics[metric_id]
+
+    def unit_of(self, metric_id: str) -> UnitSpec:
+        """指标单位的规范化投影；目录没有该指标时不冒充金额。"""
+        metric = self.metrics.get(metric_id)
+        return metric.unit_spec if metric is not None else UNKNOWN_UNIT
 
     def resolve_alias(self, text: str) -> str | None:
         for mid, m in self.metrics.items():

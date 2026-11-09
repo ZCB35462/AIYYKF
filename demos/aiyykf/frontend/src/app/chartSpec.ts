@@ -79,3 +79,49 @@ export function toEChartsOption(
   }
   return option;
 }
+
+// ---------------------------------------------------------------------------
+// C03 图表规则（纯函数）：先过规则，再决定图形
+// 1. 混合单位不混同一轴：同一数值轴上的 series 单位必须一致。
+// 2. 负值不用饼图：饼图表达占比，负值无法占比化。
+// ---------------------------------------------------------------------------
+
+export interface UnitValueSeries {
+  unit?: string;
+  data: Array<number | null>;
+}
+
+export type ChartTypeRequest = "bar" | "pie" | "kpi";
+
+export type ChartTypeDecision =
+  | { ok: true; type: ChartTypeRequest; unit: string }
+  | { ok: false; code: "mixed_units" | "negative_pie"; reason: string; units: string[] };
+
+export function decideChartType(
+  requested: ChartTypeRequest,
+  series: UnitValueSeries[]
+): ChartTypeDecision {
+  const units = [
+    ...new Set(series.map((s) => (s.unit ?? "").trim()).filter((u) => u !== "")),
+  ];
+  if (units.length > 1) {
+    return {
+      ok: false,
+      code: "mixed_units",
+      reason: `混合单位（${units.join("、")}）不得共用同一数值轴`,
+      units,
+    };
+  }
+  const hasNegative = series.some((s) =>
+    s.data.some((v) => typeof v === "number" && v < 0)
+  );
+  if (requested === "pie" && hasNegative) {
+    return {
+      ok: false,
+      code: "negative_pie",
+      reason: "含负值，不能用饼图表达占比",
+      units,
+    };
+  }
+  return { ok: true, type: requested, unit: units[0] ?? "unknown" };
+}
