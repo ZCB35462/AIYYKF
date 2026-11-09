@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Any
 
 from ..core.contracts import RequestContext
+from ..core.retrieval_settings import (
+    active_retrieval_release,
+    resolve_retrieval_profile,
+)
 from .corpus import DocumentMeta, allowed_documents, load_corpus
 from .embeddings import EmbeddingProvider
 from .pipeline import PROFILE_E0, RetrievalProfile, hybrid_retrieve
@@ -401,9 +405,13 @@ def answer_policy_question(
 
     chunks = _chunks_for(docs)
     by_doc = {d.doc_id: d for d in docs}
-    profile = PROFILE_E0
-    if embedding_provider is not None and embedding_provider.production_quality:
-        profile = RetrievalProfile(mode="E2")
+    # K03：检索 profile 的唯一解析点 —— 问答/体检/评测共用同一份解析
+    # （procedure/eval 都经本函数）。发布配置或冻结基线由
+    # core/retrieval_settings 统一裁定，路由/环境/函数默认不再各自覆盖参数。
+    resolved = resolve_retrieval_profile(
+        active_retrieval_release(), ctx, embedding_provider=embedding_provider
+    )
+    profile = resolved.profile
     hits = hybrid_retrieve(
         q,
         chunks,

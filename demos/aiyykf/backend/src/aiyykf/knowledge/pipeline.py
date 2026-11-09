@@ -159,9 +159,14 @@ def hybrid_retrieve(
     embedding_provider: EmbeddingProvider | None = None,
     reranker: RerankProvider | None = None,
     vector_store: QdrantVectorStore | None = None,
-    rrf_k: int = 60,
 ) -> list[RetrievedChunk]:
-    """Retrieve chunks under the profile's E-mode with real scores only."""
+    """Retrieve chunks under the profile's E-mode with real scores only.
+
+    K03：profile 是检索参数的**唯一权威** —— rrf_k 以前还有第二个来源
+    （本函数的 rrf_k kwarg，默认 60），把 profile.rrf_k 盖掉：调参扫描的
+    rrf_k 根本没生效，和 T55 修的 k1/b 丢失是同一个病。双源已收敛：
+    要改 rrf_k 就改 profile（发布配置经 core/retrieval_settings 解析进来）。
+    """
     if k <= 0:
         raise ValueError("k must be positive")
     pool = list(chunks)
@@ -231,11 +236,11 @@ def hybrid_retrieve(
             raw_scores,
             weights=weights,
             normalizer=profile.fusion_normalizer,
-            k=rrf_k,
+            k=profile.rrf_k,
         )
         scores = {cid: 0.0 for cid in fused_ids}
     else:
-        scores = rrf_scores(rankings, k=rrf_k)
+        scores = rrf_scores(rankings, k=profile.rrf_k)
         fused_ids = [
             d for d, _ in sorted(scores.items(), key=lambda item: (-item[1], item[0]))
         ]

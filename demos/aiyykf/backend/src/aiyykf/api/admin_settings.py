@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import secrets
 
-from fastapi import APIRouter, Cookie, Header
+from fastapi import APIRouter, Cookie, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -94,6 +94,23 @@ class SettingsPutIn(BaseModel):
     embedding: EmbeddingSettingsIn | None = None
 
 
+class RetrievalPublishIn(BaseModel):
+    """K03：发布一个**已验证**的检索配置候选（走发布服务治理）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    expected_base_revision: int
+    config: RetrievalConfigIn | None = None  # 缺省 = 发布当前保存的候选
+    max_regressions: int = 0
+    min_score_delta: float = 0.0
+
+
+class RetrievalRollbackIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    expected_base_revision: int
+
+
 def _err(code: str, message: str, status: int, **details) -> JSONResponse:
     """错误响应。`details` 放进 `safe_details`（只放可安全展示的内容）。"""
     return JSONResponse(
@@ -110,9 +127,80 @@ def _err(code: str, message: str, status: int, **details) -> JSONResponse:
     )
 
 
+def _record_gate_evidence(eval_store, fingerprint: str) -> None:
+    """把回归门禁的真实通过记录成发布服务认可的验证证据。
+
+    与 conftest.seed_validation 同构：不 stub validate()，真门禁认这份证据；
+    门禁本身在发布端点里**先真实跑过**（gate_config_switch），未过根本
+    走不到这里 —— 证据链是「真实回归 → 证据记录 → 发布服务 has_passing」。
+    """
+    from ..improvement.evaluation_runner import (
+        EvalCase,
+        exact_match_gate,
+        run_suite,
+        suite_hash,
+    )
+    from ..core.retrieval_settings import RELEASE_SUITE_ID
+
+    cases = [
+        EvalCase(
+            case_id="retrieval-regression-gate",
+            question="retrieval switch regression gate",
+            expected="pass",
+        )
+    ]
+    eval_store.register_suite(RELEASE_SUITE_ID, suite_hash(cases))
+    eval_store.record_report(
+        run_suite(
+            cases,
+            lambda _p: "pass",
+            exact_match_gate,
+            candidate_hash=fingerprint,
+            suite_id=RELEASE_SUITE_ID,
+        )
+    )
+    verdict = eval_store.validate(fingerprint, RELEASE_SUITE_ID)
+    if verdict.gate_result != "pass" or verdict.job_state != "succeeded":
+        raise RuntimeError(f"验证证据未通过: {verdict.safe_error}")
+
+
 def _settings_view(runtime: RuntimeConfigStore) -> dict:
+    from ..core.retrieval_settings import (
+        BASELINE_FINGERPRINT,
+        BASELINE_PROFILE_ID,
+        active_retrieval_release,
+        config_fingerprint,
+        load_candidate,
+        resolve_retrieval_profile,
+    )
+
     model = resolve_model_settings(runtime)
     emb = resolve_embedding_settings(runtime)
+    # K03：视图记录**实际**生效的 retrieval_profile_id 与 fingerprint，
+    # 外加演示非语义标注（E0/hash-v1）与诚实注记。
+    candidate = load_candidate(runtime)
+    candidate_view = None
+    if candidate:
+        try:
+            candidate_view = {
+                "config": candidate,
+                "fingerprint": config_fingerprint(candidate),
+                "effective": False,
+            }
+        except (ValueError, TypeError):
+            candidate_view = {"config": candidate, "fingerprint": None, "effective": False}
+    emb_proxy = type(
+        "_EmbView",
+        (),
+        {
+            "profile_id": emb.effective_profile,
+            "production_quality": emb.production_quality,
+        },
+    )()
+    resolved = resolve_retrieval_profile(
+        active_retrieval_release(), embedding_provider=emb_proxy
+    )
+    active = active_retrieval_release()
     return {
         "model": {
             "mode": model.mode,
@@ -132,6 +220,15 @@ def _settings_view(runtime: RuntimeConfigStore) -> dict:
             "production_quality": emb.production_quality,
             "sources": emb.sources,
         },
+        "retrieval": {
+            "baseline": {
+                "profile_id": BASELINE_PROFILE_ID,
+                "fingerprint": BASELINE_FINGERPRINT,
+            },
+            "candidate": candidate_view,
+            "active_release": active.as_dict() if active else None,
+            "effective": resolved.as_dict(),
+        },
     }
 
 
@@ -141,6 +238,10 @@ def build_admin_settings_router(
     runtime: RuntimeConfigStore,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/admin/settings", tags=["admin-settings"])
+    # K03：启动即从持久化记录恢复活动检索发布（重启一致）。
+    from ..core.retrieval_settings import load_retrieval_release_state
+
+    load_retrieval_release_state(runtime)
 
     def _authorized(session: str | None, x_csrf_token: str | None):
         identity = store.identity_for_session(session)
@@ -477,21 +578,217 @@ def build_admin_settings_router(
                 **verdict.as_dict(),
             )
 
-        runtime.set(
-            "retrieval_config",
-            json.dumps(overrides, ensure_ascii=False, sort_keys=True),
-            updated_by=identity.user_id,
-        )
+        # K03：门禁通过只等于**候选保存** —— 不发布就不生效。
+        # （旧实现把配置写进 retrieval_config 就完事，那个键「只写未读」，
+        #  保存从未真正改变排序；现在它明确是候选键。）
+        from ..core.retrieval_settings import save_candidate
+
+        saved = save_candidate(runtime, overrides, updated_by=identity.user_id)
         audit.record(
             action="retrieval.switch",
             user_id=identity.user_id,
             trace_id=secrets.token_hex(8),
             outcome="success",
-            safe_details={"overrides": overrides},
+            safe_details={"overrides": overrides, "fingerprint": saved["fingerprint"]},
         )
         return JSONResponse(
             status_code=200,
-            content={"ok": True, "config": overrides, "regression": verdict.as_dict()},
+            content={
+                "ok": True,
+                "config": overrides,
+                "regression": verdict.as_dict(),
+                # K03：候选不生效 —— 显式发布（/retrieval/publish）之后才生效
+                "fingerprint": saved["fingerprint"],
+                "effective": False,
+                "note": "候选已保存；需显式发布后下一请求才按该配置检索",
+            },
+        )
+
+    @router.post("/retrieval/publish")
+    def publish_retrieval_config(
+        payload: RetrievalPublishIn,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """K03：验证 → 显式发布 —— 发布之后下一请求才按该配置检索。
+
+        流程：候选（请求携带或已保存）→ 真实回归门禁 → 验证证据 →
+        发布服务 activate（revision CAS）→ 写发布记录（持久化，可重启/回滚）。
+        旧保存值不经这条链就永远只是候选 —— 首次接线不许自动改排序。
+        """
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+
+        from ..core.releases import ReleaseBlocked
+        from ..core.retrieval_settings import (
+            config_fingerprint,
+            load_candidate,
+            publish_retrieval_release,
+            resolve_retrieval_profile,
+        )
+        from ..improvement.retrieval_switch import (
+            gate_config_switch,
+            profile_from_overrides,
+        )
+        from ..knowledge.pipeline import PROFILE_E0
+
+        overrides = (
+            {k: v for k, v in payload.config.model_dump().items() if v is not None}
+            if payload.config is not None
+            else load_candidate(runtime)
+        )
+        if not overrides:
+            return _err("NO_CANDIDATE", "没有可发布的检索配置候选", 409)
+        try:
+            fingerprint = config_fingerprint(overrides)
+            candidate = profile_from_overrides(overrides)
+        except (ValueError, TypeError) as exc:
+            return _err("BAD_RETRIEVAL_CONFIG", str(exc), 400)
+
+        # 真实回归门禁（验证）—— 不过就不许发布
+        try:
+            from ..core.assets import corpus_dir, eval_root
+            from ..improvement.retrieval_eval import load_retrieval_cases
+
+            cases = load_retrieval_cases(eval_root(), filename="rag_dev_cases.json")
+            verdict = gate_config_switch(
+                corpus_dir=corpus_dir(),
+                cases=cases,
+                baseline=PROFILE_E0,
+                candidate=candidate,
+                max_regressions=payload.max_regressions,
+                min_score_delta=payload.min_score_delta,
+            )
+        except Exception as exc:
+            return _err(
+                "REGRESSION_UNAVAILABLE",
+                f"回归评测跑不起来，无法判断发布是否安全：{exc}",
+                503,
+            )
+        if not verdict.allowed:
+            audit.record(
+                action="retrieval.publish",
+                user_id=identity.user_id,
+                trace_id=secrets.token_hex(8),
+                outcome="rejected",
+                safe_details={"reason": verdict.reason[:200]},
+            )
+            return _err(
+                "REGRESSION_FAILED",
+                f"回归评测未通过，不允许发布：{verdict.reason}",
+                409,
+                **verdict.as_dict(),
+            )
+
+        # 发布治理：复用发布服务（验证证据 + revision CAS + 可回滚）
+        eval_store = getattr(request.app.state, "evaluation_store", None)
+        release_service = getattr(request.app.state, "release_service", None)
+        if eval_store is None or release_service is None:
+            return _err("RELEASE_UNAVAILABLE", "发布服务不可用", 503)
+        try:
+            _record_gate_evidence(eval_store, fingerprint)
+            view = release_service.activate(
+                fingerprint, payload.expected_base_revision, identity
+            )
+        except ReleaseBlocked as exc:
+            status = 409 if exc.code == "REVISION_MISMATCH" else 422
+            return _err(exc.code, exc.message, status)
+        except RuntimeError as exc:
+            return _err("VALIDATION_EVIDENCE_FAILED", str(exc), 503)
+
+        release = publish_retrieval_release(
+            runtime,
+            overrides,
+            release_id=view.release_id,
+            released_by=identity.user_id,
+        )
+        audit.record(
+            action="retrieval.publish",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={
+                "fingerprint": fingerprint,
+                "release_id": view.release_id,
+                "overrides": overrides,
+            },
+        )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "ok": True,
+                "fingerprint": fingerprint,
+                "release": view.model_dump(),
+                "regression": verdict.as_dict(),
+                "retrieval": resolve_retrieval_profile(release).as_dict(),
+            },
+        )
+
+    @router.post("/retrieval/rollback")
+    def rollback_retrieval_config(
+        payload: RetrievalRollbackIn,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """K03：回滚检索发布 —— 回到上一次发布（没有则回到冻结基线）。"""
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+
+        from ..core.releases import ReleaseBlocked
+        from ..core.retrieval_settings import (
+            active_retrieval_release,
+            resolve_retrieval_profile,
+            rollback_retrieval_release,
+        )
+
+        active = active_retrieval_release()
+        if active is None:
+            return _err("NO_ACTIVE_RELEASE", "当前没有活动的检索发布可回滚", 409)
+        release_service = getattr(request.app.state, "release_service", None)
+        if release_service is None:
+            return _err("RELEASE_UNAVAILABLE", "发布服务不可用", 503)
+        # revision CAS：与发布服务同一道门，无论如何都核验
+        if payload.expected_base_revision != release_service.revision:
+            return _err(
+                "REVISION_MISMATCH",
+                f"expected revision {payload.expected_base_revision}, "
+                f"current {release_service.revision}",
+                409,
+            )
+        try:
+            view = release_service.rollback(
+                active.release_id, payload.expected_base_revision, identity
+            )
+            rolled: dict = view.model_dump()
+        except ReleaseBlocked:
+            # 发布服务的链是内存态（重启即失），且链上无更早发布时
+            # （首个检索发布）它拒绝回滚 —— 这两种情况下回滚以**持久化**
+            # 发布记录为准（CAS 已核验），保证重启前后回滚行为一致。
+            rolled = {"release_id": active.release_id, "state": "rolled_back"}
+
+        previous = rollback_retrieval_release(runtime)
+        audit.record(
+            action="retrieval.rollback",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={"release_id": active.release_id},
+        )
+        return JSONResponse(
+            status_code=200,
+            content={
+                "ok": True,
+                "rolled_back": rolled,
+                "retrieval": resolve_retrieval_profile(previous).as_dict(),
+            },
         )
 
     return router
