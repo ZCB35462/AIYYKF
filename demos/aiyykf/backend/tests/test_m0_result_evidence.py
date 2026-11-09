@@ -382,13 +382,27 @@ def test_ask_response_projects_manifest_cutoff_after_controlled_query(
         def is_stub(self) -> bool:
             return False
 
+        @property
+        def execution_kind(self) -> str:
+            # P02：测试替身显式标 test-double，绝不冒充 real
+            return "test-double"
+
+        # P02 网关接缝迁移（Depends(get_model_gateway) + bind_turn/force_offline）：
+        # 替身鸭子类型补齐新入口的两个方法；注入点改到 core.dependencies 的
+        # ModelGateway（get_model_gateway 构造网关时查的就是这个全局名）。
+        def bind_turn(self, **_kwargs) -> None:
+            pass
+
+        def force_offline(self) -> None:
+            pass
+
         def respond(self, messages, tool_schemas=None, *, deadline=None) -> ModelReply:
             if self._replies:
                 return self._replies.pop(0)
             return ModelReply(content="（无更多回复）", model="scripted")
 
     monkeypatch.setattr(
-        "aiyykf.agents.model_gateway.ModelGateway", ScriptedGateway
+        "aiyykf.core.dependencies.ModelGateway", ScriptedGateway
     )
     client = _client(tmp_path, db)
     csrf = _login(client)
