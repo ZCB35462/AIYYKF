@@ -26,7 +26,9 @@ import type {
   KpiItem,
   ResultEvidence,
   ToolSummary,
+  WorkPackage,
 } from "../../app/contracts";
+import { workCardFor } from "../../app/chartSpec";
 import {
   buildChangeHintBody,
   buildResultBlocks,
@@ -787,14 +789,27 @@ export function AnalysisPage() {
           comparability?: { same_metric_version?: boolean; ready?: boolean };
         }).comparability) ||
       null;
+    const workPkg = (view as unknown as { work_package?: WorkPackage })
+      .work_package ?? null;
+    const wpChart = workPkg?.chart ?? null;
     return buildResultBlocks({
       run_id:
         (view as unknown as { result_id?: string }).result_id ||
         view.kpis?.[0]?.result_id ||
         "res-local",
       kpis,
-      categories: kpis.map((k) => k.label),
-      series,
+      // V03：图表优先用 WorkPackage 的真实序列（趋势按月真实拆分、缺失留 null）；
+      // 没有真实序列才退回 KPI 回退图 —— 任何情况下都不补假点假图。
+      categories: wpChart?.categories?.length
+        ? wpChart.categories
+        : kpis.map((k) => k.label),
+      series: wpChart?.series?.length
+        ? wpChart.series.map((s) => ({
+            name: s.name,
+            unit: s.unit,
+            data: s.data.map((v) => v ?? null),
+          }))
+        : series,
       metric_versions: versions,
       change: hint
         ? {
@@ -808,8 +823,14 @@ export function AnalysisPage() {
       evidence,
     });
   }, [view, metricNames, prev]);
+  // V03：按 WorkPackage.kind 选卡 —— 澄清/不支持不出图（无假图假数字），
+  // 趋势/比较用后端真实序列；KPI/表/趋势/比较卡共享同一 run_id。
+  const workPkg = (view as unknown as { work_package?: WorkPackage })
+    .work_package ?? null;
+  const workCard = workPkg ? workCardFor(workPkg.kind) : "kpi";
   const kpiBlock = runBlocks.find((b) => b.kind === "kpi");
-  const chartBlock = runBlocks.find((b) => b.kind === "chart");
+  const chartBlock =
+    workCard === "notice" ? undefined : runBlocks.find((b) => b.kind === "chart");
   const deltaBlock = runBlocks.find((b) => b.kind === "delta");
   /** C05：缺失/未加工值显示 —（块层已定死），不是 0、不是 NaN。 */
   const kpiDisplayOf = (metricId: string): string => {
@@ -1965,6 +1986,29 @@ export function AnalysisPage() {
                   {JSON.stringify(view.chart, null, 2)}
                 </pre>
               </details>
+
+              {/* V03 执行摘要：只投影真实事件与耗时，不输出模型思维链 */}
+              {workPkg && workPkg.events.length ? (
+                <details style={{ marginTop: 8 }}>
+                  <summary
+                    className="muted"
+                    style={{ cursor: "pointer", fontSize: 12.5 }}
+                  >
+                    执行摘要（真实事件与耗时，不含模型思维链）
+                  </summary>
+                  <ul
+                    style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 12.5 }}
+                  >
+                    {workPkg.events.map((e, i) => (
+                      <li key={`${e.run_id}-${i}`}>
+                        {e.stage}
+                        {e.status ? ` · ${e.status}` : ""} · {e.duration_ms} ms
+                        {typeof e.rows === "number" ? ` · ${e.rows} 行` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
 
               <div className="ground-bar">
                 <span className="muted">

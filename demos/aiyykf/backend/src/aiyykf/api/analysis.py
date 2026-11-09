@@ -67,6 +67,8 @@ class AnalysisQueryIn(BaseModel):
     filters: list[dict[str, Any]] = Field(default_factory=list)
     claims: list[ClaimIn] = Field(default_factory=list)
     limit: int = 20
+    # V03 理解卡「比较方式」：业务字段，服务端重新校验（不一致明确拒绝）
+    card_kind: str | None = None
 
 
 class ComparabilityIn(BaseModel):
@@ -254,6 +256,100 @@ def _result_evidence(result: Any) -> dict[str, Any]:
     }
 
 
+def _ask_work_package(
+    final: dict[str, Any], result: Any, events: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """V03：/ask 的 WorkPackage 投影。
+
+    S02 语义门（同名歧义/未识别/能力未提供）→ kind=unsupported、只给业务澄清，
+    无 facts/图表；否则从真实受控查询结果投影 —— 数字只来自执行层。
+    执行摘要 events 只含真实工具事件与耗时，不含模型思维链。
+    """
+    discovery_status = final.get("discovery_status")
+    if discovery_status:
+        run_id = getattr(result, "result_id", "") or "clarify-run"
+        return {
+            "kind": "unsupported",
+            "run_id": run_id,
+            "filters": {},
+            "facts": [],
+            "chart": None,
+            "limitations": [
+                line
+                for line in str(final.get("content") or "").splitlines()
+                if line.strip()
+            ]
+            or ["需要业务澄清"],
+            "source": {"run_id": run_id},
+            "events": [],
+        }
+    run_id = getattr(result, "result_id", "") or "no-run"
+    spec = _harvest_spec(final) or {}
+    mids = list(spec.get("metric_ids") or [])
+    kind = _work_kind(None, spec) if mids else "unsupported"
+    units = {
+        c.metric_id: getattr(c, "unit", "")
+        for c in (getattr(result, "caliber", None) or [])
+    }
+    facts = []
+    if result is not None:
+        for mid, val in (result.totals or {}).items():
+            if val is None:
+                continue
+            facts.append(
+                {
+                    "run_id": run_id,
+                    "metric_id": mid,
+                    "label": result.metric_definitions.get(mid, mid),
+                    "value_cents": int(val),
+                    "unit": units.get(mid, ""),
+                    "dims": {},
+                }
+            )
+    limitations = list(getattr(result, "limitations", []) or [])
+    if result is not None and result.status == "no_data":
+        facts = []
+        limitations.append("无数据：没有事实数据，不补图表数字")
+    mixed = _mixed_unit_note(facts)
+    if mixed:
+        limitations.append(mixed)
+    if kind == "reconcile":
+        limitations.append(_RECONCILE_KIND_NOTE)
+    return {
+        "kind": kind if facts or mids else "unsupported",
+        "run_id": run_id,
+        "filters": {
+            "metric_ids": mids,
+            "period": spec.get("period"),
+            "group_by": list(spec.get("group_by") or []),
+            "filters": list(spec.get("filters") or []),
+        },
+        "facts": facts,
+        "chart": None if mixed or not facts else {
+            "run_id": run_id,
+            "type": "bar",
+            "categories": [f["label"] for f in facts],
+            "series": [
+                {
+                    "name": "值",
+                    "unit": next(iter({f["unit"] for f in facts if f["unit"]}), ""),
+                    "data": [f["value_cents"] for f in facts],
+                }
+            ],
+        },
+        "limitations": limitations,
+        "source": {
+            "run_id": run_id,
+            "queried_at": getattr(result, "queried_at", None),
+            "data_cutoff": getattr(result, "data_cutoff", None),
+            "last_successful_batch_at": getattr(
+                result, "last_successful_batch_at", None
+            ),
+        },
+        "events": events,
+    }
+
+
 def _harvest_spec(final: dict[str, Any]) -> dict[str, Any] | None:
     """从成功 ask 的工具轨迹提取最后一次 query_metrics 的意图参数（few-shot 回收）。"""
     for o in reversed(final.get("observations") or []):
@@ -268,6 +364,130 @@ def _harvest_spec(final: dict[str, Any]) -> dict[str, Any] | None:
         spec = data.get("spec")
         if isinstance(spec, dict) and spec.get("metric_ids"):
             return spec
+    return None
+
+
+# ---------------------------------------------------------------------------
+# V03 WorkPackage 投影：kind/run_id/filters/facts/chart/limitations/source/events
+# KPI/图/表/执行摘要共享同一 run_id；无数据/不支持/不可比不补图表数字；
+# 执行摘要只投影真实事件与耗时，不输出模型思维链。
+# ---------------------------------------------------------------------------
+
+WORK_KINDS = (
+    "single",
+    "rank",
+    "trend",
+    "compare",
+    "reconcile",
+    "definition",
+    "unsupported",
+)
+
+_RECONCILE_KIND_NOTE = "净额由执行层分别聚合后相减得出，不由模型口算"
+
+
+def _catalog_cached() -> Any:
+    from ..analysis.catalog import load_catalog
+    from ..core.assets import catalog_path
+
+    key = str(catalog_path())
+    cached = getattr(_catalog_cached, "_cache", None)
+    if cached is None or cached[0] != key:
+        cached = (key, load_catalog(catalog_path()))
+        _catalog_cached._cache = cached
+    return cached[1]
+
+
+def _is_derived_metric(metric_id: str) -> bool:
+    """派生/对账类指标：口径公式引用其他指标（如 M03=M01−M02）。"""
+    import re as _re
+
+    metric = getattr(_catalog_cached(), "metrics", {}).get(metric_id)
+    formula = str(getattr(metric, "formula", "") or "")
+    return any(ref != metric_id for ref in _re.findall(r"M\d{2}", formula))
+
+
+def _validate_card_kind(card_kind: str | None, spec: dict[str, Any]) -> str | None:
+    """理解卡的比较方式也走服务端校验：与查询形状不符 → 明确拒绝，不猜。"""
+    if card_kind is None:
+        return None
+    if card_kind not in WORK_KINDS:
+        raise ValidationException("UNSUPPORTED_CARD_KIND", f"未知比较方式: {card_kind}")
+    mids = spec.get("metric_ids") or []
+    group_by = spec.get("group_by") or []
+    derived = any(_is_derived_metric(m) for m in mids)
+    mismatched = (
+        (card_kind == "single" and (group_by or len(mids) != 1))
+        or (card_kind == "compare" and len(mids) < 2)
+        or (card_kind == "rank" and not group_by)
+        or (card_kind == "trend" and not spec.get("period"))
+        or (card_kind == "reconcile" and not derived)
+    )
+    if mismatched:
+        raise ValidationException(
+            "CARD_KIND_MISMATCH", f"比较方式 {card_kind} 与查询形状不符，请修正业务字段"
+        )
+    return card_kind
+
+
+def _work_kind(card_kind: str | None, spec: dict[str, Any]) -> str:
+    if card_kind:
+        return card_kind
+    mids = spec.get("metric_ids") or []
+    if any(_is_derived_metric(m) for m in mids):
+        return "reconcile"
+    if spec.get("group_by"):
+        return "rank"
+    if len(mids) >= 2:
+        return "compare"
+    return "single"
+
+
+def _month_slices(period: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
+    """把期间切成按月分片（左闭右开），最多 12 片 —— 趋势用真实查询拼出。"""
+    from datetime import date
+
+    start = date.fromisoformat(str(period["start"])[:10])
+    end = date.fromisoformat(str(period["end"])[:10])
+    out: list[tuple[str, dict[str, Any]]] = []
+    y, m = start.year, start.month
+    while date(y, m, 1) < end and len(out) < 12:
+        nxt = date(y + (1 if m == 12 else 0), 1 if m == 12 else m + 1, 1)
+        s = max(start, date(y, m, 1))
+        e = min(end, nxt)
+        out.append(
+            (
+                f"{y:04d}-{m:02d}",
+                {**period, "start": s.isoformat(), "end": e.isoformat()},
+            )
+        )
+        y, m = nxt.year, nxt.month
+    return out
+
+
+def _work_facts(result: Any, facts: list[Any]) -> list[dict[str, Any]]:
+    units = {c.metric_id: getattr(c, "unit", "") for c in (getattr(result, "caliber", None) or [])}
+    run_id = getattr(result, "result_id", "")
+    out = []
+    for f in facts:
+        mid = f.metric_id
+        out.append(
+            {
+                "run_id": run_id,
+                "metric_id": mid,
+                "label": f.label,
+                "value_cents": f.value_cents,
+                "unit": units.get(mid, ""),
+                "dims": dict(f.dims or {}),
+            }
+        )
+    return out
+
+
+def _mixed_unit_note(facts: list[dict[str, Any]]) -> str | None:
+    units = sorted({f["unit"] for f in facts if f.get("unit")})
+    if len(units) > 1:
+        return f"混合单位（{'、'.join(units)}）不合并作图，请分开查看"
     return None
 
 
@@ -319,6 +539,11 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 metrics=collector,
             )
             turn_started = time.perf_counter()
+            card_kind = _validate_card_kind(payload.card_kind, {
+                "metric_ids": payload.metric_ids,
+                "group_by": payload.group_by,
+                "period": payload.period.model_dump() if payload.period else None,
+            })
             spec: dict[str, Any] = {
                 "metric_ids": payload.metric_ids,
                 "group_by": payload.group_by,
@@ -331,12 +556,20 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             if payload.as_of:
                 spec["as_of"] = payload.as_of
 
+            q_started = time.perf_counter()
             result = query_metrics(
                 spec,
                 ctx,
                 database_path=_db_path(request),
                 dataset_id=getattr(request.app.state, "dataset_id", "unknown"),
             )
+            q_events: list[dict[str, Any]] = [
+                {
+                    "run_id": result.result_id,
+                    "stage": "query_metrics",
+                    "duration_ms": round((time.perf_counter() - q_started) * 1000.0, 3),
+                }
+            ]
             # Build facts from result totals (integer cents)
             # grouped rows → one fact per (dim tuple, metric)，维度进入渲染
             group_rows = getattr(result, "rows", None) or []
@@ -373,6 +606,117 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     for mid, val in result.totals.items()
                     if val is not None
                 ]
+            # V03 WorkPackage：kind 服务端校验/推导；facts=真实事实；
+            # 图表只从真实数据投影，无数据/混合单位/不支持一律不出图、不补 0。
+            work_kind = _work_kind(card_kind, spec)
+            work_facts = _work_facts(result, facts)
+            work_limits: list[str] = []
+            if result.status == "no_data":
+                work_facts = []
+                work_limits.append("无数据：该期间内没有事实数据，不补图表数字")
+            if result.status == "conflict":
+                work_limits.append("口径/版本存在冲突，未出结论数字")
+            mixed_note = _mixed_unit_note(work_facts)
+            if mixed_note:
+                work_limits.append(mixed_note)
+            work_chart: dict[str, Any] | None = None
+            if work_facts and not mixed_note:
+                if work_kind == "trend" and payload.period:
+                    slices = _month_slices(payload.period.model_dump())
+                    series_vals: dict[str, list[Any]] = {}
+                    for label, per in slices:
+                        s_started = time.perf_counter()
+                        sres = query_metrics(
+                            {**spec, "period": per},
+                            ctx,
+                            database_path=_db_path(request),
+                            dataset_id=getattr(
+                                request.app.state, "dataset_id", "unknown"
+                            ),
+                        )
+                        q_events.append(
+                            {
+                                "run_id": result.result_id,
+                                "stage": f"query_metrics:{label}",
+                                "duration_ms": round(
+                                    (time.perf_counter() - s_started) * 1000.0, 3
+                                ),
+                            }
+                        )
+                        for mid in payload.metric_ids:
+                            # 无数据月份留 null —— 不把"没有事实"补成 0
+                            series_vals.setdefault(mid, []).append(
+                                None
+                                if sres.status == "no_data"
+                                else sres.totals.get(mid)
+                            )
+                    if slices:
+                        unit_by = {
+                            f["metric_id"]: f["unit"] for f in work_facts
+                        }
+                        work_chart = {
+                            "run_id": result.result_id,
+                            "type": "line",
+                            "categories": [label for label, _ in slices],
+                            "series": [
+                                {
+                                    "name": result.metric_definitions.get(mid, mid),
+                                    "unit": unit_by.get(mid, ""),
+                                    # 缺失月份留 null —— 不补 0 造假数字
+                                    "data": [
+                                        int(v) if v is not None else None
+                                        for v in series_vals.get(mid, [])
+                                    ],
+                                }
+                                for mid in payload.metric_ids
+                            ],
+                        }
+                elif work_kind in ("rank", "compare"):
+                    unit_by = {f["metric_id"]: f["unit"] for f in work_facts}
+                    units_used = {u for u in unit_by.values() if u}
+                    if len(units_used) <= 1:
+                        work_chart = {
+                            "run_id": result.result_id,
+                            "type": "bar",
+                            "categories": [
+                                str(f["dims"] or f["label"]) for f in work_facts
+                            ],
+                            "series": [
+                                {
+                                    "name": "值",
+                                    "unit": next(iter(units_used), ""),
+                                    "data": [
+                                        f["value_cents"] for f in work_facts
+                                    ],
+                                }
+                            ],
+                        }
+            if work_kind == "reconcile":
+                work_limits.append(_RECONCILE_KIND_NOTE)
+            work_package = {
+                "kind": work_kind,
+                "run_id": result.result_id,
+                "filters": {
+                    "metric_ids": list(payload.metric_ids),
+                    "period": payload.period.model_dump() if payload.period else None,
+                    "as_of": payload.as_of,
+                    "group_by": list(payload.group_by),
+                    "filters": list(payload.filters),
+                    "card_kind": card_kind,
+                },
+                "facts": work_facts,
+                "chart": work_chart,
+                "limitations": work_limits,
+                "source": {
+                    "run_id": result.result_id,
+                    "queried_at": getattr(result, "queried_at", None),
+                    "data_cutoff": getattr(result, "data_cutoff", None),
+                    "last_successful_batch_at": getattr(
+                        result, "last_successful_batch_at", None
+                    ),
+                },
+                "events": q_events,
+            }
             # Claims: auto-bind to this result_id when placeholder "auto"
             claims = [
                 ModelClaim(
@@ -416,6 +760,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 # C04：结果证据（真实水位/批次/查询时间 + 期间/限制/口径/单位）。
                 # 无来源的水位字段是 None —— 不拿查询时刻冒充新鲜度。
                 "result_evidence": _result_evidence(result),
+                "work_package": work_package,
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()
@@ -625,6 +970,29 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 # 期间/限制/口径/单位）。本轮没跑受控查询 → 全部 null。
                 "result_evidence": _result_evidence(
                     next(reversed(result_store.values()), None)
+                ),
+                # V03：WorkPackage —— kind/run_id/filters/facts/chart/limitations/
+                # source/events 共享同一 run_id；执行摘要只投影真实事件与耗时。
+                "work_package": _ask_work_package(
+                    final,
+                    next(reversed(result_store.values()), None),
+                    [
+                        {
+                            "run_id": (
+                                getattr(
+                                    next(reversed(result_store.values()), None),
+                                    "result_id",
+                                    "",
+                                )
+                                or ctx.trace_id
+                            ),
+                            "stage": str(o.get("tool") or "step"),
+                            "status": o.get("status"),
+                            "duration_ms": float(o.get("duration_ms") or 0),
+                        }
+                        for o in (final.get("observations") or [])
+                        if isinstance(o, dict)
+                    ],
                 ),
             }
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)

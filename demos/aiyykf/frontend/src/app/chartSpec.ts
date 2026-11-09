@@ -125,3 +125,75 @@ export function decideChartType(
   }
   return { ok: true, type: requested, unit: units[0] ?? "unknown" };
 }
+
+// ---------------------------------------------------------------------------
+// V03 / Review Focus #4：Top N 截断必须显式说明，不能让读者以为「其余为 0」。
+// ---------------------------------------------------------------------------
+
+export interface TopNResult {
+  categories: string[];
+  series: Array<{ name: string; unit?: string; data: Array<number | null> }>;
+  truncated: boolean;
+  dropped: number;
+  note: string | null;
+}
+
+export function applyTopN(
+  spec: {
+    categories: string[];
+    series: Array<{ name: string; unit?: string; data: Array<number | null> }>;
+  },
+  n: number
+): TopNResult {
+  const total = spec.categories.length;
+  if (n <= 0 || total <= n) {
+    return {
+      categories: spec.categories,
+      series: spec.series,
+      truncated: false,
+      dropped: 0,
+      note: null,
+    };
+  }
+  // 以第一个系列的真实值排序取前 N；被截断的项不补 0、不并成假「其他」。
+  const order = spec.categories
+    .map((c, i) => ({ c, i, v: spec.series[0]?.data[i] ?? null }))
+    .sort((a, b) => (b.v ?? Number.NEGATIVE_INFINITY) - (a.v ?? Number.NEGATIVE_INFINITY))
+    .slice(0, n);
+  const keep = new Set(order.map((o) => o.i));
+  return {
+    categories: order.map((o) => o.c),
+    // 数值必须跟随排序后的类目对齐（错位=图上数字张冠李戴）
+    series: spec.series.map((s) => ({
+      name: s.name,
+      unit: s.unit,
+      data: order.map((o) => s.data[o.i] ?? null),
+    })),
+    truncated: true,
+    dropped: total - n,
+    note: `仅显示前 ${n} 项（共 ${total} 项），其余 ${total - n} 项已省略`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// V03：按 WorkPackage.kind 选择结果卡（KPI/表/趋势/比较/说明）。
+// ---------------------------------------------------------------------------
+
+export type WorkCard = "kpi" | "table" | "trend" | "compare" | "notice";
+
+export function workCardFor(kind: string): WorkCard {
+  switch (kind) {
+    case "trend":
+      return "trend";
+    case "compare":
+    case "reconcile":
+      return "compare";
+    case "rank":
+      return "table";
+    case "definition":
+    case "unsupported":
+      return "notice";
+    default:
+      return "kpi";
+  }
+}

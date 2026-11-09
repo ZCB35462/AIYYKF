@@ -193,6 +193,59 @@ export interface PromptFingerprint {
   context_layers: number;
 }
 
+// --- V03 WorkPackage：同一 run 绑定的业务理解卡/适配答案/运行过程 ---------
+// kind 决定 KPI/表/趋势/比较卡；facts/chart/source/events 共享同一 run_id；
+// 执行摘要 events 只含真实事件与耗时（无模型思维链）。
+
+export type WorkKind =
+  | "single"
+  | "rank"
+  | "trend"
+  | "compare"
+  | "reconcile"
+  | "definition"
+  | "unsupported";
+
+export interface WorkFact {
+  run_id: string;
+  metric_id: string;
+  label: string;
+  value_cents: number | null;
+  unit: string;
+  dims: Record<string, string>;
+}
+
+export interface WorkChart {
+  run_id: string;
+  type: "line" | "bar";
+  categories: string[];
+  series: Array<{ name: string; unit: string; data: Array<number | null> }>;
+}
+
+export interface WorkEvent {
+  run_id: string;
+  stage: string;
+  status?: string | null;
+  duration_ms: number;
+  rows?: number;
+}
+
+export interface WorkPackage {
+  kind: WorkKind;
+  run_id: string;
+  filters: Record<string, unknown>;
+  facts: WorkFact[];
+  chart: WorkChart | null;
+  limitations: string[];
+  source: {
+    run_id: string;
+    queried_at?: string | null;
+    data_cutoff?: string | null;
+    last_successful_batch_at?: string | null;
+  };
+  events: WorkEvent[];
+}
+
 export interface AskResultView {
   state: string;
   answer: string;

@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from "react";
 
+import type { WorkEvent } from "./contracts";
+
 export interface EvidenceSource {
   source_id: string;
   title: string;
@@ -30,11 +32,14 @@ function renderSnippet(src: EvidenceSource) {
 export function EvidenceDrawer({
   open,
   sources,
+  events,
   onClose,
   title = "原文依据",
 }: {
   open: boolean;
   sources: EvidenceSource[];
+  /** V03 执行摘要：只含真实事件与耗时，不含模型思维链。 */
+  events?: WorkEvent[];
   onClose: () => void;
   title?: string;
 }) {
@@ -97,6 +102,23 @@ export function EvidenceDrawer({
             关闭
           </button>
         </div>
+        {events && events.length ? (
+          <div className="excerpt" style={{ marginBottom: 12 }}>
+            <b style={{ fontSize: 13.5 }}>执行摘要（真实事件与耗时）</b>
+            <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 12.5 }}>
+              {events.map((e, i) => (
+                <li key={`${e.run_id}-${i}`}>
+                  {e.stage}
+                  {e.status ? ` · ${e.status}` : ""} · {e.duration_ms} ms
+                  {typeof e.rows === "number" ? ` · ${e.rows} 行` : ""}
+                </li>
+              ))}
+            </ul>
+            <p className="muted" style={{ margin: "6px 0 0", fontSize: 12 }}>
+              仅展示真实执行事件与耗时，不展示模型思维链。
+            </p>
+          </div>
+        ) : null}
         {sources.length === 0 ? (
           <div className="state-empty">暂无来源；回答带引用后会在此展示。</div>
         ) : (
