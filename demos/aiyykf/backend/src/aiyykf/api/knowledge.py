@@ -112,7 +112,29 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             raise AccessDenied("UNAUTHORIZED", "未登录或会话已失效")
         return identity
 
+    def _publication(request: Request):
+        """M2-O02：文档发布台账（懒加载；测试可注入 app.state.publication_store）。"""
+        existing = getattr(request.app.state, "publication_store", None)
+        if existing is not None:
+            return existing
+        from ..knowledge.publication import PublicationStore
+
+        var = Path(store._db_path).parent
+        pub = PublicationStore(
+            db_path=var / "knowledge_publication.sqlite",
+            active_dir=var / "active-corpus",
+        )
+        request.app.state.publication_store = pub
+        return pub
+
     def _corpus_dir(request: Request) -> Path:
+        # M2-O02：发布态优先 —— 活动快照（基线+已发布版本，原子切换）
+        # 存在时问答从它读；否则回落基线语料（旧路径不变）。
+        pub = getattr(request.app.state, "publication_store", None)
+        if pub is not None:
+            active = Path(pub.active_dir)
+            if active.is_dir() and any(active.glob("*.md")):
+                return active
         path = getattr(request.app.state, "corpus_dir", None)
         return Path(path) if path else _default_corpus_dir()
 
@@ -379,5 +401,113 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
+
+    # ---- M2-O02：文档生命周期运营接口（候选/验证/发布/废止；版本与指纹可查） ----
+
+    def _pub_error(exc: Exception) -> JSONResponse:
+        from ..core.identity import AccessDenied as _AD
+        from ..knowledge.publication import PublicationConflict, PublicationError
+
+        if isinstance(exc, _AD):
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        if isinstance(exc, PublicationConflict):
+            return _err(exc.code, exc.message, 409)
+        if isinstance(exc, PublicationError):
+            return _err(exc.code, exc.message, 422)
+        return _err("PUBLICATION_FAILED", str(exc), 500)
+
+    @router.get("/documents/status")
+    def document_status(
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """运营视图：当前活动/候选文档的实际版本、指纹与索引指纹。"""
+        try:
+            _identity(session)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        return JSONResponse(
+            status_code=200, content=_publication(request).snapshot_status()
+        )
+
+    @router.post("/documents/candidates")
+    def create_document_candidate(
+        payload: dict,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _identity(session)
+            candidate_id = _publication(request).create_document_candidate(
+                str(payload.get("source") or ""),
+                payload.get("metadata") or {},
+                identity=identity,
+            )
+        except Exception as exc:  # noqa: BLE001 —— 统一转安全错误
+            return _pub_error(exc)
+        return JSONResponse(
+            status_code=200,
+            content={"candidate_id": candidate_id, "effective": False},
+        )
+
+    @router.post("/documents/candidates/{candidate_id}/validate")
+    def validate_document_candidate(
+        candidate_id: str,
+        payload: dict,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            _identity(session)
+            report = _publication(request).validate_candidate(
+                candidate_id, reviewer=str(payload.get("reviewer") or "")
+            )
+        except Exception as exc:  # noqa: BLE001
+            return _pub_error(exc)
+        return JSONResponse(status_code=200, content=report)
+
+    @router.post("/documents/publish")
+    def publish_document_candidate(
+        payload: dict,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """发布候选：活动快照 + 索引成套原子切换；失败保持旧快照。"""
+        try:
+            identity = _identity(session)
+            base = getattr(request.app.state, "corpus_dir", None) or _default_corpus_dir()
+            record = _publication(request).publish_candidate(
+                str(payload.get("candidate_id") or ""),
+                identity=identity,
+                expected_revision=int(payload.get("expected_revision", -1)),
+                base_dir=Path(base),
+            )
+        except Exception as exc:  # noqa: BLE001
+            return _pub_error(exc)
+        return JSONResponse(status_code=200, content=record)
+
+    @router.post("/documents/retire")
+    def retire_document_version(
+        payload: dict,
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _identity(session)
+            record = _publication(request).retire_version(
+                str(payload.get("doc_id") or ""),
+                str(payload.get("version") or ""),
+                identity=identity,
+            )
+        except Exception as exc:  # noqa: BLE001
+            return _pub_error(exc)
+        return JSONResponse(status_code=200, content=record)
 
     return router

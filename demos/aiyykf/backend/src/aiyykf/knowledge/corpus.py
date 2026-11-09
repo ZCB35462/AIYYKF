@@ -5,7 +5,7 @@ from __future__ import annotations
 import hashlib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
 import yaml
 
@@ -160,6 +160,25 @@ def allowed_documents(ctx: Any, docs: list[DocumentMeta]) -> list[DocumentMeta]:
     if FULL_CORPUS_SCOPE in scopes:
         return [d for d in docs if d.read_scopes]
     return [d for d in docs if set(d.read_scopes) & scopes]
+
+
+def build_document(
+    meta: Mapping[str, Any], body: str, source: str = "<publication>"
+) -> DocumentMeta:
+    """从元数据 + 正文构造文档（M2-O02 发布候选入口）。
+
+    校验与语料加载**同一套规则**（必需字段/生效区间/read_scopes）——
+    候选不会因为走发布入口而绕过语料门禁。
+    """
+    import yaml as _yaml
+
+    text = (
+        "---\n"
+        + _yaml.safe_dump(dict(meta), allow_unicode=True, sort_keys=False)
+        + "---\n"
+        + (body or "")
+    )
+    return _document_from_text(text, source_path=source)
 
 
 def load_corpus(dir: Path | str) -> list[DocumentMeta]:

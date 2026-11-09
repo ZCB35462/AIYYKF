@@ -32,6 +32,14 @@ class EffectiveRange:
     end: date | None
     raw: str
 
+    def overlaps(self, other: "EffectiveRange") -> bool:
+        """两个生效区间是否重叠（闭区间；None 为开边界）。"""
+        if self.start is not None and other.end is not None and self.start > other.end:
+            return False
+        if other.start is not None and self.end is not None and other.start > self.end:
+            return False
+        return True
+
     def contains(self, as_of: date) -> bool:
         if self.start is not None and as_of < self.start:
             return False
@@ -90,6 +98,20 @@ def _parse_as_of(as_of: date | datetime | str) -> date:
     if "T" in text:
         text = text.split("T", 1)[0]
     return _parse_date(text, "as_of")
+
+
+def effective_ranges_overlap(a: str, b: str) -> bool:
+    """两个生效区间文本是否重叠（M2-O02 版本冲突判定）。
+
+    无法解析的区间 **fail-closed 判为重叠** —— 拿不准就阻止发布，
+    不允许两个解析不了的区间悄悄共存。
+    """
+    try:
+        ra = parse_effective_range(a)
+        rb = parse_effective_range(b)
+    except VersionError:
+        return True
+    return ra.overlaps(rb)
 
 
 def parse_effective_range(raw: str) -> EffectiveRange:
