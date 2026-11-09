@@ -1,0 +1,53 @@
+# semantic-model-v1.yaml —— M1 S01 语义绑定（受限声明式）
+#
+# 只描述**来源与算子**：metric_id → DM 视图/列 + 白名单算子
+# （sum/count/distinct_by_key/derived_subtract）。
+# 单位/粒度/时间轴/口径版本与生效区间一律从 metrics-v1.yaml 与
+# data-products-v1.yaml 投影（单一真源）；本文件不复制口径、不写自由公式，
+# 也不执行任何 YAML 公式 —— 声明 formula/未知键会被注册表直接拒绝。
+#
+# 只登记 D0 两张现金 DM 已能安全查询的指标：
+#   M01 支付成功金额 -> dm_payment_daily（退款不混入）
+#   M02 成功退款金额 -> dm_refund_daily（从自己的来源独立聚合）
+#   M03 期间净收款   = M01 − M02，derived_subtract 在分别聚合后相减，
+#                      DM 不伪造第三份事实
+# M05 等去重人数指标在现金 DM 上缺稳定实体键，不注册 ——
+# 不为 21 个指标造假配置；库存类视图/指标是单独能力声明，留待后续任务。
+version: v1
+id: semantic-cash-v1
+revision: 1
+subject: 现金域（支付/退款）双 DM 语义模型
+
+view_refs:
+  - dm_payment_daily
+  - dm_refund_daily
+
+# 公共维度：日期/地区/渠道（列名以 DM 视图契约为准）
+dimensions:
+  date: {column: business_date, type: date}
+  region: {column: region_code, type: string}
+  channel: {column: channel, type: string}
+
+# 业务术语（仅无歧义名称；别名碰撞由 S02 澄清，不在此任意选表）
+terms:
+  支付成功金额: M01
+  成功退款金额: M02
+  期间净收款: M03
+
+metric_bindings:
+  - metric_id: M01
+    source_view: dm_payment_daily
+    source_column: metric_value
+    operator: sum
+    supported_dimensions: [date, region, channel]
+
+  - metric_id: M02
+    source_view: dm_refund_daily
+    source_column: metric_value
+    operator: sum
+    supported_dimensions: [date, region, channel]
+
+  - metric_id: M03
+    operator: derived_subtract
+    bases: [M01, M02]
+    supported_dimensions: [date, region, channel]
