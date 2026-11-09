@@ -17,12 +17,17 @@ from typing import Any, Callable, Sequence
 from pydantic import BaseModel, ConfigDict
 
 from .evaluation_runner import (
+    EXECUTION_KINDS,
     CaseOutcome,
     CasePrompt,
+    CaseVerdict,
     EvalCase,
+    ExecutionKindError,
     GateResult,
     InvokeResult,
     SkippedCase,
+    classify_case,
+    enforce_execution_kind,
     hash_gate,
     load_cases,
     load_holdout_hashes,
@@ -310,6 +315,13 @@ GATE_POLICY: dict[str, str] = {
     ),
 }
 
+# E01：user_path（真实 HTTP 入口）套件**单独注册** —— 不混入旧 holdout/dev/rag；
+# 旧套件名、门禁口径与既有报告文件名保持不变，不重命名旧结果冒充新证据。
+# CLI（run_holdout_eval.py）的 choices 仍只有 holdout/dev/rag，user_path 需另行接线。
+USER_PATH_SUITES: dict[str, tuple[str, str]] = {
+    "user_path": ("user_path_cases.json", "expected"),
+}
+
 
 def load_suite(
     eval_dir: Path | str, suite_name: str
@@ -327,6 +339,208 @@ def load_suite(
     if gate_kind == "expected":
         return suite, expected_gate()
     return suite, doc_citation_gate()
+
+
+# --- E01：真实 HTTP 入口（user_path）评测 -----------------------------------
+#
+# 本地 TestClient 只证明与产品**同路由**的进程内 HTTP 契约，不称真实部署端到端
+# （真部署端到端要另起后端 + 浏览器）。关键规则：
+# - 每个 case 都真的发到产品入口：框架不按 task_type 提前替系统拒答（捷径评分）；
+# - execution_kind 与 path_provenance 从**实际请求/响应**读取，不从题集类型推导；
+# - 请求/归档不含 expected —— 期望答案只留在测试/判分侧；
+# - stub / test-double 的执行冒充 real 一律拒绝（执行身份门禁）。
+
+HTTP_ANALYSIS_ROUTE = "/api/analysis/ask"
+HTTP_KNOWLEDGE_ROUTE = "/api/knowledge/ask"
+
+
+def _http_route_for(prompt: CasePrompt) -> str:
+    """工作区路由只决定「去哪个入口提问」。
+
+    它不是拒答依据、不是评分依据、也不是执行身份/来源路径的依据 ——
+    那些一律从实际请求/响应读取。
+    """
+    return HTTP_KNOWLEDGE_ROUTE if prompt.task_type in POLICY_TASK_TYPES else HTTP_ANALYSIS_ROUTE
+
+
+def _derive_execution_kind(body: dict[str, Any]) -> str:
+    """从实际响应读执行身份；响应没带身份就如实记 unknown，不冒充 real。"""
+    raw = str(body.get("execution_kind") or "").strip().lower()
+    if raw in EXECUTION_KINDS:
+        return raw
+    if "used_stub_model" in body:
+        return "stub" if body.get("used_stub_model") else "real"
+    return "unknown"
+
+
+def _derive_provenance(body: dict[str, Any]) -> str:
+    """从实际响应结构读证据来源（检索/模型/直接/HTTP），不看题集标签。"""
+    if body.get("provenance"):
+        return str(body["provenance"])
+    if "refusal_reason" in body or "citations" in body:
+        return "retrieval"
+    if "tool_summaries" in body or "facts" in body:
+        return "model"
+    return "http"
+
+
+def _derive_rejection(status_code: int, body: dict[str, Any]) -> tuple[bool, str | None]:
+    """拒答只能从实际响应读 —— 绝不按 task_type 提前判定。"""
+    if 400 <= status_code < 500:
+        return True, f"http {status_code}"
+    if status_code >= 500:
+        return False, f"http {status_code} (server error, not a refusal)"
+    for key in ("mode", "state"):
+        value = str(body.get(key) or "")
+        if value in ("needs_clarification", "no_answer"):
+            return True, f"{key}={value}"
+    if body.get("refusal_reason"):
+        return True, f"refusal_reason={body['refusal_reason']}"
+    answer = str(
+        body.get("answer") or body.get("display_text") or body.get("content") or ""
+    ).strip()
+    if not answer:
+        return True, "empty answer"
+    return False, None
+
+
+def run_http_case(case: "EvalCase | CasePrompt", client: Any, session: Any) -> CaseVerdict:
+    """E01 真实入口单例执行：一题一次真实 HTTP 交换，返回观测结论 CaseVerdict。
+
+    session 可以是 CSRF token 字符串，或 {"csrf": ..., "session": ...} 映射。
+    **每个 case 都真的发请求** —— 不支持的 task_type 也不能框架代答/代拒。
+    """
+    prompt = case.as_prompt() if isinstance(case, EvalCase) else case
+    route = _http_route_for(prompt)
+    # 不调用付费模型：显式 use_real_model=False 强制离线（stub）。
+    payload = {"question": prompt.question, "use_real_model": False}
+
+    headers: dict[str, str] = {}
+    csrf, cookie = "", None
+    if isinstance(session, str):
+        csrf = session
+    elif session is not None:
+        get = getattr(session, "get", None)
+        if callable(get):
+            csrf = str(get("csrf") or get("csrf_token") or "")
+            cookie = get("session")
+    if csrf:
+        headers["X-CSRF-Token"] = csrf
+    if cookie:
+        headers["Cookie"] = f"session={cookie}"
+
+    response = client.post(route, json=payload, headers=headers)
+    try:
+        body = response.json()
+    except Exception:  # noqa: BLE001 — 非 JSON 响应也要如实归档
+        body = {"raw": str(getattr(response, "text", ""))[:2000]}
+    if not isinstance(body, dict):
+        body = {"raw": body}
+    status_code = int(response.status_code)
+
+    rejected, detail = _derive_rejection(status_code, body)
+    answer_text = str(
+        body.get("answer") or body.get("display_text") or body.get("content") or ""
+    )
+    return CaseVerdict(
+        case_id=prompt.case_id,
+        route=route,
+        path="http",  # 来源路径来自真实 HTTP 交换（request 归档可证）
+        execution_kind=_derive_execution_kind(body),
+        provenance=_derive_provenance(body),
+        rejected=rejected,
+        status_code=status_code,
+        answer_text=answer_text,
+        detail=detail,
+        request={"method": "POST", "path": route, "body": payload},
+        response={"status_code": status_code, "body": body},
+    )
+
+
+def build_http_report(
+    *,
+    suite_id: str,
+    cases: Sequence[EvalCase],
+    outcomes: Sequence[CaseOutcome],
+    verdicts: Sequence[CaseVerdict],
+    candidate_hash: str,
+    suite_hash: str,
+    gate_kind: str = "expected",
+    claimed_execution_kind: str | None = None,
+    model: str = "",
+) -> dict[str, Any]:
+    """E01 报告：写 path / execution_kind / provenance + 逐案归档。
+
+    执行身份以**逐案实际观测**为准；把 stub/test-double 标成 real
+    会被 enforce_execution_kind 拒绝（执行身份门禁）。
+    """
+    observed = [v.execution_kind for v in verdicts]
+    execution_kind = enforce_execution_kind(claimed_execution_kind, observed)
+    # 只有逐案都是 real 才允许按 real 计成绩；其余一律按 stub 保守处理。
+    profile = "real" if execution_kind == "real" else "stub"
+    suite = HoldoutSuite(suite_id=suite_id, cases=list(cases), hashes={})
+    report = build_report(
+        suite=suite,
+        outcomes=outcomes,
+        profile=profile,
+        candidate_hash=candidate_hash,
+        suite_hash=suite_hash,
+        model=model,
+        base_url="",
+        gate_kind=gate_kind,
+        path="http",
+        execution_kind=execution_kind,
+    )
+    report["execution_kinds"] = {v.case_id: v.execution_kind for v in verdicts}
+    report["routes"] = {v.case_id: v.route for v in verdicts}
+    report["archives"] = [
+        {"case_id": v.case_id, "request": v.request, "response": v.response}
+        for v in verdicts
+    ]
+    return report
+
+
+def run_http_suite(
+    cases: Sequence[EvalCase],
+    client: Any,
+    session: Any,
+    *,
+    gate: Callable[[EvalCase, str], Any] | None = None,
+    candidate_hash: str = "http-run",
+    suite_id: str = "user_path",
+    claimed_execution_kind: str | None = None,
+) -> dict[str, Any]:
+    """E01 user_path runner：一题一次真实 HTTP 交换，复用旧 scorer/gate 判分。
+
+    不按 task_type 提前拒答 —— 每题都由 run_http_case 发到产品入口，
+    拒答/通过只按系统实际响应与旧评分语义（classify_case）判定。
+    """
+    scorer = gate or expected_gate()
+    verdicts = [run_http_case(c, client, session) for c in cases]
+    outcomes = [
+        classify_case(
+            c,
+            InvokeResult(
+                text=v.answer_text,
+                rejected=v.rejected,
+                detail=v.detail,
+                provenance=v.provenance,
+            ),
+            scorer,
+        )
+        for c, v in zip(cases, verdicts)
+    ]
+    return build_http_report(
+        suite_id=suite_id,
+        cases=cases,
+        outcomes=outcomes,
+        verdicts=verdicts,
+        candidate_hash=candidate_hash,
+        suite_hash=suite_hash(list(cases)),
+        gate_kind="expected",
+        claimed_execution_kind=claimed_execution_kind,
+    )
+
 
 
 def _open_runtime_store(root: Path) -> Any:
@@ -413,6 +627,8 @@ def build_report(
     base_url: str,
     gate_kind: str = "doc_id",
     catalog_meta: dict[str, Any] | None = None,
+    path: str = "direct",
+    execution_kind: str | None = None,
 ) -> dict[str, Any]:
     n_total = len(outcomes)
     n_pass = sum(1 for o in outcomes if o.status == "pass")
@@ -431,11 +647,20 @@ def build_report(
         if o.provenance:
             prov_counts[o.provenance] = prov_counts.get(o.provenance, 0) + 1
 
+    # E01：来源路径与执行身份必须**同时**记录；执行身份优先用实际观测值
+    # （HTTP runner 从响应读），没有观测值时按 profile 如实映射，不冒充。
+    if execution_kind is None:
+        execution_kind = (
+            "real" if profile == "real" else ("stub" if profile == "stub" else "not_run")
+        )
+
     return {
         "suite_id": suite.suite_id,
         "suite_hash": suite_hash,
         "candidate_hash": candidate_hash,
         "profile": profile,
+        "path": path,
+        "execution_kind": execution_kind,
         "model": model,
         "base_url": base_url,
         "provenance_counts": prov_counts,

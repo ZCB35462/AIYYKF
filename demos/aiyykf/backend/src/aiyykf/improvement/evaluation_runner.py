@@ -136,6 +136,66 @@ class EvalReport(BaseModel):
 
 HIGH_SCORE_THRESHOLD = 0.85
 
+#: E01：执行身份词表 —— 只能从实际请求/响应读取，不得从题集类型推导。
+EXECUTION_KINDS = ("real", "stub", "test-double")
+
+
+class ExecutionKindError(ValueError):
+    """执行身份冒充（如 stub/test-double 标 real）—— 一律拒绝。"""
+
+
+def enforce_execution_kind(
+    claimed: str | None,
+    observed: "str | Sequence[str]",
+) -> str:
+    """执行身份门禁：冒充 real 一律拒绝，返回**实际观测**到的执行身份。
+
+    claimed 是报告/套件宣称的执行身份；observed 是逐案从实际请求/响应读到的。
+    把 stub / test-double 标成 real 是撒谎 —— raise ExecutionKindError。
+    降级标注（实际 real 标 stub）是保守，不拒绝。
+    """
+    kinds = [observed] if isinstance(observed, str) else list(observed)
+    kinds = [str(k).strip().lower() for k in kinds]
+    unique = set(kinds)
+    if claimed == "real" and unique - {"real"}:
+        raise ExecutionKindError(
+            f"claimed real but observed {sorted(unique)} —— stub/test-double 不得标 real"
+        )
+    if len(unique) == 1:
+        return next(iter(unique))
+    return "mixed" if unique else "unknown"
+
+
+class CaseVerdict(BaseModel):
+    """E01：一题真实 HTTP 交换的观测结论（run_http_case 的返回值）。
+
+    不含 expected —— 期望答案只留在测试/判分侧；request/response 归档
+    记录实际交换，execution_kind 与 path 从实际请求/响应读取。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str
+    route: str = ""
+    path: str = "http"  # direct | retrieval | http | ui | manual
+    execution_kind: str = "unknown"  # real | stub | test-double | unknown
+    provenance: str = "http"
+    rejected: bool = False
+    status_code: int = 0
+    answer_text: str = ""
+    detail: str | None = None
+    request: dict[str, Any] = Field(default_factory=dict)
+    response: dict[str, Any] = Field(default_factory=dict)
+
+
+def classify_case(
+    case: EvalCase,
+    result: "str | InvokeResult",
+    gate: "Callable[[EvalCase, str], bool | GateResult]",
+) -> CaseOutcome:
+    """公开入口：复用旧评分语义（_classify），供 HTTP/user_path runner 判分。"""
+    return _classify(case, _as_invoke_result(result), gate)
+
 
 def _as_invoke_result(raw: str | InvokeResult) -> InvokeResult:
     if isinstance(raw, InvokeResult):
