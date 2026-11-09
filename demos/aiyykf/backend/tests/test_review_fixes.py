@@ -34,37 +34,24 @@ def make_ctx(scopes: frozenset[str] = frozenset({"CN-EAST"})) -> RequestContext:
 
 
 def _seed_scoped_db(path: Path) -> None:
-    """Events tagged with region so scope can be enforced."""
+    """Events tagged with region so scope can be enforced.
+
+    D0 Task 3：种子走真实 schema + 加工链 + DM 视图 —— ChatBI 查询入口
+    只认已发布 DM 视图，测试数据必须提供 DM（而不是放开生产边界）。
+    """
+    from aiyykf.data.dm_views import create_dm_views, table_schema_sql
+    from aiyykf.data.transform import CaliberRules, build_all
+
     conn = sqlite3.connect(path)
-    conn.executescript(
-        """
-        CREATE TABLE cash_events (
-            event_id TEXT PRIMARY KEY,
-            event_type TEXT NOT NULL,
-            amount_cent INTEGER NOT NULL,
-            occurred_at TEXT NOT NULL,
-            source_ref TEXT,
-            region_code TEXT NOT NULL
-        );
-        CREATE TABLE inventory_events (
-            event_id TEXT PRIMARY KEY,
-            event_type TEXT NOT NULL,
-            sku_id TEXT,
-            location_id TEXT,
-            qty INTEGER NOT NULL,
-            occurred_at TEXT NOT NULL,
-            source_ref TEXT,
-            region_code TEXT NOT NULL
-        );
-        """
-    )
+    conn.executescript(table_schema_sql())
     rows = [
         ("p1", "payment", 10000, "2026-02-05T10:00:00", "o1", "CN-EAST"),
         ("p2", "payment", 20000, "2026-02-06T10:00:00", "o2", "CN-WEST"),
         ("r1", "refund", 1000, "2026-02-07T10:00:00", "o1", "CN-EAST"),
     ]
     conn.executemany(
-        "INSERT INTO cash_events VALUES (?,?,?,?,?,?)",
+        "INSERT INTO cash_events(event_id,event_type,amount_cent,occurred_at,source_ref,region_code) "
+        "VALUES (?,?,?,?,?,?)",
         rows,
     )
     inv = [
@@ -73,9 +60,12 @@ def _seed_scoped_db(path: Path) -> None:
         ("i3", "receipt", "S1", "L1", 5, "2026-03-01T10:00:00", "po", "CN-EAST"),
     ]
     conn.executemany(
-        "INSERT INTO inventory_events VALUES (?,?,?,?,?,?,?,?)",
+        "INSERT INTO inventory_events(event_id,event_type,sku_id,location_id,qty,occurred_at,source_ref,region_code) "
+        "VALUES (?,?,?,?,?,?,?,?)",
         inv,
     )
+    build_all(conn, CaliberRules())
+    create_dm_views(conn)
     conn.commit()
     conn.close()
 
@@ -316,9 +306,13 @@ def test_i3_dim_key_only_in_one_fact_family_still_emitted(tmp_path: Path) -> Non
 
     validated = _validated_multi_fact(("M01", "M08"))
     queries = compile_query(validated)
-    # drop west inventory events → west only exists on the cash side
+    # drop west inventory events → west only exists on the cash side。
+    # D0：查询读 DM 视图 —— 删行后重跑加工链，视图随之更新（活视图）。
+    from aiyykf.data.transform import CaliberRules, build_all
+
     conn = sqlite3.connect(db)
     conn.execute("DELETE FROM inventory_events WHERE region_code = 'CN-WEST'")
+    build_all(conn, CaliberRules())
     conn.commit()
     conn.close()
 

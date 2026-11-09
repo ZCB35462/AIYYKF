@@ -35,7 +35,7 @@ from ..core.contracts import AnalysisResult, RequestContext
 from ..core.identity import authorize
 from .catalog import MetricCatalog
 from .drift import DriftWarning
-from .executor import query_metrics
+from .executor import ExecutionError, query_metrics
 
 
 COMPARE_PERIODS_PARAMETERS: dict[str, Any] = {
@@ -506,11 +506,19 @@ def make_get_records_tool(
                 offset = 0
 
         page_refs = refs[offset : offset + size]
-        records = _fetch_records(
-            database_path,
-            page_refs,
-            ctx=ctx,
-        )
+        try:
+            records = _fetch_records(
+                database_path,
+                page_refs,
+                ctx=ctx,
+            )
+        except ExecutionError as exc:
+            # 缺 DM 显式报错，绝不回退物理表拿数。
+            return {
+                "ok": False,
+                "code": exc.code,
+                "message": exc.message,
+            }
         next_offset = offset + len(page_refs)
         next_cursor = str(next_offset) if next_offset < len(refs) else ""
 
@@ -543,25 +551,12 @@ def _authorized_record_fields(ctx: RequestContext) -> list[str]:
 
 
 def _records_table(database_path: Path) -> str:
-    """明细表选择：DWD 优先，回落到原始事件表。"""
-    import sqlite3
+    """下钻明细来源：只读 dm_cash_records（D0 Task 3）。
 
-    try:
-        conn = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
-        try:
-            names = {
-                r[0]
-                for r in conn.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table'"
-                )
-            }
-        finally:
-            conn.close()
-    except sqlite3.Error:
-        names = set()
-    if "dwd_cash_fact" in names:
-        return "dwd_cash_fact"
-    return "cash_events"
+    旧库缺 DM 时**不回落** DWD/原始事件表 —— 缺视图由 _fetch_records
+    显式报 DM_UNAVAILABLE，绝不在 ChatBI 请求中回退物理表。
+    """
+    return "dm_cash_records"
 
 
 def _fetch_records(
@@ -570,23 +565,31 @@ def _fetch_records(
     *,
     ctx: RequestContext,
 ) -> list[dict[str, Any]]:
-    """Read the given records, projecting only authorized fields."""
+    """Read the given records from dm_cash_records, projecting only authorized fields."""
     if not refs:
         return []
     import sqlite3
 
+    from .sql_guard import guard_chatbi_compiled
+
     fields = _authorized_record_fields(ctx)
-    placeholders = ",".join("?" for _ in refs)
     column_list = ", ".join(fields)
-    # 明细从 DWD 读（它有 event_id 与归属日）；没有 DWD 时回落到原始事件表。
     table = _records_table(database_path)
+    params = {f"r{j}": ref for j, ref in enumerate(refs)}
+    placeholders = ",".join(f":r{j}" for j in range(len(refs)))
     sql = f"SELECT {column_list} FROM {table} WHERE event_id IN ({placeholders})"
+    # 公共执行点过 DM 守卫：只允许 dm_cash_records，调用方不能放宽。
+    guard_chatbi_compiled(sql, params, (table,))
     conn = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(sql, refs).fetchall()
-    except sqlite3.Error:
-        return []
+        rows = conn.execute(sql, params).fetchall()
+    except sqlite3.Error as exc:
+        # 缺 DM 视图必须显式失败 —— 绝不静默回退物理表。
+        raise ExecutionError(
+            "DM_UNAVAILABLE",
+            f"DM 视图 {table} 不可用，单据下钻失败（不回退物理表）: {exc}",
+        ) from exc
     finally:
         conn.close()
 

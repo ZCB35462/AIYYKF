@@ -166,15 +166,23 @@ def test_dry_plan_passes_normal_query(retail_db: Path) -> None:
     assert result.totals["M01"] == 10_000_000
 
 
-def test_dry_plan_rejects_broken_sql_before_exec(tmp_path: Path) -> None:
-    """坏 SQL 在计划期即拒绝（PLAN_FAILED），不再等到执行期 500。"""
+def test_dry_plan_rejects_broken_sql_before_exec(retail_db: Path) -> None:
+    """坏 SQL 在计划期即拒绝（PLAN_FAILED），不再等到执行期 500。
+
+    D0 Task 3 之后，物理表在守卫层就被 SQL_GUARD 拦掉，根本走不到 dry-plan。
+    所以这里用**合法的 DM 视图 + 不存在的列**：表合规、SQL 本身坏，
+    验证 dry-plan 仍然把 schema 类失败左移到计划期。
+    """
     from aiyykf.analysis.compiler import CompiledQuery
     from aiyykf.analysis.executor import execute_queries
 
     bad = CompiledQuery(
-        sql="SELECT no_such_col FROM cash_events WHERE occurred_at >= :period_start LIMIT :row_limit",
+        sql=(
+            "SELECT no_such_col FROM dm_payment_daily"
+            " WHERE business_date >= :period_start LIMIT :row_limit"
+        ),
         params={"period_start": "2026-02-01", "row_limit": 10},
-        allowed_tables=("cash_events",),
+        allowed_tables=("dm_payment_daily",),
         query_hash="h",
         metric_ids=("M01",),
         kind="cash",
@@ -182,29 +190,13 @@ def test_dry_plan_rejects_broken_sql_before_exec(tmp_path: Path) -> None:
     with pytest.raises(CompileError) as ei:
         execute_queries(
             [bad], _ctx(),
-            database_path=retail_db if False else _mk_db(tmp_path),
+            database_path=retail_db,
             dataset_id="t",
             catalog_version="v1",
             period_or_as_of={"start": "2026-02-01"},
             scope_summary="",
         )
     assert ei.value.code == "PLAN_FAILED"
-
-
-def _mk_db(tmp_path: Path) -> Path:
-    import sqlite3
-
-    p = tmp_path / "mini.sqlite"
-    con = sqlite3.connect(p)
-    con.executescript(
-        "CREATE TABLE cash_events (event_id TEXT, event_type TEXT, amount_cent INT,"
-        " occurred_at TEXT, source_ref TEXT, region_code TEXT, channel TEXT,"
-        " branch_code TEXT DEFAULT 'ALL', store_code TEXT DEFAULT 'ALL',"
-        " sku_code TEXT DEFAULT 'ALL');"
-    )
-    con.commit()
-    con.close()
-    return p
 
 
 # ---------------------------------------------------------------------------

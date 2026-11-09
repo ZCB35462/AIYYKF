@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from aiyykf.analysis.catalog import load_catalog
-from aiyykf.analysis.compiler import CompileError, CompiledQuery, compile_query
+from aiyykf.analysis.compiler import CHATBI_VIEWS, CompileError, CompiledQuery, compile_query
 from aiyykf.analysis.executor import execute_queries, query_metrics
 from aiyykf.analysis.query_spec import QuerySpec, ValidationException, validate_spec
 from aiyykf.core.contracts import RequestContext, project_business_result
@@ -286,7 +286,8 @@ def test_compiled_sql_is_select_only_with_whitelist(toy_db, ctx, catalog) -> Non
         assert "INSERT" not in sql
         assert "UPDATE" not in sql
         assert "DELETE" not in sql
-        assert set(q.allowed_tables) <= {"cash_events", "inventory_events"}
+        # D0 Task 3：ChatBI 编译产物只允许已发布 DM 消费视图
+        assert set(q.allowed_tables) <= CHATBI_VIEWS
         assert q.query_hash
 
 

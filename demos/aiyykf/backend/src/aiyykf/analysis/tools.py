@@ -21,7 +21,8 @@ from .compare import (
     make_compare_periods_tool,
     make_get_records_tool,
 )
-from .executor import query_metrics
+from .compiler import CompileError
+from .executor import ExecutionError, query_metrics
 from .state import (
     LIST_METRICS_TOOL_VERSION,
     QUERY_METRICS_TOOL_VERSION,
@@ -338,26 +339,37 @@ def _compact_result(
     }
 
 
+# 反向找数的月份水位只从 DM 消费视图内省 —— 不再扫物理表（D0 Task 3）。
+_DM_MONTH_SOURCES = ("dm_cash_records", "dm_inventory_snapshot_events")
+
+
 def _data_month_bounds(database_path: Path) -> tuple[str, str] | None:
-    """Min/max YYYY-MM across event tables (read-only introspection)."""
+    """Min/max YYYY-MM over DM 视图（只读内省）。
+
+    缺 DM 视图时抛 ExecutionError('DM_UNAVAILABLE') —— 反向找数与主问数
+    同一条边界：只经已发布 DM 视图执行 SQL，绝不回退物理表。
+    """
     import sqlite3
+
+    from .sql_guard import guard_chatbi_compiled
 
     con = sqlite3.connect(f"file:{database_path}?mode=ro", uri=True)
     try:
-        months: list[str] = []
-        names = [
+        views = {
             r[0]
-            for r in con.execute(
-                "select name from sqlite_master where type='table'"
+            for r in con.execute("SELECT name FROM sqlite_master WHERE type='view'")
+        }
+        present = [t for t in _DM_MONTH_SOURCES if t in views]
+        if not present:
+            raise ExecutionError(
+                "DM_UNAVAILABLE",
+                "缺 DM 消费视图，反向找数不可用（不回退物理表）",
             )
-        ]
-        for table in names:
-            cols = [c[1] for c in con.execute(f'pragma table_info("{table}")')]
-            if "occurred_at" not in cols:
-                continue
-            lo, hi = con.execute(
-                f'select min(occurred_at), max(occurred_at) from "{table}"'
-            ).fetchone()
+        months: list[str] = []
+        for table in present:
+            sql = f"SELECT MIN(occurred_at), MAX(occurred_at) FROM {table}"
+            guard_chatbi_compiled(sql, {}, (table,))
+            lo, hi = con.execute(sql).fetchone()
             months += [str(x)[:7] for x in (lo, hi) if x]
         if not months:
             return None
@@ -414,7 +426,15 @@ def make_find_metric_periods_tool(
         except AccessDenied as exc:
             raise RuntimeError(f"ACCESS_DENIED: {exc}") from exc
 
-        bounds = _data_month_bounds(database_path)
+        try:
+            bounds = _data_month_bounds(database_path)
+        except ExecutionError as exc:
+            # 缺 DM 显式失败 —— 不回退物理表、不伪装成 NO_DATA。
+            return {
+                "status": "error",
+                "error_code": exc.code,
+                "message": exc.message,
+            }
         if bounds is None:
             return {
                 "status": "error",
@@ -447,6 +467,13 @@ def make_find_metric_periods_tool(
             except AccessDenied as exc:
                 raise RuntimeError(f"ACCESS_DENIED: {exc}") from exc
             except ValidationException as exc:
+                return {
+                    "status": "error",
+                    "error_code": exc.code,
+                    "message": exc.message,
+                }
+            except (CompileError, ExecutionError) as exc:
+                # 缺 DM / 守卫拒绝等显式失败，沿错误码透出（DM_UNAVAILABLE 等）。
                 return {
                     "status": "error",
                     "error_code": exc.code,

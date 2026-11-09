@@ -1,8 +1,11 @@
-"""ValidatedSpec → parameterized read-only SQL (T06).
+"""ValidatedSpec → parameterized read-only SQL (T06 → D0 Task 3).
+
+D0 Task 3 起，编译产物只指向已发布 DM 消费视图（dm_*）：ChatBI 的主问数、
+反向找数、下钻全部经 DM 执行，绝不在编译器里回退 ADS/DWD/维表/原始事件表。
+派生指标（M03=M01−M02、M06=M01//M04）仍由执行器按程序计算，SQL 不伪造第三份事实。
 
 Only controlled identifiers and bound parameters — never free SQL/expressions.
-Simplified schema (T03): cash_events / inventory_events. Amounts in integer cents.
-Period windows are left-closed right-open: occurred_at >= start AND occurred_at < end.
+Amounts in integer cents. Period windows are left-closed right-open.
 """
 
 from __future__ import annotations
@@ -14,43 +17,44 @@ from dataclasses import dataclass
 from typing import Any
 
 from .query_spec import ValidatedSpec
+from ..data.dm_views import DM_CASH_VIEWS, DM_INVENTORY_VIEWS, DM_RECORD_VIEWS
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 # Fact families for the simplified event schema.
+# （物理表常量保留供 sql_guard 通用白名单与管理员验证流程使用；
+#   ChatBI 编译路径不再引用它们。）
 CASH_TABLE = "cash_events"
 INVENTORY_TABLE = "inventory_events"
 
-# --- T40 分层 ---------------------------------------------------------------
-# ADS 应用层是口径的唯一出口。编译器只允许查 ads_ 表 —— 这是数仓分层
-# 最直接的价值：LLM 不直接扫 ODS/明细，口径的正确性由数据侧闭环。
+# --- T40 分层（物理表；仅内部加工/管理验证可读，不进 ChatBI SQL） --------
 ADS_CASH_TABLE = "ads_cash_metric"
 ADS_INVENTORY_TABLE = "ads_inventory_metric"
 DWD_CASH_TABLE = "dwd_cash_fact"
 DWD_INVENTORY_TABLE = "dwd_inventory_fact"
 
-# ADS 表的维度列 -> 输出别名（编译器按需取列）
-ADS_CASH_DIM_COLUMNS: dict[str, str] = {
-    "region": "region_code",
-    "channel": "channel",
-    "branch": "branch_code",
-    "store": "store_code",
-    "sku": "sku_code",
+# --- D0 Task 3：DM 消费视图（ChatBI 唯一数据消费入口） ---------------------
+DM_PAYMENT_VIEW = "dm_payment_daily"
+DM_REFUND_VIEW = "dm_refund_daily"
+DM_INVENTORY_METRIC_VIEW = "dm_inventory_metric"
+DM_SNAPSHOT_VIEW = "dm_inventory_snapshot_events"
+DM_CASH_RECORDS_VIEW = "dm_cash_records"
+
+CHATBI_VIEWS: frozenset[str] = frozenset(
+    (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS, *DM_RECORD_VIEWS)
+)
+
+# 基础指标 → 现金 DM 视图。支付/退款必须分别聚合：M01/M04 只进支付视图、
+# M02 只进退款视图；M03=支付−退款由程序派生，DM 不伪造第三份事实。
+_CASH_METRIC_VIEWS: dict[str, str] = {
+    "M01": DM_PAYMENT_VIEW,
+    "M04": DM_PAYMENT_VIEW,
+    "M02": DM_REFUND_VIEW,
 }
-ADS_INVENTORY_DIM_COLUMNS: dict[str, str] = {
-    "region": "region_code",
-    "sku": "sku_id",
-    "location": "location_id",
-}
 
 
-
-# metric_id -> (fact kind, select expression over the fact table)
-# Expressions are templates with only whitelisted identifiers.
-#
-# T40: 这些模板**降级为 ADS 的兜底实现** —— 只在数据集里没有 ads_ 表时
-# （老 schema / toy 模板）才使用，且必须留 warning（见 executor 的降级提示）。
-# 正常路径下口径在 ADS 层的数据里，编译器不参与口径计算。
+# metric_id -> 事实层聚合表达式（仅作指标族分类与快照余额口径；
+# 现金/库存 flow 的口径已经算在 DM 视图数据里，编译器只负责查）。
 CASH_METRICS: dict[str, str] = {
     "M01": "COALESCE(SUM(CASE WHEN event_type = 'payment' THEN amount_cent ELSE 0 END), 0)",
     "M02": "COALESCE(SUM(CASE WHEN event_type = 'refund' THEN amount_cent ELSE 0 END), 0)",
@@ -65,7 +69,7 @@ INVENTORY_FLOW_METRICS: dict[str, str] = {
     "M21": "COALESCE(SUM(CASE WHEN event_type = 'damage' THEN qty ELSE 0 END), 0)",
 }
 
-# Snapshot balance at as_of (simplified schema has no inventory_status split).
+# Snapshot balance at as_of — 在 dm_inventory_snapshot_events 的事件行上聚合。
 _SNAPSHOT_BALANCE_EXPR = (
     "COALESCE(SUM(CASE "
     "WHEN event_type IN ('receipt', 'return_receipt') THEN qty "
@@ -83,114 +87,85 @@ DERIVED_METRICS: dict[str, tuple[str, ...]] = {
     "M06": ("M01", "M04"),
 }
 
-# Dimension registry: dim -> (fact column, dim table, code col, name col)。
-# dim table 为 None 表示无维表（channel 用 CASE 出中文；location 编码即业务名）。
-# 编译器仅当执行器确认 dim 表存在时才 JOIN（toy/老库无维表 → COALESCE 透传编码）。
-_DIM_META: dict[str, dict[str, tuple[str, str | None, str | None, str | None]]] = {
-    CASH_TABLE: {
-        "channel": ("channel", None, None, None),
-        "region": ("region_code", "dim_region", "region_code", "region_name"),
-        "branch": ("branch_code", "dim_branch", "branch_code", "branch_name"),
-        "store": ("store_code", "dim_store", "store_code", "store_name"),
-        "sku": ("sku_code", "dim_sku", "sku_code", "sku_name"),
+# DM 视图维度：维度名 -> 视图列。无 DIM LEFT JOIN —— 展示名在查询后
+# 由已发布映射（执行器注入的 dim_display）转换，ChatBI SQL 不出现维表。
+_DM_DIM_COLUMNS: dict[str, dict[str, str]] = {
+    DM_PAYMENT_VIEW: {
+        "channel": "channel",
+        "region": "region_code",
+        "branch": "branch_code",
+        "store": "store_code",
+        "sku": "sku_code",
     },
-    INVENTORY_TABLE: {
-        "sku": ("sku_id", "dim_sku", "sku_code", "sku_name"),
-        "location": ("location_id", None, None, None),
-        "region": ("region_code", "dim_region", "region_code", "region_name"),
+    DM_REFUND_VIEW: {
+        "channel": "channel",
+        "region": "region_code",
+        "branch": "branch_code",
+        "store": "store_code",
+        "sku": "sku_code",
     },
-
-    DWD_INVENTORY_TABLE: {
-        "sku": ("sku_id", "dim_sku", "sku_code", "sku_name"),
-        "location": ("location_id", None, None, None),
-        "region": ("region_code", "dim_region", "region_code", "region_name"),
+    DM_INVENTORY_METRIC_VIEW: {
+        "sku": "sku_id",
+        "location": "location_id",
+        "region": "region_code",
     },
-
-    # DWD 明细层：维度与原始事件层同义。
-    # **下钻要用它** —— ADS 的 business_date 是归属日，退款改按支付期归属时
-    # 它与 occurred_at 不同；下钻必须与主查询同一套日期语义，否则明细对不上总数。
-    DWD_CASH_TABLE: {
-        "channel": ("channel", None, None, None),
-        "region": ("region_code", "dim_region", "region_code", "region_name"),
-        "branch": ("branch_code", "dim_branch", "branch_code", "branch_name"),
-        "store": ("store_code", "dim_store", "store_code", "store_name"),
-        "sku": ("sku_code", "dim_sku", "sku_code", "sku_name"),
+    DM_SNAPSHOT_VIEW: {
+        "sku": "sku_id",
+        "location": "location_id",
+        "region": "region_code",
     },
-    # ADS 应用层：维度编码与明细层同义，联查维表出中文名。
-    ADS_CASH_TABLE: {
-        "channel": ("channel", None, None, None),
-        "region": ("region_code", "dim_region", "region_code", "region_name"),
-        "branch": ("branch_code", "dim_branch", "branch_code", "branch_name"),
-        "store": ("store_code", "dim_store", "store_code", "store_name"),
-        "sku": ("sku_code", "dim_sku", "sku_code", "sku_name"),
-    },
-    ADS_INVENTORY_TABLE: {
-        "sku": ("sku_id", "dim_sku", "sku_code", "sku_name"),
-        "location": ("location_id", None, None, None),
-        "region": ("region_code", "dim_region", "region_code", "region_name"),
+    DM_CASH_RECORDS_VIEW: {
+        "channel": "channel",
+        "region": "region_code",
+        "branch": "branch_code",
+        "store": "store_code",
+        "sku": "sku_code",
     },
 }
 
-# Dimension name -> column, per fact table. Unmapped dimensions must not compile.
-DIMENSION_COLUMNS: dict[str, dict[str, str]] = {
-    table: {dim: meta[0] for dim, meta in dims.items()}
-    for table, dims in _DIM_META.items()
-}
-
-# Filter field -> column, per fact table（标量字段 + 维度字段）。
-FILTER_COLUMNS: dict[str, dict[str, str]] = {
-    CASH_TABLE: {
-        "amount_cent": "amount_cent",
-        "occurred_at": "occurred_at",
-        "pay_time": "occurred_at",
-        "refund_time": "occurred_at",
-        **{dim: meta[0] for dim, meta in _DIM_META[CASH_TABLE].items()},
+# DM 视图筛选字段 -> 列（标量 + 维度）。
+_DM_FILTER_COLUMNS: dict[str, dict[str, str]] = {
+    DM_PAYMENT_VIEW: {
+        "business_date": "business_date",
+        "amount_cent": "metric_value",
     },
-    INVENTORY_TABLE: {
+    DM_REFUND_VIEW: {
+        "business_date": "business_date",
+        "amount_cent": "metric_value",
+    },
+    DM_INVENTORY_METRIC_VIEW: {
+        "business_date": "business_date",
+        "qty": "metric_value",
+    },
+    DM_SNAPSHOT_VIEW: {
         "qty": "qty",
         "occurred_at": "occurred_at",
-        **{dim: meta[0] for dim, meta in _DIM_META[INVENTORY_TABLE].items()},
+        "business_date": "business_date",
     },
-    # T36: DWD 明细层要能被筛选 —— 下钻与主查询共用同一套 WHERE 编译。
-    # 现金侧的期间列是 attributed_date（归属日），与 ADS 口径一致。
-    DWD_CASH_TABLE: {
+    DM_CASH_RECORDS_VIEW: {
         "amount_cent": "amount_cent",
         "occurred_at": "attributed_date",
         "pay_time": "attributed_date",
         "refund_time": "attributed_date",
-        **{dim: meta[0] for dim, meta in _DIM_META[DWD_CASH_TABLE].items()},
-    },
-    DWD_INVENTORY_TABLE: {
-        "qty": "qty",
-        "occurred_at": "occurred_at",
         "business_date": "business_date",
-        **{dim: meta[0] for dim, meta in _DIM_META[DWD_INVENTORY_TABLE].items()},
-    },
-    ADS_CASH_TABLE: {
-        "business_date": "business_date",
-        "amount_cent": "metric_value",
-        **{dim: meta[0] for dim, meta in _DIM_META[ADS_CASH_TABLE].items()},
-    },
-    ADS_INVENTORY_TABLE: {
-        "business_date": "business_date",
-        "qty": "metric_value",
-        **{dim: meta[0] for dim, meta in _DIM_META[ADS_INVENTORY_TABLE].items()},
     },
 }
+for _view, _dims in _DM_DIM_COLUMNS.items():
+    _DM_FILTER_COLUMNS[_view].update(_dims)
 
-# 每张事实表的**期间列**。
-#
-# T36: 现金侧 ADS 的 business_date 是**归属日**（attributed_date），
-# 不是发生日 —— 退款改按支付期归属时两者就不同了。
-# 下钻查询必须与主查询用同一套日期语义，否则明细加总对不上总数。
-PERIOD_COLUMNS: dict[str, str] = {
-    CASH_TABLE: "occurred_at",
-    INVENTORY_TABLE: "occurred_at",
-    DWD_CASH_TABLE: "attributed_date",
-    DWD_INVENTORY_TABLE: "occurred_at",
+# 每个 DM 视图的**期间列**。业务日期（归属日）与发生日期/归属日期不得混用：
+# 现金指标视图的 business_date 是归属日（ADS 语义），下钻视图按 attributed_date
+# 对齐同一套归属口径；快照按 occurred_at 时点余额。
+_DM_PERIOD_COLUMNS: dict[str, str] = {
+    DM_PAYMENT_VIEW: "business_date",
+    DM_REFUND_VIEW: "business_date",
+    DM_INVENTORY_METRIC_VIEW: "business_date",
+    DM_SNAPSHOT_VIEW: "occurred_at",
+    DM_CASH_RECORDS_VIEW: "attributed_date",
 }
 
-# channel 筛选值中文名 → 编码（rows 已输出中文，柱图点击带着中文回来）
+# channel 筛选值中文名 → 编码（rows 输出中文，柱图点击带着中文回来）。
+# 已发布的 1:1 静态映射 —— 不是维表 JOIN。
 _CHANNEL_CN_TO_CODE = {"线上": "online", "线下": "offline", "全部": "all"}
 
 _OP_SQL = {
@@ -216,11 +191,11 @@ class CompiledQuery:
     allowed_tables: tuple[str, ...]
     query_hash: str
     metric_ids: tuple[str, ...]
-    kind: str  # cash | inventory
+    kind: str  # cash | inventory | record_refs
     derived_metric_ids: tuple[str, ...] = ()
     group_by: tuple[str, ...] = ()
-    # T40: 编译产物落在哪一层。ads = 口径唯一出口；fact = 老数据集兜底。
-    layer: str = "fact"
+    # D0 Task 3：编译产物一律落在 DM 消费视图层（ChatBI 唯一出口）。
+    layer: str = "dm"
 
 
 def _assert_ident(name: str) -> str:
@@ -258,34 +233,58 @@ def _base_metrics(metric_ids: tuple[str, ...]) -> tuple[list[str], list[str], li
     return cash, inv, derived
 
 
-def _where_clause(
-    table: str,
+def _select_alias(metric_id: str) -> str:
+    # M01 -> m01 — controlled because metric ids are validated against catalog
+    if not re.match(r"^M\d{2}$", metric_id):
+        raise CompileError("BAD_IDENTIFIER", f"非法指标标识: {metric_id}")
+    return metric_id.lower()
+
+
+def _name_to_code(
+    dim: str, value: Any, dim_display: dict[str, dict[str, str]] | None
+) -> Any:
+    """筛选值 -> 业务编码（已发布映射转换）；中文名与编码双兼容。"""
+    if dim == "channel":
+        return _CHANNEL_CN_TO_CODE.get(str(value), value)
+    if not dim_display:
+        return value
+    inverse = {name: code for code, name in dim_display.get(dim, {}).items()}
+    return inverse.get(str(value), value)
+
+
+def _require_column(
+    view: str, col: str, fact_columns: dict[str, frozenset[str]] | None
+) -> None:
+    """执行器探测的视图实际列（缺列/缺视图 → 编译期拒绝，不留到执行期 500）。"""
+    if fact_columns is not None and col not in fact_columns.get(view, frozenset()):
+        raise CompileError(
+            "DIM_UNAVAILABLE",
+            f"当前数据集 {view} 无 {col} 列，拒绝编译",
+        )
+
+
+def _require_view(view: str, fact_columns: dict[str, frozenset[str]] | None) -> None:
+    """缺 DM 视图必须失败关闭 —— 显式 DM_UNAVAILABLE，绝不回退物理表。"""
+    if fact_columns is not None and not fact_columns.get(view):
+        raise CompileError(
+            "DM_UNAVAILABLE",
+            f"缺 DM 视图 {view}，ChatBI 查询不可用（不回退物理表）",
+        )
+
+
+def _dm_where_clause(
+    view: str,
     spec: ValidatedSpec,
     params: dict[str, Any],
-    dim_tables: frozenset[str] = frozenset(),
     fact_columns: dict[str, frozenset[str]] | None = None,
-) -> tuple[list[str], set[str]]:
+    dim_display: dict[str, dict[str, str]] | None = None,
+) -> list[str]:
+    """DM 视图 WHERE：期间（左闭右开）、身份范围、筛选 —— 全参数化，无维表子查询。"""
     conds: list[str] = []
-    used_dim_tables: set[str] = set()
 
-    def _require_column(col: str) -> None:
-        # 执行器传入的库表实际列（toy/老 schema 没有 v2 新维度列 → 编译期 400，
-        # 不留到 sqlite 执行期 500）
-        if fact_columns is not None and col not in fact_columns.get(table, frozenset()):
-            raise CompileError(
-                "DIM_UNAVAILABLE",
-                f"当前数据集 {table} 无 {col} 列（老 schema），拒绝编译",
-            )
-
-    period_col = PERIOD_COLUMNS.get(table, "occurred_at")
+    period_col = _DM_PERIOD_COLUMNS[view]
     _assert_ident(period_col)
-    if fact_columns is not None and period_col not in fact_columns.get(
-        table, frozenset()
-    ):
-        raise CompileError(
-            "PERIOD_COLUMN_MISSING",
-            f"当前数据集 {table} 无 {period_col} 列，无法按期间过滤；拒绝执行",
-        )
+    _require_column(view, period_col, fact_columns)
     if spec.period is not None:
         start = spec.period.get("start")
         end = spec.period.get("end")
@@ -298,304 +297,164 @@ def _where_clause(
         params["as_of"] = spec.as_of
         conds.append(f"{period_col} <= :as_of")
 
-    # C1: enforce identity data scopes at SQL level when region column exists.
+    # C1: enforce identity data scopes at SQL level.
     if spec.scope_data:
-        col = FILTER_COLUMNS.get(table, {}).get("region")
-        if col is None:
-            raise CompileError(
-                "SCOPE_NOT_ENFORCEABLE",
-                f"{table} 无 region 列，无法按身份范围过滤；拒绝执行以免越权",
-            )
-        if fact_columns is not None and col not in fact_columns.get(table, frozenset()):
-            raise CompileError(
-                "SCOPE_NOT_ENFORCEABLE",
-                f"当前数据集 {table} 无 {col} 列，无法按身份范围过滤；拒绝执行以免越权",
-            )
-        _assert_ident(col)
+        col = "region_code"
+        _require_column(view, col, fact_columns)
         scopes = list(spec.scope_data)
-        col_scope = f"{table}.{col}"  # dim 表有同名列，JOIN 后须限定
-        if "CN-ALL" in scopes or "*" in scopes:
-            pass  # 全局范围：不加 region 过滤（CN-ALL 为全局范围约定）
-        else:
-            # CN-ALL 合成行对任何有范围的身份可见（C1 注释原意）
+        if "CN-ALL" not in scopes and "*" not in scopes:
+            # CN-ALL 合成行对任何有范围的身份可见
             all_keys = scopes + ["CN-ALL"]
             keys = []
             for j, s in enumerate(all_keys):
                 key = f"scope_{j}"
                 params[key] = s
                 keys.append(f":{key}")
-            conds.append(f"{col_scope} IN ({', '.join(keys)})")
+            conds.append(f"{col} IN ({', '.join(keys)})")
 
+    dim_cols = _DM_DIM_COLUMNS[view]
     for i, f in enumerate(spec.filters):
         field = f["field"]
         op = f["op"]
         value = f["value"]
-        col = FILTER_COLUMNS.get(table, {}).get(field)
+        col = _DM_FILTER_COLUMNS.get(view, {}).get(field)
         if col is None:
             raise CompileError(
                 "DIM_UNAVAILABLE",
-                f"简化数据模型中 {table} 无字段 {field}，拒绝编译",
+                f"DM 视图 {view} 无字段 {field}，拒绝编译",
             )
         _assert_ident(col)
-        _require_column(col)
-        # 维度列带表名限定（dim 表有同名列，JOIN 后裸列名会 ambiguous）
-        col_ref = f"{table}.{col}" if field in _DIM_META.get(table, {}) else col
-        # 维度筛选双兼容：值既可是编码也可是中文名（rows 输出中文后，柱图点击/
-        # 模型参数两种形态都会出现）
-        meta = _DIM_META.get(table, {}).get(field)
-        dim_table = meta[1] if meta else None
+        _require_column(view, col, fact_columns)
+        is_dim = field in dim_cols
 
-        def _dim_value_cond(ph: str) -> str:
-            if dim_table and dim_table in dim_tables:
-                code_col, name_col = meta[2], meta[3]
-                _assert_ident(code_col)
-                _assert_ident(name_col)
-                used_dim_tables.add(dim_table)
-                return (
-                    f"({col_ref} = :{ph} OR {col_ref} IN "
-                    f"(SELECT {code_col} FROM {dim_table} WHERE {name_col} = :{ph}))"
-                )
-            if field == "channel" and table == CASH_TABLE:
-                cn = _CHANNEL_CN_TO_CODE.get(str(value), value)
-                params[f"{ph}_cn"] = cn
-                return f"({col_ref} = :{ph} OR {col_ref} = :{ph}_cn)"
-            return f"{col_ref} = :{ph}"
+        def _dim_eq_cond(ph: str) -> str:
+            if not is_dim:
+                return f"{col} = :{ph}"
+            code = _name_to_code(field, value, dim_display)
+            if str(code) == str(value):
+                return f"{col} = :{ph}"
+            # 中文名/编码双兼容：原值 + 已发布映射转换值都绑定，绝不拼进 SQL
+            params[f"{ph}_code"] = code
+            return f"({col} = :{ph} OR {col} = :{ph}_code)"
 
         if op == "in":
             if not isinstance(value, (list, tuple)) or not value:
                 raise CompileError("BAD_FILTER", "in 操作符需要非空列表值")
-            phs = []
+            raw_phs: list[str] = []
+            code_phs: list[str] = []
+            needs_code = False
             for j, item in enumerate(value):
                 key = f"f{i}_{j}"
                 params[key] = item
-                phs.append(f":{key}")
-            if dim_table and dim_table in dim_tables:
-                code_col, name_col = meta[2], meta[3]
-                _assert_ident(code_col)
-                _assert_ident(name_col)
-                used_dim_tables.add(dim_table)
+                raw_phs.append(f":{key}")
+                code = _name_to_code(field, item, dim_display) if is_dim else item
+                params[f"{key}_code"] = code
+                code_phs.append(f":{key}_code")
+                if str(code) != str(item):
+                    needs_code = True
+            if is_dim and needs_code:
                 conds.append(
-                    f"({col_ref} IN ({', '.join(phs)}) OR {col_ref} IN "
-                    f"(SELECT {code_col} FROM {dim_table} WHERE {name_col} IN ({', '.join(phs)})))"
-                )
-            elif field == "channel" and table == CASH_TABLE:
-                phs_cn = []
-                for j, item in enumerate(value):
-                    params[f"f{i}_{j}_cn"] = _CHANNEL_CN_TO_CODE.get(str(item), item)
-                    phs_cn.append(f":f{i}_{j}_cn")
-                conds.append(
-                    f"({col_ref} IN ({', '.join(phs)}) OR {col_ref} IN ({', '.join(phs_cn)}))"
+                    f"({col} IN ({', '.join(raw_phs)}) OR {col} IN ({', '.join(code_phs)}))"
                 )
             else:
-                conds.append(f"{col_ref} IN ({', '.join(phs)})")
+                for j in range(len(value)):
+                    params.pop(f"f{i}_{j}_code", None)
+                conds.append(f"{col} IN ({', '.join(raw_phs)})")
         elif op in _OP_SQL:
             key = f"f{i}"
             params[key] = value
-            conds.append(_OP_SQL[op].format(col=col_ref, ph=f":{key}"))
+            cond = _OP_SQL[op].format(col=col, ph=f":{key}")
             if op == "eq":
-                # eq 命中维度时叠加中文名/编码兼容（in 路径上方已处理）
-                cond = _dim_value_cond(key)
-                if cond != f"{col_ref} = :{key}":
-                    conds[-1] = cond
+                cond = _dim_eq_cond(key)
+                if f":{key}_code" not in cond:
+                    params.pop(f"{key}_code", None)
+            conds.append(cond)
         else:
             raise CompileError("UNSUPPORTED_OP", f"不支持的操作符: {op}")
-    return conds, used_dim_tables
+    return conds
 
 
-def _select_alias(metric_id: str) -> str:
-    # M01 -> m01 — controlled because metric ids are validated against catalog
-    if not re.match(r"^M\d{2}$", metric_id):
-        raise CompileError("BAD_IDENTIFIER", f"非法指标标识: {metric_id}")
-    return metric_id.lower()
+def _dm_order_sql(
+    spec: ValidatedSpec,
+    metric_ids: list[str],
+    dim_cols: dict[str, str],
+    params: dict[str, Any],
+) -> str:
+    if not spec.order_by:
+        return ""
+    bits: list[str] = []
+    for o in spec.order_by:
+        field = o["field"]
+        direction = "DESC" if o["direction"] == "desc" else "ASC"
+        if field in DERIVED_METRICS:
+            # I2: derived metrics are never SQL columns — reject always
+            raise CompileError("BAD_ORDER", f"派生指标 {field} 不可直接用于 SQL 排序")
+        if field in metric_ids:
+            bits.append(f"metric_value {direction}")
+        elif field in dim_cols:
+            bits.append(f"{_assert_ident(field)} {direction}")
+        else:
+            raise CompileError("BAD_ORDER", f"无法排序字段: {field}")
+    return f" ORDER BY {', '.join(bits)}" if bits else ""
 
 
-def _build_fact_query(
-    kind: str,
+def _finish_query(
+    *,
+    sql: str,
+    params: dict[str, Any],
     table: str,
-    metric_exprs: dict[str, str],
+    kind: str,
     metric_ids: list[str],
     spec: ValidatedSpec,
-    dim_tables: frozenset[str] = frozenset(),
-    fact_columns: dict[str, frozenset[str]] | None = None,
+    derived_ids: list[str],
+    hash_extra: dict[str, Any],
 ) -> CompiledQuery:
-    params: dict[str, Any] = {}
-    dim_cols = DIMENSION_COLUMNS[table]
-    select_parts: list[str] = []
-    group_parts: list[str] = []
-    join_parts: list[str] = []
-    used_tables: set[str] = set()
-
-    for dim in spec.group_by:
-        col = dim_cols.get(dim)
-        if col is None:
-            raise CompileError(
-                "DIM_UNAVAILABLE",
-                f"简化数据模型中 {table} 不支持维度 {dim}，拒绝编译",
-            )
-        _assert_ident(col)
-        # 库表实际列校验（老 schema 无 v2 维度列 → 编译期 400）
-        if fact_columns is not None and col not in fact_columns.get(table, frozenset()):
-            raise CompileError(
-                "DIM_UNAVAILABLE",
-                f"当前数据集 {table} 无 {col} 列（老 schema），不支持维度 {dim}",
-            )
-        meta = _DIM_META[table][dim]
-        dim_table, code_col, name_col = meta[1], meta[2], meta[3]
-        if dim_table and dim_table in dim_tables:
-            # 维度表联查取中文名；编码缺失时 COALESCE 透传（老数据不破）。
-            # 事实侧列带表名限定（dim 表有同名列）
-            alias = f"d_{dim}"
-            if dim_table not in used_tables:
-                _assert_ident(dim_table)
-                _assert_ident(code_col)
-                _assert_ident(name_col)
-                join_parts.append(
-                    f" LEFT JOIN {dim_table} {alias} "
-                    f"ON {alias}.{code_col} = {table}.{col}"
-                )
-                used_tables.add(dim_table)
-            expr = f"COALESCE({alias}.{name_col}, {table}.{col})"
-            select_parts.append(f"{expr} AS {_assert_ident(dim)}")
-            group_parts.append(expr)
-        elif dim == "channel" and table == CASH_TABLE:
-            # channel 无维表：CASE 出中文（编码↔中文名 1:1，按表达式分组等价）
-            expr = (
-                "CASE channel WHEN 'online' THEN '线上' WHEN 'offline' THEN '线下' "
-                "ELSE channel END"
-            )
-            select_parts.append(f"{expr} AS channel")
-            group_parts.append(expr)
-        else:
-            group_parts.append(col)
-            select_parts.append(f"{col} AS {_assert_ident(dim)}")
-
-    for mid in metric_ids:
-        expr = metric_exprs[mid]
-        select_parts.append(f"{expr} AS {_select_alias(mid)}")
-
-    select_parts.append("COUNT(*) AS event_count")
-
-    conds, filter_dim_tables = _where_clause(table, spec, params, dim_tables, fact_columns)
-    where_sql = f" WHERE {' AND '.join(conds)}" if conds else ""
-
-    group_sql = ""
-    if group_parts:
-        group_sql = f" GROUP BY {', '.join(group_parts)}"
-
-    order_sql = ""
-    if spec.order_by:
-        order_bits = []
-        for o in spec.order_by:
-            field = o["field"]
-            direction = "DESC" if o["direction"] == "desc" else "ASC"
-            if field in DERIVED_METRICS:
-                # I2: derived metrics are never SQL columns — reject always
-                raise CompileError(
-                    "BAD_ORDER",
-                    f"派生指标 {field} 不可直接用于 SQL 排序",
-                )
-            if field in metric_ids:
-                order_bits.append(f"{_select_alias(field)} {direction}")
-            elif field in dim_cols:
-                # 按输出别名排序（中文名），而非底层编码列
-                order_bits.append(f"{_assert_ident(field)} {direction}")
-            else:
-                raise CompileError("BAD_ORDER", f"无法排序字段: {field}")
-        if order_bits:
-            order_sql = f" ORDER BY {', '.join(order_bits)}"
-
-    limit_sql = " LIMIT :row_limit"
-    params["row_limit"] = int(spec.limit)
-
-    sql = (
-        f"SELECT {', '.join(select_parts)} "
-        f"FROM {_assert_ident(table)}"
-        f"{''.join(join_parts)}{where_sql}{group_sql}{order_sql}{limit_sql}"
-    )
     payload = json.dumps(
-        {"sql": sql, "params": params, "kind": kind, "metrics": metric_ids},
+        {"sql": sql, "params": params, "kind": kind, "metrics": metric_ids, **hash_extra},
         sort_keys=True,
         default=str,
     )
-    query_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
     return CompiledQuery(
         sql=sql,
         params=params,
-        allowed_tables=(table, *sorted(used_tables | filter_dim_tables)),
-        query_hash=query_hash,
+        allowed_tables=(table,),
+        query_hash=hashlib.sha256(payload.encode("utf-8")).hexdigest(),
         metric_ids=tuple(metric_ids),
         kind=kind,
-        derived_metric_ids=tuple(m for m in spec.metric_ids if m in DERIVED_METRICS),
+        derived_metric_ids=tuple(m for m in derived_ids),
         group_by=tuple(str(g) for g in spec.group_by),
+        layer="dm",
     )
 
 
-
-def _build_ads_query(
+def _build_dm_metric_query(
     kind: str,
-    table: str,
+    view: str,
     metric_ids: list[str],
     spec: ValidatedSpec,
-    dim_tables: frozenset[str] = frozenset(),
+    derived_ids: list[str],
+    *,
     fact_columns: dict[str, frozenset[str]] | None = None,
+    dim_display: dict[str, dict[str, str]] | None = None,
 ) -> CompiledQuery:
-    """编译一条只读 ADS 应用层的查询。
-
-    ADS 表按 (metric_id, 业务日期, 维度...) 一行存放，所以这里不再是
-    "SUM(CASE WHEN ...)"，而是 "WHERE metric_id IN (...) GROUP BY 维度"。
-    口径已经算在数据里，编译器只负责查。
-    """
+    """编译一条只读 DM 指标视图查询（metric_id 行式：metric_value/event_count）。"""
     params: dict[str, Any] = {}
-    dim_cols = (
-        ADS_CASH_DIM_COLUMNS if kind == "cash" else ADS_INVENTORY_DIM_COLUMNS
-    )
+    dim_cols = _DM_DIM_COLUMNS[view]
     select_parts: list[str] = []
     group_parts: list[str] = []
-    join_parts: list[str] = []
-    used_tables: set[str] = set()
 
     for dim in spec.group_by:
         col = dim_cols.get(dim)
         if col is None:
             raise CompileError(
                 "DIM_UNAVAILABLE",
-                f"应用指标层 {table} 不支持维度 {dim}，拒绝编译",
+                f"DM 视图 {view} 不支持维度 {dim}，拒绝编译",
             )
         _assert_ident(col)
-        if fact_columns is not None and col not in fact_columns.get(table, frozenset()):
-            raise CompileError(
-                "DIM_UNAVAILABLE",
-                f"当前数据集 {table} 无 {col} 列，不支持维度 {dim}",
-            )
-        meta = _DIM_META.get(table, {}).get(dim)
-        # _DIM_META 的值是 (事实列, 维表, 编码列, 名称列) 四元组。
-        dim_table, code_col, name_col = (meta[1], meta[2], meta[3]) if meta else (None, None, None)
-        if dim_table and dim_table in dim_tables:
-            alias = f"d_{dim}"
-            if dim_table not in used_tables:
-                _assert_ident(dim_table)
-                _assert_ident(code_col)
-                _assert_ident(name_col)
-                join_parts.append(
-                    f" LEFT JOIN {dim_table} {alias} "
-                    f"ON {alias}.{code_col} = {table}.{col}"
-                )
-                used_tables.add(dim_table)
-            expr = f"COALESCE({alias}.{name_col}, {table}.{col})"
-            select_parts.append(f"{expr} AS {_assert_ident(dim)}")
-            group_parts.append(expr)
-        elif dim == "channel" and kind == "cash":
-            expr = (
-                "CASE channel WHEN 'online' THEN '线上' WHEN 'offline' THEN '线下' "
-                "ELSE channel END"
-            )
-            select_parts.append(f"{expr} AS channel")
-            group_parts.append(expr)
-        else:
-            group_parts.append(col)
-            select_parts.append(f"{col} AS {_assert_ident(dim)}")
+        _require_column(view, col, fact_columns)
+        group_parts.append(col)
+        select_parts.append(f"{col} AS {_assert_ident(dim)}")
 
-    # ADS 上每个指标一行；一次查询把要的指标都取出来，再按 metric_id 拆回别名。
     metric_phs = []
     for j, mid in enumerate(metric_ids):
         key = f"metric_{j}"
@@ -605,162 +464,109 @@ def _build_ads_query(
     select_parts.append("SUM(metric_value) AS metric_value")
     select_parts.append("SUM(event_count) AS event_count")
 
-    conds: list[str] = []
-    used_dim_tables: set[str] = set()
+    conds = _dm_where_clause(view, spec, params, fact_columns, dim_display)
+    conds.append(f"metric_id IN ({', '.join(metric_phs)})")
+    where_sql = f" WHERE {' AND '.join(conds)}" if conds else ""
+    group_sql = (
+        " GROUP BY metric_id, " + ", ".join(group_parts)
+        if group_parts
+        else " GROUP BY metric_id"
+    )
+    order_sql = _dm_order_sql(spec, metric_ids, dim_cols, params)
 
-    # 期间：ADS 的 business_date 是归属日（YYYY-MM-DD），与查询区间同粒度，
-    # 所以这里就是普通的左闭右开日期过滤 —— 查询路径直接落在预聚合上。
-    if spec.period is not None:
-        params["period_start"] = str(spec.period.get("start") or "")
-        params["period_end"] = str(spec.period.get("end") or "")
-        conds.append("business_date >= :period_start")
-        conds.append("business_date < :period_end")
-    elif spec.as_of is not None:
-        params["as_of"] = str(spec.as_of)
-        conds.append("business_date <= :as_of")
+    params["row_limit"] = int(spec.limit)
+    sql = (
+        f"SELECT {', '.join(select_parts)} "
+        f"FROM {_assert_ident(view)}"
+        f"{where_sql}{group_sql}{order_sql} LIMIT :row_limit"
+    )
+    return _finish_query(
+        sql=sql,
+        params=params,
+        table=view,
+        kind=kind,
+        metric_ids=metric_ids,
+        spec=spec,
+        derived_ids=derived_ids,
+        hash_extra={"layer": "dm", "view": view},
+    )
 
-    # 权限：region 范围在 SQL 层收敛，与明细路径同一套语义。
-    if spec.scope_data:
-        if "CN-ALL" in spec.scope_data or "*" in spec.scope_data:
-            pass
-        else:
-            keys = []
-            for j, s in enumerate(list(spec.scope_data) + ["CN-ALL"]):
-                key = f"scope_{j}"
-                params[key] = s
-                keys.append(f":{key}")
-            conds.append(f"{table}.region_code IN ({', '.join(keys)})")
 
-    # 维度筛选：只支持 ADS 上确实有的维度列。
-    # 维度值编码/中文名双兼容（与明细路径同一套语义）：rows 输出中文名，
-    # 柱图点击和模型参数两种形态都会出现。
-    for i, f in enumerate(spec.filters):
-        field = f["field"]
-        op = f["op"]
-        value = f["value"]
-        col = dim_cols.get(field)
+def _build_dm_snapshot_query(
+    view: str,
+    metric_id: str,
+    spec: ValidatedSpec,
+    derived_ids: list[str],
+    *,
+    fact_columns: dict[str, frozenset[str]] | None = None,
+    dim_display: dict[str, dict[str, str]] | None = None,
+) -> CompiledQuery:
+    """编译一条库存快照余额查询（dm_inventory_snapshot_events 事件行上聚合）。
+
+    快照是「截至某时点的余额」，不是期间聚合：DM 只投影只读事件行，
+    余额口径（收发方向）留在受控聚合表达式里，SQL 只引用 DM 视图。
+    """
+    params: dict[str, Any] = {}
+    dim_cols = _DM_DIM_COLUMNS[view]
+    select_parts: list[str] = []
+    group_parts: list[str] = []
+
+    for dim in spec.group_by:
+        col = dim_cols.get(dim)
         if col is None:
             raise CompileError(
                 "DIM_UNAVAILABLE",
-                f"应用指标层 {table} 无维度 {field}，拒绝编译",
+                f"DM 视图 {view} 不支持维度 {dim}，拒绝编译",
             )
         _assert_ident(col)
-        col_ref = f"{table}.{col}"
-        if op == "in":
-            if not isinstance(value, (list, tuple)) or not value:
-                raise CompileError("BAD_FILTER", "in 操作符需要非空列表值")
-            phs = []
-            for j, item in enumerate(value):
-                key = f"f{i}_{j}"
-                params[key] = item
-                phs.append(f":{key}")
-            meta = _DIM_META.get(table, {}).get(field)
-            dim_table = meta[1] if meta else None
-            if dim_table and dim_table in dim_tables:
-                code_col, name_col = meta[2], meta[3]
-                _assert_ident(code_col)
-                _assert_ident(name_col)
-                used_dim_tables.add(dim_table)
-                conds.append(
-                    f"({col_ref} IN ({', '.join(phs)}) OR {col_ref} IN "
-                    f"(SELECT {code_col} FROM {dim_table} WHERE {name_col} IN ({', '.join(phs)})))"
-                )
-            elif field == "channel" and kind == "cash":
-                cn_phs = []
-                for j, item in enumerate(value):
-                    params[f"f{i}_{j}_cn"] = _CHANNEL_CN_TO_CODE.get(str(item), item)
-                    cn_phs.append(f":f{i}_{j}_cn")
-                conds.append(
-                    f"({col_ref} IN ({', '.join(phs)}) OR {col_ref} IN ({', '.join(cn_phs)}))"
-                )
-            else:
-                conds.append(f"{col_ref} IN ({', '.join(phs)})")
-        elif op in _OP_SQL:
-            key = f"f{i}"
-            params[key] = value
-            cond = _OP_SQL[op].format(col=col_ref, ph=f":{key}")
-            if op == "eq":
-                # 值既可是编码也可是中文名（与明细路径同一套语义）。
-                meta = _DIM_META.get(table, {}).get(field)
-                dim_table = meta[1] if meta else None
-                if dim_table and dim_table in dim_tables:
-                    code_col, name_col = meta[2], meta[3]
-                    _assert_ident(code_col)
-                    _assert_ident(name_col)
-                    used_dim_tables.add(dim_table)
-                    cond = (
-                        f"({col_ref} = :{key} OR {col_ref} IN "
-                        f"(SELECT {code_col} FROM {dim_table} WHERE {name_col} = :{key}))"
-                    )
-                elif field == "channel" and kind == "cash":
-                    params[f"{key}_cn"] = _CHANNEL_CN_TO_CODE.get(str(value), value)
-                    cond = f"({col_ref} = :{key} OR {col_ref} = :{key}_cn)"
-            conds.append(cond)
-        else:
-            raise CompileError("UNSUPPORTED_OP", f"不支持的操作符: {op}")
+        _require_column(view, col, fact_columns)
+        group_parts.append(col)
+        select_parts.append(f"{col} AS {_assert_ident(dim)}")
 
-    conds.append(f"metric_id IN ({', '.join(metric_phs)})")
+    params["metric_0"] = metric_id
+    select_parts.append(":metric_0 AS metric_id")
+    select_parts.append(f"{_SNAPSHOT_BALANCE_EXPR} AS metric_value")
+    select_parts.append("COUNT(*) AS event_count")
 
+    conds = _dm_where_clause(view, spec, params, fact_columns, dim_display)
     where_sql = f" WHERE {' AND '.join(conds)}" if conds else ""
     group_sql = f" GROUP BY {', '.join(group_parts)}" if group_parts else ""
-    group_sql = (
-        " GROUP BY metric_id, " + ", ".join(group_parts) if group_parts else " GROUP BY metric_id"
-    )
-
-    order_sql = ""
-    if spec.order_by:
-        bits = []
-        for o in spec.order_by:
-            field = o["field"]
-            direction = "DESC" if o["direction"] == "desc" else "ASC"
-            if field in DERIVED_METRICS:
-                raise CompileError("BAD_ORDER", f"派生指标 {field} 不可直接用于 SQL 排序")
-            if field in metric_ids:
-                bits.append(f"metric_value {direction}")
-            elif field in dim_cols:
-                bits.append(f"{_assert_ident(field)} {direction}")
-            else:
-                raise CompileError("BAD_ORDER", f"无法排序字段: {field}")
-        if bits:
-            order_sql = f" ORDER BY {', '.join(bits)}"
+    order_sql = _dm_order_sql(spec, [metric_id], dim_cols, params)
 
     params["row_limit"] = int(spec.limit)
-    limit_sql = " LIMIT :row_limit"
-
     sql = (
         f"SELECT {', '.join(select_parts)} "
-        f"FROM {_assert_ident(table)}"
-        f"{''.join(join_parts)}{where_sql}{group_sql}{order_sql}{limit_sql}"
+        f"FROM {_assert_ident(view)}"
+        f"{where_sql}{group_sql}{order_sql} LIMIT :row_limit"
     )
-    payload = json.dumps(
-        {"sql": sql, "params": params, "kind": kind, "metrics": metric_ids, "layer": "ads"},
-        sort_keys=True,
-        default=str,
-    )
-    query_hash = hashlib.sha256(payload.encode("utf-8")).hexdigest()
-    return CompiledQuery(
+    return _finish_query(
         sql=sql,
         params=params,
-        allowed_tables=(table, *sorted(used_tables | used_dim_tables)),
-        query_hash=query_hash,
-        metric_ids=tuple(metric_ids),
-        kind=kind,
-        derived_metric_ids=tuple(m for m in spec.metric_ids if m in DERIVED_METRICS),
-        group_by=tuple(str(g) for g in spec.group_by),
-        layer="ads",
+        table=view,
+        kind="inventory",
+        metric_ids=[metric_id],
+        spec=spec,
+        derived_ids=derived_ids,
+        hash_extra={"layer": "dm", "view": view},
     )
+
 
 def compile_query(
     spec: ValidatedSpec,
     *,
-    dim_tables: frozenset[str] = frozenset(),
     fact_columns: dict[str, frozenset[str]] | None = None,
+    dim_display: dict[str, dict[str, str]] | None = None,
 ) -> list[CompiledQuery]:
-    """Compile a validated spec into one or more parameterized SELECTs.
+    """Compile a validated spec into one or more parameterized SELECTs over DM views.
 
     Never interpolates user values; identifiers come only from whitelists.
     Derived metrics (M03/M06/...) are computed in the executor from bases.
-    dim_tables：执行器从 sqlite_master 探测的可用维表（缺表时编码透传，不 JOIN）。
+
+    D0 Task 3：产物 layer='dm'，SQL 只含已发布 DM 视图。缺视图/缺列时
+    显式 DM_UNAVAILABLE / DIM_UNAVAILABLE，绝不回退物理表。
+    fact_columns：执行器对 DM 视图的列探测（key 缺失 = 视图不存在）。
+    dim_display：已发布维度映射 {dim: {code: name}}，只用于筛选值的
+    中文名→编码转换（展示名转换在执行器查询后进行）。
     """
     if not spec.metric_ids:
         raise CompileError("EMPTY_METRICS", "metric_ids 不能为空")
@@ -768,86 +574,52 @@ def compile_query(
     cash_ids, inv_ids, derived_ids = _base_metrics(spec.metric_ids)
     queries: list[CompiledQuery] = []
 
-    # T40: 优先查 ADS 应用层（口径唯一出口）。只有当数据集里真的没有 ADS 表
-    # （老 schema / toy 模板）时才回落到明细表 —— 回落必须留痕，见 executor。
-    # 注意：fact_columns 的 key 恒定存在，缺表时值是空 frozenset，
-    # 所以判据是"列数 > 0"而不是"key 在不在"。
-    def _has_table(name: str) -> bool:
-        return bool((fact_columns or {}).get(name))
-
-    available = set(fact_columns or {})
-
-    if cash_ids and _has_table(ADS_CASH_TABLE):
-        queries.append(
-            _build_ads_query(
-                "cash",
-                ADS_CASH_TABLE,
-                cash_ids,
-                spec,
-                dim_tables,
-                fact_columns,
+    if cash_ids:
+        for view in (DM_PAYMENT_VIEW, DM_REFUND_VIEW):
+            view_ids = [m for m in cash_ids if _CASH_METRIC_VIEWS[m] == view]
+            if not view_ids:
+                continue
+            _require_view(view, fact_columns)
+            queries.append(
+                _build_dm_metric_query(
+                    "cash",
+                    view,
+                    view_ids,
+                    spec,
+                    derived_ids,
+                    fact_columns=fact_columns,
+                    dim_display=dim_display,
+                )
             )
-        )
-    elif cash_ids:
-        queries.append(
-            _build_fact_query(
-                "cash",
-                CASH_TABLE,
-                CASH_METRICS,
-                cash_ids,
-                spec,
-                dim_tables,
-                fact_columns,
-            )
-        )
 
     if inv_ids:
-        snapshot_ids = [m for m in inv_ids if m in INVENTORY_SNAPSHOT_METRICS]
         flow_ids = [m for m in inv_ids if m in INVENTORY_FLOW_METRICS]
-        # 快照指标（M14/M15）在 ADS 里没有对应物：它们是"截至某时点的余额"，
-        # 不是期间聚合。快照留在 DWD 明细上算。
-        if snapshot_ids:
-            # 快照指标在 ADS 无对应物：优先 DWD 明细，DWD 不存在时回落原始事件表。
-            snapshot_table = (
-                DWD_INVENTORY_TABLE
-                if _has_table(DWD_INVENTORY_TABLE)
-                else INVENTORY_TABLE
-            )
-            queries.append(
-                _build_fact_query(
-                    "inventory",
-                    snapshot_table,
-                    INVENTORY_SNAPSHOT_METRICS,
-                    snapshot_ids,
-                    spec,
-                    dim_tables,
-                    fact_columns,
-                )
-            )
+        snap_ids = [m for m in inv_ids if m in INVENTORY_SNAPSHOT_METRICS]
         if flow_ids:
-            if _has_table(ADS_INVENTORY_TABLE):
-                queries.append(
-                    _build_ads_query(
-                        "inventory",
-                        ADS_INVENTORY_TABLE,
-                        flow_ids,
-                        spec,
-                        dim_tables,
-                        fact_columns,
-                    )
+            _require_view(DM_INVENTORY_METRIC_VIEW, fact_columns)
+            queries.append(
+                _build_dm_metric_query(
+                    "inventory",
+                    DM_INVENTORY_METRIC_VIEW,
+                    flow_ids,
+                    spec,
+                    derived_ids,
+                    fact_columns=fact_columns,
+                    dim_display=dim_display,
                 )
-            else:
-                queries.append(
-                    _build_fact_query(
-                        "inventory",
-                        INVENTORY_TABLE,
-                        INVENTORY_FLOW_METRICS,
-                        flow_ids,
-                        spec,
-                        dim_tables,
-                        fact_columns,
-                    )
+            )
+        for mid in snap_ids:
+            _require_view(DM_SNAPSHOT_VIEW, fact_columns)
+            queries.append(
+                _build_dm_snapshot_query(
+                    DM_SNAPSHOT_VIEW,
+                    mid,
+                    spec,
+                    derived_ids,
+                    fact_columns=fact_columns,
+                    dim_display=dim_display,
                 )
+            )
 
     if not queries and derived_ids:
         raise CompileError(
@@ -856,55 +628,41 @@ def compile_query(
     return queries
 
 
-# --- T36: record_refs 下钻查询 -------------------------------------------
+# --- T36/D0: record_refs 下钻查询 ---------------------------------------
 
 def compile_record_ref_query(
     spec: ValidatedSpec,
     *,
-    dim_tables: frozenset[str] = frozenset(),
     fact_columns: dict[str, frozenset[str]] | None = None,
+    dim_display: dict[str, dict[str, str]] | None = None,
 ) -> CompiledQuery:
     """Compile a query that returns the **event ids** behind a query result.
 
-    这是 `get_records` 下钻的数据来源。
+    这是 `get_records` 下钻的数据来源，只读 dm_cash_records（D0 Task 3）：
+    不再回落 DWD/原始事件表。
 
-    **关键：它复用完全相同的 `_where_clause`** —— 期间、筛选、身份数据范围
-    一字不差。所以下钻不可能超出授权范围：
-    如果主查询只能看到自己区域的数据，下钻也只能看到那些事件的 id。
-
-    口径的事实表优先用 DWD（有 `event_id` 与归属期），
-    没有 DWD 时回落到原始事件表。
+    **关键：与主查询共用同一套 WHERE 语义** —— 期间（attributed_date，
+    与 DM 现金视图的归属口径对齐）、筛选、身份数据范围一字不差。
+    下钻不可能超出授权范围。
     """
-    table = CASH_TABLE
-    if fact_columns is not None and fact_columns.get(DWD_CASH_TABLE):
-        table = DWD_CASH_TABLE
+    view = DM_CASH_RECORDS_VIEW
+    _require_view(view, fact_columns)
 
     params: dict[str, Any] = {}
-    conds, used_dim_tables = _where_clause(
-        table,
-        spec,
-        params,
-        dim_tables,
-        fact_columns,
-    )
+    conds = _dm_where_clause(view, spec, params, fact_columns, dim_display)
     where_sql = f" WHERE {' AND '.join(conds)}" if conds else ""
     params["row_limit"] = 200
     sql = (
-        f"SELECT event_id FROM {_assert_ident(table)}"
+        f"SELECT event_id FROM {_assert_ident(view)}"
         f"{where_sql} ORDER BY event_id LIMIT :row_limit"
     )
-    payload = json.dumps(
-        {"sql": sql, "params": params, "kind": "record_refs"},
-        sort_keys=True,
-        default=str,
-    )
-    return CompiledQuery(
+    return _finish_query(
         sql=sql,
         params=params,
-        allowed_tables=(table,),
-        query_hash=hashlib.sha256(payload.encode("utf-8")).hexdigest(),
-        metric_ids=(),
+        table=view,
         kind="record_refs",
-        derived_metric_ids=(),
-        group_by=(),
+        metric_ids=[],
+        spec=spec,
+        derived_ids=[],
+        hash_extra={"layer": "dm", "view": view},
     )

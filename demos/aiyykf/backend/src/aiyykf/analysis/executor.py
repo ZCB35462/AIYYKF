@@ -1,7 +1,11 @@
-"""Read-only SQL execution + query_metrics tool (T06).
+"""Read-only SQL execution + query_metrics tool (T06 → D0 Task 3).
 
 Amounts stay integer cents in totals/rows; display layers convert to yuan.
 Database path comes from the dataset manifest, never from model/user input.
+
+D0 Task 3：ChatBI 的每一个数据库执行入口（主问数、反向找数、下钻、MCP、
+历史重放）都经本模块执行，且只允许命中已发布 DM 消费视图 ——
+缺 DM 显式 DM_UNAVAILABLE，绝不回退 ADS/DWD/维表/原始事件表。
 """
 
 from __future__ import annotations
@@ -21,17 +25,35 @@ from .compiler import (
     ADS_CASH_TABLE,
     ADS_INVENTORY_TABLE,
     CASH_TABLE,
-    DWD_CASH_TABLE,
-    DWD_INVENTORY_TABLE,
     INVENTORY_TABLE,
     DERIVED_METRICS,
     CompiledQuery,
     CompileError,
     compile_query,
     compile_record_ref_query,
+    CHATBI_VIEWS,
+    DM_CASH_RECORDS_VIEW,
 )
 from .query_spec import QuerySpec, ValidatedSpec, validate_spec
-from .sql_guard import guard_compiled
+from .sql_guard import guard_chatbi_compiled
+from ..data.dm_views import verify_published_views
+
+# 已发布维度映射（展示名）：来源是治理后的 dim_* 维表（Task 1 ODS→DIM 发布），
+# 编译期用于筛选值中文名→编码转换，查询后用于输出编码→展示名转换。
+# ChatBI SQL 本身不 JOIN 维表 —— 映射转换发生在查询前后的受控代码里。
+_DIM_DISPLAY_SOURCES: dict[str, tuple[str, str, str]] = {
+    "region": ("dim_region", "region_code", "region_name"),
+    "branch": ("dim_branch", "branch_code", "branch_name"),
+    "store": ("dim_store", "store_code", "store_name"),
+    "sku": ("dim_sku", "sku_code", "sku_name"),
+}
+
+# channel 无维表：已发布的 1:1 静态映射（与编译器筛选侧同一套语义）。
+_CHANNEL_CODE_TO_NAME = {"online": "线上", "offline": "线下"}
+
+# 支付/退款两侧的指标归属。缺失侧语义只覆盖这两侧（「侧」=支付侧/退款侧）；
+# 库存族指标的组内缺行沿用外对齐 0 补齐（I3 语义，不是「缺失侧」）。
+_CASH_SIDE_OF: dict[str, str] = {"M01": "支付侧", "M04": "支付侧", "M02": "退款侧"}
 
 
 class ExecutionError(Exception):
@@ -50,9 +72,9 @@ def _probe_layer_population(
 
     **为什么要在这里查一遍**：数据质量门禁（QR-LAYER-012）挡的是「激活数据集」，
     但查询路径还有别的入口（人工替换的 sqlite 文件、旧数据集、直接调执行器）。
-    编译器判断「有没有 ADS 表」的依据是**列数**而不是**行数**
-    （见 compiler.py 的 `_has_table`），所以一个建好表、没灌数据的数据集
-    会让每次查询静默返回空 —— 报表上看着像「这期间没业务」。
+    DM 视图建立在 ADS 之上，判断「视图有没有数」的依据是**列数**而不是**行数**，
+    所以一个建好表、没灌数据的数据集会让每次查询静默返回空 ——
+    报表上看着像「这期间没业务」。
 
     这里把「表在但没数」这件事变成一条显式的 limitation，
     让结果自己承认「我不是没有业务，我是没加工」。
@@ -66,8 +88,8 @@ def _probe_layer_population(
     ):
         cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
         if not cols:
-            # 表根本不存在 —— 那是「老数据集无分层」，编译器会回落明细表，
-            # executor 会留另一条 limitation。这里不重复报。
+            # 表根本不存在 —— 旧库缺分层，编译期 DM_UNAVAILABLE 会先拦住。
+            # 这里不重复报。
             continue
         source_cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({source})")]
         if not source_cols:
@@ -91,6 +113,44 @@ def _open_readonly(database_path: Path) -> sqlite3.Connection:
     return conn
 
 
+def _load_dim_display(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    """加载已发布维度映射 {dim: {code: name}}（治理后的 dim_* 只读投影）。
+
+    这是「查询后由已发布映射转换」的映射来源：DM 视图只带业务编码，
+    展示名在查询后由这里加载的映射转换；筛选侧的中文名→编码转换
+    在编译器用同一份映射完成。无维度数据的库（toy）映射为空，编码透传。
+    """
+    out: dict[str, dict[str, str]] = {}
+    for dim, (table, code_col, name_col) in _DIM_DISPLAY_SOURCES.items():
+        cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+        if code_col not in cols or name_col not in cols:
+            continue
+        rows = conn.execute(f"SELECT {code_col}, {name_col} FROM {table}").fetchall()
+        if rows:
+            out[dim] = {str(r[0]): str(r[1]) for r in rows}
+    return out
+
+
+def _apply_dim_display(
+    rows: list[dict[str, Any]],
+    group_by: tuple[str, ...],
+    dim_display: dict[str, dict[str, str]] | None,
+) -> list[dict[str, Any]]:
+    """查询后转换：维度编码 → 已发布展示名（无映射时编码透传）。"""
+    if not group_by:
+        return rows
+    for row in rows:
+        for dim in group_by:
+            if dim not in row or row[dim] is None:
+                continue
+            value = row[dim]
+            if dim == "channel":
+                row[dim] = _CHANNEL_CODE_TO_NAME.get(value, value)
+            elif dim_display:
+                row[dim] = dim_display.get(dim, {}).get(value, value)
+    return rows
+
+
 def cents_to_yuan(cents: int | None) -> float | None:
     """Display helper: integer cents → yuan. Storage never uses this."""
     if cents is None:
@@ -101,12 +161,18 @@ def cents_to_yuan(cents: int | None) -> float | None:
 def _eval_derived(metric_id: str, values: dict[str, Any]) -> Any:
     bases = DERIVED_METRICS[metric_id]
     if metric_id == "M03":
-        return int(values.get("M01", 0) or 0) - int(values.get("M02", 0) or 0)
+        # 缺任一侧不给净值：缺失 ≠ 0，补 0 会得到看似完整的假净值。
+        left = values.get("M01")
+        right = values.get("M02")
+        if left is None or right is None:
+            return None
+        return int(left) - int(right)
     if metric_id == "M06":
-        denom = values.get("M04", 0) or 0
-        if not denom:
-            return None  # 零分母不适用
-        return int(values.get("M01", 0) or 0) // int(denom)
+        num = values.get("M01")
+        denom = values.get("M04")
+        if num is None or denom is None or not denom:
+            return None  # 缺基数或零分母不适用
+        return int(num) // int(denom)
     raise ExecutionError("DERIVED_UNSUPPORTED", f"未实现派生指标: {metric_id} (bases={bases})")
 
 
@@ -223,8 +289,17 @@ def execute_queries(
     catalog: MetricCatalog | None = None,
     # T40 补：探测到「分层表有列但没数据」时传进来 —— 结果必须自己承认这一点。
     empty_layer_tables: tuple[str, ...] = (),
+    # D0 Task 3：已发布维度映射（查询后编码→展示名转换）。
+    dim_display: dict[str, dict[str, str]] | None = None,
+    # D0 Task 3：缺 DM 附属视图等显式限制（不回退、不静默）。
+    extra_limitations: tuple[str, ...] = (),
 ) -> AnalysisResult:
-    """Execute compiled read-only queries and assemble an AnalysisResult."""
+    """Execute compiled read-only queries and assemble an AnalysisResult.
+
+    D0 Task 3：这里是 ChatBI 的公共数据库执行点 —— 每条查询（含 record_refs）
+    都过 guard_chatbi_compiled：表集合强制 ⊆ DM 视图 ∩ caller 列表。
+    即使调用方把物理表写进 allowed_tables，交集也会挡掉，caller 不能放宽。
+    """
     if not queries:
         raise ExecutionError("EMPTY_QUERIES", "没有可执行的已编译查询")
 
@@ -235,13 +310,11 @@ def execute_queries(
             f"SQL 执行预算不足: 需要 {len(queries)} > {max_exec}",
         )
 
-    # I4: parse + allowlist gate after compile_query, before any sqlite execute.
+    # I4/D0: parse + allowlist gate after compile_query, before any sqlite execute.
+    # 公共入口用 DM 守卫（guard_chatbi_compiled），不用通用 guard_compiled ——
+    # 通用守卫是内部测试/管理流程的工具，不是 ChatBI 的安全边界。
     for query in queries:
-        guard_compiled(
-            query.sql,
-            query.params,
-            allowed_tables=query.allowed_tables,
-        )
+        guard_chatbi_compiled(query.sql, query.params, query.allowed_tables)
 
     row_budget = ctx.budget.max_sql_rows
     # A8: the SQL duration cap, now actually enforced (see _run_one).
@@ -260,6 +333,9 @@ def execute_queries(
         params_dump: dict[str, Any] = {}
         event_count = 0
         fact_results: list[tuple[CompiledQuery, list[dict[str, Any]]]] = []
+        # D0 Task 4：按「事实行是否存在」记录指标在场性 —— 与取值无关，
+        # 值为 0 的行是真零（在场），完全没有行才是缺失。
+        metric_presence: set[str] = set()
 
         for qi, query in enumerate(queries):
             sql_parts.append(query.sql)
@@ -269,13 +345,14 @@ def execute_queries(
             rows = _run_one(conn, query, row_budget, sql_duration_budget)
             fact_results.append((query, rows))
             for row in rows:
-                if query.layer == "ads":
-                    # ADS 查询按 metric_id 分行：一个维度组合会有多行
+                if query.layer == "dm":
+                    # DM 查询按 metric_id 分行：一个维度组合会有多行
                     # （每个指标一行）。指标值从 metric_value 取，
                     # 事件数只有一行计入（否则重复计数）。
                     mid = str(row.get("metric_id") or "")
                     value = row.get("metric_value")
                     if mid:
+                        metric_presence.add(mid)
                         _merge_metric_value(totals, mid, value)
                     event_count += int(row.get("event_count") or 0) if mid == (
                         query.metric_ids[0] if query.metric_ids else ""
@@ -285,6 +362,7 @@ def execute_queries(
                 for mid in query.metric_ids:
                     alias = mid.lower()
                     if alias in row:
+                        metric_presence.add(mid)
                         _merge_metric_value(totals, mid, row[alias])
 
         # derived metrics from base totals
@@ -302,6 +380,7 @@ def execute_queries(
         if group_by:
             # I3: outer-align metrics across fact queries on group_by dim tuples.
             aligned: dict[tuple[Any, ...], dict[str, Any]] = {}
+            presence_by_key: dict[tuple[Any, ...], set[str]] = {}
             key_order: list[tuple[Any, ...]] = []
             for query, rows in fact_results:
                 for row in rows:
@@ -312,11 +391,12 @@ def execute_queries(
                         slot["event_count"] = 0
                         aligned[key] = slot
                         key_order.append(key)
-                    if query.layer == "ads":
-                        # ADS 行按 metric_id 区分：值累加到对应指标，
+                    if query.layer == "dm":
+                        # DM 行按 metric_id 区分：值累加到对应指标，
                         # 事件数只在首个指标行计一次（否则按指标数翻倍）。
                         mid = str(row.get("metric_id") or "")
                         if mid:
+                            presence_by_key.setdefault(key, set()).add(mid)
                             _merge_metric_value(slot, mid, row.get("metric_value"))
                         if mid == (query.metric_ids[0] if query.metric_ids else ""):
                             slot["event_count"] = int(slot.get("event_count") or 0) + int(
@@ -326,6 +406,7 @@ def execute_queries(
                     for mid in query.metric_ids:
                         alias = mid.lower()
                         if alias in row:
+                            presence_by_key.setdefault(key, set()).add(mid)
                             _merge_metric_value(slot, mid, row[alias])
                     slot["event_count"] = int(slot.get("event_count") or 0) + int(
                         row.get("event_count") or 0
@@ -333,11 +414,16 @@ def execute_queries(
 
             for key in key_order:
                 slot = aligned[key]
+                slot_presence = presence_by_key.get(key, set())
                 item: dict[str, Any] = {dim: slot.get(dim) for dim in group_by}
                 for mid in (requested_metric_ids or tuple(sorted(totals))):
                     if mid in DERIVED_METRICS:
                         # I3: derived from merged base values after alignment
                         item[mid] = _eval_derived(mid, slot)
+                    elif mid in _CASH_SIDE_OF and mid not in slot_presence:
+                        # D0 Task 4：组内缺失支付/退款侧留空，不补 0；
+                        # 值为 0 的行是真零，走下面分支保留 0。
+                        item[mid] = None
                     else:
                         # outer-align: fact family with no row for this key → 0
                         item[mid] = slot.get(mid, 0)
@@ -346,20 +432,41 @@ def execute_queries(
 
         requested = requested_metric_ids or tuple(sorted(totals))
         ordered_totals = {mid: totals.get(mid) for mid in requested}
+        # D0 Task 4 缺失侧：请求的基础指标（含派生基数）在其来源结果里
+        # 一行都没有 → 缺失（与取值无关）；只要别处有事实行，就是证据不全。
+        required_bases = {mid for query in queries for mid in query.metric_ids}
+        missing_required = sorted(required_bases - metric_presence)
+        partial_missing = bool(missing_required) and bool(metric_presence)
+
         for mid in requested:
-            if mid not in ordered_totals or ordered_totals[mid] is None:
-                ordered_totals[mid] = 0 if mid not in DERIVED_METRICS else _eval_derived(mid, totals)
+            if mid in DERIVED_METRICS:
+                if partial_missing:
+                    ordered_totals[mid] = _eval_derived(mid, totals)
+                else:
+                    # 全空（no_data）维持既有契约：缺失基数按 0 汇总，
+                    # 由 no_data 的「非实际零业务值」限制说明兜底。
+                    basis = {b: (totals.get(b, 0) or 0) for b in DERIVED_METRICS[mid]}
+                    ordered_totals[mid] = _eval_derived(mid, basis)
+            elif mid in metric_presence:
+                if ordered_totals[mid] is None:
+                    ordered_totals[mid] = 0
+            else:
+                ordered_totals[mid] = None if partial_missing else 0
 
         status = "no_data" if event_count == 0 else "completed"
         limitations: list[str] = []
+        if partial_missing:
+            status = "insufficient_evidence"
+            parts = [f"{mid}（{_CASH_SIDE_OF.get(mid, '事实侧')}）" for mid in missing_required]
+            limitations.append(
+                "缺失侧：" + "、".join(parts) + " 在所选范围内无任何事实行，不等于业务为 0；"
+                "不补 0，缺失侧总值与派生净值留空，结果不完整（insufficient_evidence）"
+            )
         if status == "no_data":
             limitations.append("所选期间/时点无匹配事件（非实际零业务值）")
-        # T40: 降级留痕。数据集没有 ADS 表时口径退回明细表计算，
-        # 这必须让调用方知道 —— 不能悄悄换一套口径。
-        if any(q.layer != "ads" for q in queries):
-            limitations.append(
-                "该数据集无应用指标层（ads_）表，口径已回退到明细表计算（非标准口径路径）"
-            )
+        # D0 Task 3：口径不再有「回退明细表」路径 —— 缺 DM 直接失败关闭。
+        # 调用方传入的显式限制（如缺 dm_cash_records 致下钻不可用）在此透出。
+        limitations.extend(extra_limitations)
         # T40 补：**空的分层表比没有分层表更危险**。
         # 没有 ADS 表 -> 回落明细表，至少口径还是算出来的（只是非标准路径）。
         # 有 ADS 表但没数据 -> 查询命中它、返回空、看上去像「这期间没业务」。
@@ -396,10 +503,11 @@ def execute_queries(
         record_refs: list[str] = []
         if record_ref_query is not None:
             try:
-                guard_compiled(
+                # 下钻同样过 DM 守卫 —— 只读 dm_cash_records，不旁路。
+                guard_chatbi_compiled(
                     record_ref_query.sql,
                     record_ref_query.params,
-                    allowed_tables=record_ref_query.allowed_tables,
+                    record_ref_query.allowed_tables,
                 )
                 ref_rows = _run_one(conn, record_ref_query, row_budget)
                 record_refs = [
@@ -417,7 +525,7 @@ def execute_queries(
             dataset_id=dataset_id,
             catalog_version=catalog_version,
             metric_definitions=dict(metric_names or {}),
-            rows=business_rows,
+            rows=_apply_dim_display(business_rows, group_by, dim_display),
             totals=ordered_totals,
             period_or_as_of=dict(period_or_as_of),
             scope_summary=scope_summary,
@@ -460,41 +568,60 @@ def query_metrics(
         spec = QuerySpec(**spec)
 
     validated: ValidatedSpec = validate_spec(spec, ctx, catalog=catalog)
-    # 库表探测：dim_* 表存在才 JOIN 出中文名；事实表实际列决定新维度可用性
-    # （toy/老 schema 无 v2 维度列 → 编译期 DIM_UNAVAILABLE 400，不留到执行期 500）
+    # D0 Task 3：探测 DM 视图（存在性 + 列）与已发布维度映射。
+    # 缺视图 → 编译期 DM_UNAVAILABLE；缺列 → DIM_UNAVAILABLE（编译期 400，
+    # 不留到执行期 500）。旧库缺 DM 绝不回退物理表。
     conn_probe = _open_readonly(database_path)
     try:
-        cur = conn_probe.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' "
-            "AND name IN ('dim_region','dim_branch','dim_store','dim_sku')"
-        )
-        dim_tables = frozenset(r[0] for r in cur.fetchall())
-        fact_columns: dict[str, frozenset[str]] = {}
-        for table in (
-            CASH_TABLE,
-            INVENTORY_TABLE,
-            ADS_CASH_TABLE,
-            ADS_INVENTORY_TABLE,
-            DWD_CASH_TABLE,
-            DWD_INVENTORY_TABLE,
-        ):
-            cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
-            fact_columns[table] = frozenset(cols)
+        dm_view_columns: dict[str, frozenset[str]] = {}
+        for view in sorted(CHATBI_VIEWS):
+            cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({view})")]
+            dm_view_columns[view] = frozenset(cols)
+        dim_display = _load_dim_display(conn_probe)
+        # D0 Task 5：视图存在还不够 —— 定义必须还是发布时那一版。
+        view_problems = verify_published_views(conn_probe)
         # T40 补：分层表「有列但没数据」要当场发现，而不是等结果为空才发现。
         empty_layer_tables = _probe_layer_population(conn_probe, database_path)
     finally:
         conn_probe.close()
     compile_started = time.perf_counter()
     queries = compile_query(
-        validated, dim_tables=dim_tables, fact_columns=fact_columns
+        validated, fact_columns=dm_view_columns, dim_display=dim_display
     )
     _record_sql_compile(ctx, (time.perf_counter() - compile_started) * 1000.0)
 
     # T36: 下钻查询与主查询同 WHERE —— 复用同一份编译结果，
-    # 保证「主查询看不到的，下钻也看不到」。
-    record_ref_query = compile_record_ref_query(
-        validated, dim_tables=dim_tables, fact_columns=fact_columns
-    )
+    # 保证「主查询看不到的，下钻也看不到」。D0 起只读 dm_cash_records；
+    # 缺该视图时主查询照常、下钻显式受限（不回退物理表、不静默）。
+    record_ref_query: CompiledQuery | None
+    extra_limitations: tuple[str, ...] = ()
+    try:
+        record_ref_query = compile_record_ref_query(
+            validated, fact_columns=dm_view_columns, dim_display=dim_display
+        )
+    except CompileError as exc:
+        if exc.code != "DM_UNAVAILABLE":
+            raise
+        record_ref_query = None
+        extra_limitations = (
+            f"缺 DM 视图 {DM_CASH_RECORDS_VIEW}，单据下钻不可用"
+            "（DM_UNAVAILABLE，不回退物理表）",
+        )
+
+    # D0 Task 5：只对本次真正要读的视图做指纹门禁。
+    # 改写过的视图可能换掉口径、放宽 region 过滤 —— 那比缺视图更危险，
+    # 所以宁可失败关闭，也不拿一份「看起来还是那个名字」的数据出数。
+    used_views = {table for query in queries for table in query.allowed_tables}
+    if record_ref_query is not None:
+        used_views |= set(record_ref_query.allowed_tables)
+    drift = {v: reason for v, reason in view_problems.items() if v in used_views}
+    if drift:
+        raise ExecutionError(
+            "DM_VIEW_DRIFT",
+            "已发布 DM 视图定义与现场不一致: "
+            + "；".join(f"{v}（{reason}）" for v, reason in sorted(drift.items()))
+            + "。拒绝执行 —— 视图被改写可能更换口径或放宽授权范围。",
+        )
 
     metric_names = {
         mid: catalog.get(mid).name
@@ -521,6 +648,8 @@ def query_metrics(
         requested_metric_ids=validated.metric_ids,
         catalog=catalog,
         record_ref_query=record_ref_query,
+        dim_display=dim_display,
+        extra_limitations=extra_limitations,
     )
 
 

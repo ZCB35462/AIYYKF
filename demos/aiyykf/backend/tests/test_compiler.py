@@ -21,9 +21,9 @@ import pytest
 
 from aiyykf.analysis.catalog import load_catalog
 from aiyykf.analysis.compiler import (
-    ADS_CASH_TABLE,
-    ADS_INVENTORY_TABLE,
-    CASH_TABLE,
+    CHATBI_VIEWS,
+    DM_PAYMENT_VIEW,
+    DM_REFUND_VIEW,
     CompileError,
     compile_query,
 )
@@ -65,15 +65,13 @@ def retail_db(tmp_path: Path) -> Path:
 
 
 def _fact_columns(db: Path) -> dict[str, frozenset[str]]:
-    """The column sets the compiler needs to choose a layer."""
+    """The column sets the compiler needs — D0 Task 3：DM 视图列探测。"""
     import sqlite3
 
     conn = sqlite3.connect(db)
     try:
         out: dict[str, frozenset[str]] = {}
-        for (name,) in conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table'"
-        ):
+        for name in sorted(CHATBI_VIEWS):
             cols = {r[1] for r in conn.execute(f"PRAGMA table_info({name})")}
             out[name] = frozenset(cols)
         return out
@@ -158,36 +156,37 @@ def test_an_unknown_metric_is_rejected_before_compilation(catalog) -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_the_compiler_prefers_the_ads_layer_when_it_has_columns(
-    catalog, retail_db: Path
-) -> None:
-    """ADS 是口径唯一出口 —— 有 ADS 就必须查 ADS。
+def test_the_compiler_only_compiles_dm_views(catalog, retail_db: Path) -> None:
+    """D0 Task 3：DM 是 ChatBI 口径唯一出口 —— 编译产物只指向 DM 视图。
 
     判据是「有没有列」，不是「有没有行」：一个只有结构、没有数据的
-    ADS 表照样是合法的层表（QR-LAYER-012 管的是数据有没有被加工，
+    DM 视图照样是合法出口（QR-LAYER-012 管的是数据有没有被加工，
     不是编译器的选择逻辑）。
     """
     spec = _validated(catalog, metric_ids=["M01"], period=FEB)
     queries = compile_query(spec, fact_columns=_fact_columns(retail_db))
     assert queries
-    assert ADS_CASH_TABLE in queries[0].sql
+    assert queries[0].layer == "dm"
+    assert DM_PAYMENT_VIEW in queries[0].sql
+    assert "ads_" not in queries[0].sql
+    assert "cash_events" not in queries[0].sql
 
 
-def test_the_compiler_falls_back_to_the_fact_table_without_ads(
+def test_the_compiler_never_falls_back_without_dm_views(
     catalog, retail_db: Path
 ) -> None:
-    """没有 ADS 表（老 schema / toy 模板）时回落到明细表。
+    """缺 DM 视图（老 schema / 旧库）时显式 DM_UNAVAILABLE，绝不回退物理表。
 
-    这里刻意**只**给 cash_events 一个列集合、故意不给 ADS ——
-    模拟「数据集还没加工到应用层」的老库。
+    这里刻意**只**给 cash_events 一个列集合、故意不给 DM 视图 ——
+    模拟「数据集还没有 DM 消费视图」的旧库。
     """
     spec = _validated(catalog, metric_ids=["M01"], period=FEB)
     columns = _fact_columns(retail_db)
-    fact_only = {name: cols for name, cols in columns.items() if name == CASH_TABLE}
-    queries = compile_query(spec, fact_columns=fact_only)
-    assert queries
-    assert CASH_TABLE in queries[0].sql
-    assert ADS_CASH_TABLE not in queries[0].sql
+    fact_only = {"cash_events": frozenset({"event_id", "amount_cent"})}
+    with pytest.raises(CompileError) as exc:
+        compile_query(spec, fact_columns=fact_only)
+    assert exc.value.code == "DM_UNAVAILABLE"
+    assert columns  # sanity: the real fixture does have DM views
 
 
 def test_an_empty_metric_list_is_rejected(catalog) -> None:
@@ -210,10 +209,18 @@ def test_the_compiled_query_records_its_allowed_tables(
 
 
 def test_the_compiled_query_records_its_metric_ids(catalog, retail_db: Path) -> None:
+    """D0 Task 3：M01/M02 分属支付与退款两个 DM 视图，必须拆成两条查询。
+
+    支付与退款各自聚合后再在程序里对齐，**不能**塞进同一条 SQL ——
+    那正是「一笔支付对两笔退款被关联放大」的来源。
+    所以断言从「第一条查询带两个指标」改成「所有查询的指标并集一个不少」。
+    """
     spec = _validated(catalog, metric_ids=["M01", "M02"], period=FEB)
     queries = compile_query(spec, fact_columns=_fact_columns(retail_db))
     assert queries
-    assert set(queries[0].metric_ids) == {"M01", "M02"}
+    assert {m for q in queries for m in q.metric_ids} == {"M01", "M02"}
+    assert all(len(q.metric_ids) == 1 for q in queries)
+    assert {q.allowed_tables[0] for q in queries} == {DM_PAYMENT_VIEW, DM_REFUND_VIEW}
 
 
 def test_the_compiled_query_has_a_stable_hash(catalog, retail_db: Path) -> None:
@@ -246,10 +253,11 @@ def test_derived_metrics_are_not_compiled_into_sql(catalog, retail_db: Path) -> 
 
 
 def test_the_compiler_never_emits_an_unknown_table(catalog, retail_db: Path) -> None:
-    """编译器只碰它认识的层表和维表。"""
+    """编译器只碰它认识的 DM 消费视图（D0 Task 3）。"""
     known = set(_fact_columns(retail_db))
     spec = _validated(catalog, metric_ids=["M01", "M02"], period=FEB, group_by=["region"])
     queries = compile_query(spec, fact_columns=_fact_columns(retail_db))
     for q in queries:
         for t in q.allowed_tables:
-            assert t in known or t.startswith("dim_")
+            assert t in known
+            assert t in CHATBI_VIEWS

@@ -27,6 +27,14 @@ from .compiler import (
     INVENTORY_TABLE,
     CompileError,
 )
+from ..data.dm_views import DM_CASH_VIEWS, DM_INVENTORY_VIEWS, DM_RECORD_VIEWS
+
+# D0 Task 3：DM 消费视图是 ChatBI 的唯一数据消费入口。
+# 通用守卫把它们当已知只读对象（内部测试/管理流程仍走 guard_sql/guard_compiled）；
+# 公共执行点必须走 guard_chatbi_compiled —— 表集合强制落在 DM ∩ caller 交集内。
+CHATBI_ALLOWED_VIEWS: frozenset[str] = frozenset(
+    (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS, *DM_RECORD_VIEWS)
+)
 
 # 维度表（2026-10-24）：编译器 LEFT JOIN 取中文名；只读查找表，
 # 与事实表一同固定在模块级白名单（调用方 allowed_tables 只能收窄不能扩）
@@ -43,6 +51,8 @@ DEFAULT_ALLOWED_TABLES: frozenset[str] = frozenset(
         "dim_branch",
         "dim_store",
         "dim_sku",
+        # D0：已发布 DM 消费视图（公共入口只许查它们，见 guard_chatbi_compiled）
+        *CHATBI_ALLOWED_VIEWS,
     }
 )
 
@@ -87,6 +97,8 @@ _ALLOWED_NODE_TYPES: frozenset[type] = frozenset(
         exp.Paren,
         exp.Sum,
         exp.Count,
+        exp.Min,
+        exp.Max,
         exp.Coalesce,
         exp.Case,
         exp.If,
@@ -211,4 +223,27 @@ def guard_compiled(
         _reject(f"SQL 占位符缺少绑定参数: {sorted(missing)}")
 
 
-__all__ = ["guard_sql", "guard_compiled", "DEFAULT_ALLOWED_TABLES"]
+def guard_chatbi_compiled(
+    sql: str,
+    params: dict[str, Any],
+    allowed_views: Iterable[str],
+) -> None:
+    """ChatBI 公共执行点守卫：SQL 表集合 ⊆ (DM 视图 ∩ caller 列表)。
+
+    与通用 guard_compiled 的差别：表集合以**已发布 DM 视图**为上限，
+    caller 的 allowed_views 只能收窄、不能放宽 —— 即使 caller 把物理表
+    写进自己的列表，交集也会把它挡掉。公共入口（execute_queries、
+    record_refs、get_records、反向找数）必须用这一条，不能拿通用
+    guard_compiled 当 ChatBI 的安全边界。
+    """
+    views_ok = CHATBI_ALLOWED_VIEWS & frozenset(allowed_views)
+    guard_compiled(sql, params, allowed_tables=views_ok)
+
+
+__all__ = [
+    "guard_sql",
+    "guard_compiled",
+    "guard_chatbi_compiled",
+    "DEFAULT_ALLOWED_TABLES",
+    "CHATBI_ALLOWED_VIEWS",
+]

@@ -250,7 +250,7 @@ def test_a_query_that_fails_the_guard_never_reaches_the_database(
 
 def test_an_empty_layer_table_is_reported_in_the_result(retail_db: Path) -> None:
     """分层表有列没数据时，结果必须自己承认这件事。"""
-    from aiyykf.analysis.compiler import compile_query
+    from aiyykf.analysis.compiler import CHATBI_VIEWS, compile_query
     from aiyykf.analysis.query_spec import QuerySpec, validate_spec
     from aiyykf.core.assets import catalog_path
     from aiyykf.analysis.catalog import load_catalog
@@ -262,14 +262,7 @@ def test_an_empty_layer_table_is_reported_in_the_result(retail_db: Path) -> None
     conn = sqlite3.connect(str(retail_db))
     try:
         fact_columns: dict[str, frozenset[str]] = {}
-        for table in (
-            "cash_events",
-            "inventory_events",
-            "ads_cash_metric",
-            "ads_inventory_metric",
-            "dwd_cash_fact",
-            "dwd_inventory_fact",
-        ):
+        for table in sorted(CHATBI_VIEWS):
             cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
             fact_columns[table] = frozenset(cols)
     finally:

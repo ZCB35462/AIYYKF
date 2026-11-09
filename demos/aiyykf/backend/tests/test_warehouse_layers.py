@@ -4,7 +4,7 @@
 
 - 四层表真实存在于 schema 且各有数据；sqlite_master 可查
 - 分层一致性对账：ADS 指标值 == DWD 明细重算值 == DWS 预聚合值
-- 编译器生成的 SQL 只出现 ads_ 表名，不出现 ods_/dwd_
+- 编译器生成的 SQL 只出现已发布 DM 视图名（D0 Task 3），不出现 ods_/dwd_/ads_/dim_
 - 改一条口径规则 → 只需重跑 DWD→ADS，DWD 行数不变（幂等可重放）
 
 注意：这些测试直接断言"口径住在数据里"，不是断言文字描述。
@@ -22,6 +22,9 @@ from aiyykf.analysis.compiler import (
     ADS_INVENTORY_TABLE,
     DWD_CASH_TABLE,
     DWD_INVENTORY_TABLE,
+    CHATBI_VIEWS,
+    DM_INVENTORY_METRIC_VIEW,
+    DM_PAYMENT_VIEW,
     compile_query,
 )
 from aiyykf.analysis.query_spec import QuerySpec, validate_spec
@@ -223,37 +226,31 @@ def test_the_inventory_layers_reconcile(retail_db: Path) -> None:
     assert ads == raw
 
 
-# --- 编译器只读 ADS --------------------------------------------------------
+# --- 编译器只读 DM 视图（D0 Task 3 起）-------------------------------------
 
 
 def _compile(retail_db: Path, **spec_kwargs):
     conn = sqlite3.connect(retail_db)
     try:
+        # D0 Task 3：编译器探测 DM 视图列（key 缺失 = 视图不存在 → DM_UNAVAILABLE）
         cols = {}
-        for table in (
-            "cash_events",
-            "inventory_events",
-            ADS_CASH_TABLE,
-            ADS_INVENTORY_TABLE,
-            DWD_CASH_TABLE,
-            DWD_INVENTORY_TABLE,
-        ):
-            cols[table] = frozenset(
-                r[1] for r in conn.execute(f"PRAGMA table_info({table})")
+        for view in sorted(CHATBI_VIEWS):
+            cols[view] = frozenset(
+                r[1] for r in conn.execute(f"PRAGMA table_info({view})")
             )
-        dim_tables = frozenset({"dim_region", "dim_branch", "dim_store", "dim_sku"})
     finally:
         conn.close()
     spec = QuerySpec(**spec_kwargs)
     validated = validate_spec(spec, _ctx())
-    return compile_query(validated, dim_tables=dim_tables, fact_columns=cols)
+    return compile_query(validated, fact_columns=cols)
 
 
-def test_the_compiler_only_reads_the_ads_layer(retail_db: Path) -> None:
-    """生成的 SQL 只出现 ads_ 表名，不出现 ods_/dwd_。
+def test_the_compiler_only_reads_the_dm_views(retail_db: Path) -> None:
+    """生成的 SQL 只出现已发布 DM 视图名，不出现 ods_/dwd_/ads_/物理表。
 
-    这是"Agent 只读口径唯一出口"的硬约束：把 LLM 直接指向 ODS
-    是 8 成 ChatBI 翻车的原因 —— 口径必须收敛到应用层。
+    这是"ChatBI 只读口径唯一出口"的硬约束（D0 Task 3 起出口是 DM 视图）：
+    把 LLM 直接指向 ODS/ADS 是 8 成 ChatBI 翻车的原因 ——
+    口径必须收敛到已发布消费视图。
     """
     queries = _compile(
         retail_db,
@@ -262,24 +259,27 @@ def test_the_compiler_only_reads_the_ads_layer(retail_db: Path) -> None:
     )
     assert queries, "编译结果为空"
     for query in queries:
-        assert query.layer == "ads", query.layer
-        assert ADS_CASH_TABLE in query.sql, query.sql
+        assert query.layer == "dm", query.layer
+        assert DM_PAYMENT_VIEW in query.sql, query.sql
         assert "ods_" not in query.sql, query.sql
         assert "dwd_" not in query.sql, query.sql
+        assert "ads_" not in query.sql, query.sql
         assert "cash_events" not in query.sql, query.sql
+        assert "dim_" not in query.sql, query.sql
 
 
-def test_inventory_queries_also_read_ads(retail_db: Path) -> None:
+def test_inventory_queries_also_read_dm(retail_db: Path) -> None:
     queries = _compile(
         retail_db,
         metric_ids=["M08"],
         period={"start": "2026-02-01", "end": "2026-03-01", "tz": "Asia/Shanghai"},
     )
     for query in queries:
-        assert query.layer == "ads", query.layer
-        assert ADS_INVENTORY_TABLE in query.sql, query.sql
+        assert query.layer == "dm", query.layer
+        assert DM_INVENTORY_METRIC_VIEW in query.sql, query.sql
         assert "ods_" not in query.sql
         assert "dwd_" not in query.sql
+        assert "ads_" not in query.sql
 
 # --- 改口径只重算 ADS，明细不动 -------------------------------------------
 
