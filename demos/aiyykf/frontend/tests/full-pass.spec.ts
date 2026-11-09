@@ -257,9 +257,27 @@ test("F4 我的历史全按钮（运营）", async ({ page }) => {
     await page.getByPlaceholder("搜索我的记录").fill("");
   });
   await step("选中记录→检查后恢复", async () => {
-    const item = page.locator(".pick-item").first();
-    await expect(item).toBeVisible({ timeout: 10000 });
-    await item.click();
+    // 裁决 3（task-39）：本地工作台会话 datasetId=""（倒序常排第一）→「检查后恢复」诚实禁用
+    // （tooltip「本地会话无服务端记录，无法恢复」）。改选服务端记录（/api/threads 的 th-*
+    // 且带 dataset_id，详情面板显示其 dataset_id）后再断言恢复按钮可用 —— 断言不变。
+    const threads = await (await page.request.get("/api/threads")).json();
+    const server = (threads.threads ?? []).find(
+      (t: any) => t.thread_id && t.dataset_id && (t.workspace ?? "analysis") !== "knowledge"
+    );
+    expect(server, "应存在带 dataset_id 的服务端分析记录").toBeTruthy();
+    const title = String(server.title || server.question || "").slice(0, 24);
+    const datasetId = String(server.dataset_id);
+    const candidates = page.locator(".pick-item", { hasText: title });
+    const candCount = await candidates.count();
+    let picked = false;
+    for (let i = 0; i < candCount; i++) {
+      await candidates.nth(i).click();
+      if (await page.getByText(datasetId).first().isVisible().catch(() => false)) {
+        picked = true;
+        break;
+      }
+    }
+    expect(picked, "列表中应能定位该服务端记录（详情显示其 dataset_id）").toBe(true);
     const restore = page.getByRole("button", { name: "检查后恢复" });
     await expect(restore).toBeEnabled();
     await restore.click();

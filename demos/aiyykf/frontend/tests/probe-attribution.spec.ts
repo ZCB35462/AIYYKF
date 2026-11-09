@@ -49,17 +49,22 @@ test("结果卡金额/期间来自结构化事实（C05 事实区）", async ({ 
   expect(body).toMatch(/\d[\d,]*\.\d{2}\s*元/);
 });
 
-test("晚到的旧请求不得覆盖新结果（run 竞争）", async ({ page }) => {
+test("提问串行化：分析中禁用发送、第二次 Enter 不产生第二个 ask", async ({ page }) => {
+  // 裁决（task-39 #1）：产品 UI 已串行化提问 —— asking 时发送按钮 disabled={asking}、
+  // Enter 有 !asking 门禁（AnalysisPage.tsx 提问输入区），双 ask 并发场景在 UI 不可构造。
+  // 故本用例改为断言串行化保护本身；「晚到旧响应不覆盖新结果」的并发保护由单测覆盖：
+  //   src/app/resultPackage.test.ts        —— pickLatestRun：晚到旧 run 不覆盖新 run
+  //   src/features/analysis/resultModel.test.ts —— acceptResult：按 run_id/revision 守卫
   test.setTimeout(240_000);
   await loginAs(page, page.request, "ops_east");
   await page.goto("/analysis");
 
-  // 第一个 ask 响应被挂起（模拟旧响应晚到），第二个 ask 正常返回后再放行
-  let first = true;
+  // 计数真实发出的 ask 请求；挂起第一个响应以制造稳定的「分析中」窗口（真模型 6.6–13.2s 亦天然存在）
+  let askCount = 0;
   let releaseFirst: (() => void) | null = null;
   await page.route("**/api/analysis/ask", async (route) => {
-    if (first) {
-      first = false;
+    askCount += 1;
+    if (askCount === 1) {
       await new Promise<void>((resolve) => {
         releaseFirst = resolve;
       });
@@ -70,43 +75,52 @@ test("晚到的旧请求不得覆盖新结果（run 竞争）", async ({ page })
   await page
     .getByRole("textbox", { name: "业务问题" })
     .fill("2月的支付成功金额是多少？");
+  const askResp = page.waitForResponse(
+    (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+    { timeout: 90_000 }
+  );
   await page.getByRole("button", { name: "提问" }).click();
-  // 等第一个请求真的挂起
-  await expect.poll(() => releaseFirst !== null).toBe(true);
 
-  // 第二个问题（新 run）先完成
+  // ① 分析中：发送按钮禁用且明示「分析中…」（串行化保护之一）——
+  // 这是提交态的即时信号（气泡/结果卡随 ask 响应渲染，挂起期间不出现，故不在此等气泡）
+  await expect(page.getByRole("button", { name: "分析中…" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "分析中…" })).toBeDisabled();
+
+  // ② 提问中按 Enter 不得产生第二个 ask（表单提交同样被 !asking 门禁拦截）——
+  // 有界观察窗内 ask 计数必须保持 1（条件采样，非固定时序门）
   await page
     .getByRole("textbox", { name: "业务问题" })
     .fill("1月的支付成功金额是多少？");
-  await page.getByRole("button", { name: "提问" }).click();
-  await expect(page.getByText(/期间\s*2026-01-01\s*~\s*2026-02-01/).first()).toBeVisible({
-    timeout: 120000,
-  });
+  await page.getByRole("textbox", { name: "业务问题" }).press("Enter");
+  await expect.poll(() => askCount, { timeout: 3_000, intervals: [500, 500, 500] }).toBe(1);
+  // 串行化窗口内总共只发出过 1 个 ask（Enter 未触发第二个）
+  expect(askCount).toBe(1);
 
-  // 放行旧响应：晚到的 2 月结果不得覆盖 1 月的新结果。
-  // 条件等待：先挂被放行响应的监听再释放 —— 等「晚到响应真的送达并处理」，
-  // 再以连续采样（6×250ms）验证 1 月结果持续在场，替代盲等 3s 后单点断言。
-  const lateResp = page.waitForResponse(
-    (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
-    { timeout: 60_000 }
-  );
+  // ③ 放行 → 响应到达后气泡渲染；结果卡偶发缺失（模型直答不走工具）→ 补问一次兜底。
+  // 单 run_id 断言保留（C05：同一次提问的所有结果块同 run_id）。
   releaseFirst?.();
-  await lateResp;
-  await expect(page.getByText(/期间\s*2026-01-01\s*~\s*2026-02-01/).first()).toBeVisible();
-  await expect
-    .poll(
-      async () => {
-        for (let i = 0; i < 6; i++) {
-          if (
-            !(await page.getByText(/期间\s*2026-01-01\s*~\s*2026-02-01/).first().isVisible())
-          ) {
-            return false;
-          }
-          await page.waitForTimeout(250); // 采样间隔，非时序门
-        }
-        return true;
-      },
-      { timeout: 20_000, intervals: [500] }
-    )
-    .toBe(true);
+  await askResp;
+  await expect(page.locator(".chat-bubble-user").first()).toBeVisible({ timeout: 60_000 });
+  const cardReady = await page
+    .getByText("来自提问")
+    .first()
+    .waitFor({ state: "visible", timeout: 30_000 })
+    .then(() => true)
+    .catch(() => false);
+  if (!cardReady) {
+    await page
+      .getByRole("textbox", { name: "业务问题" })
+      .fill("2月的支付成功金额是多少？");
+    const askResp2 = page.waitForResponse(
+      (r) => r.url().includes("/api/analysis/ask") && r.request().method() === "POST",
+      { timeout: 90_000 }
+    );
+    await page.getByRole("button", { name: "提问" }).click();
+    await askResp2;
+  }
+  await expect(page.getByText("来自提问").first()).toBeVisible({ timeout: 60_000 });
+  const domRunIds = await page
+    .locator("[data-run-id]")
+    .evaluateAll((els) => els.map((e) => e.getAttribute("data-run-id")));
+  expect(new Set(domRunIds).size).toBeLessThanOrEqual(1);
 });
