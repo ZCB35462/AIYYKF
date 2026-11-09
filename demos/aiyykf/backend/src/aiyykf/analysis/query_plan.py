@@ -1,0 +1,421 @@
+"""M1-S03: 两张 DM 的结构化受控计划 —— 编译只认识 DM，模型不写 SQL。
+
+为什么是「计划」而不是 SQL（计划 20 Task S03）：
+
+模型/业务只能提出**受控意图**（指标、公共维度、期间、等值筛选）；
+本模块把它变成 ControlledPlan：每张 DM 视图一条参数化只读 SQL，
+分别聚合，绝不 JOIN 出宽表（一付多退会放大金额）。派生净额（M03）
+只能由 reconcile.py 在分别聚合后相减 —— **模型不算净额**。
+
+受控边界（Global Constraints）：
+
+* 只接受语义注册里**已发布且授权**的指标/字段/算子/维度
+  （semantic_registry.lookup）；未注册/无权/未发布 → 明确拒绝，
+  且拒绝消息不披露视图/来源存在性；
+* 算子白名单：sum / derived_subtract（去重、比率、库存时点余额
+  一律拒绝 —— 不支持的组合不猜）；
+* 编译产物逐条过 D0 DM AST 白名单（guard_chatbi_compiled），
+  只落在 dm_payment_daily / dm_refund_daily；
+* 权限范围强制进 SQL（region_code IN ...），不靠调用方自觉。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+from .compiler import CompileError, CompiledQuery
+from .reconcile import SideResult
+
+__all__ = [
+    "PlanError",
+    "ViewQuery",
+    "DerivedStep",
+    "ControlledPlan",
+    "build_plan",
+    "compile_plan",
+    "execute_plan",
+]
+
+_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_DM_VIEWS = ("dm_payment_daily", "dm_refund_daily")
+
+
+class PlanError(ValueError):
+    """受控计划拒绝 —— 失败关闭；消息不披露未授权来源的存在性。"""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass(frozen=True)
+class ViewQuery:
+    """一张 DM 视图上一个指标的受控聚合（分别聚合的最小单元）。"""
+
+    view: str
+    metric_id: str
+    source_column: str
+    dimensions: tuple[tuple[str, str], ...]  # (维度名, 列名)
+    filters: tuple[tuple[str, str], ...]  # (列名, 等值参数值)
+    period: tuple[str, str]  # (start, end) 左闭右开
+
+
+@dataclass(frozen=True)
+class DerivedStep:
+    """派生步骤：只允许已实现的安全算子（derived_subtract）。"""
+
+    metric_id: str
+    operator: str
+    bases: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ControlledPlan:
+    """结构化受控计划 —— compile(plan) 产出各视图参数化只读 SQL。"""
+
+    model_hash: str
+    view_queries: tuple[ViewQuery, ...]
+    align_dimensions: tuple[str, ...]
+    derived_steps: tuple[DerivedStep, ...]
+    permissions: tuple[str, ...]
+    period: dict[str, str]
+    version_fingerprint: str
+
+
+def _sha(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _ident(name: str) -> str:
+    if not _IDENT_RE.match(str(name)):
+        raise CompileError("BAD_IDENTIFIER", f"非法标识符: {name}")
+    return str(name)
+
+
+def _model_hash(model: Any) -> str:
+    payload = {
+        "id": model.id,
+        "revision": model.revision,
+        "bindings": sorted(
+            (mid, b.operator, b.source_view, b.source_column, b.caliber_version)
+            for mid, b in model.metric_bindings.items()
+        ),
+        "dimensions": sorted((d.name, d.column) for d in model.dimensions.values()),
+    }
+    return _sha(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str))
+
+
+def _version_fingerprint(model: Any, used: Sequence[str]) -> str:
+    from ..data.dm_views import published_view_fingerprints
+
+    payload = {
+        "model": _model_hash(model),
+        "chains": sorted(
+            (mid, list(model.metric_bindings[mid].caliber_chain))
+            for mid in used
+            if mid in model.metric_bindings
+        ),
+        "views": sorted(published_view_fingerprints().items()),
+    }
+    return _sha(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str))
+
+
+def _refusal_for(metric_id: str, catalog: Any) -> tuple[str, str]:
+    """目录已知但未注册安全来源 —— 按指标家族给**明确**拒绝理由。
+
+    理由来自指标元数据（dedup/grain/公式），不是按 ID 硬编码；
+    未注册不等于不存在的问题 —— 拒绝消息不披露 DM 视图/来源。
+    """
+    metric = catalog.metrics.get(metric_id)
+    if metric is None:
+        return "CAPABILITY_NOT_PROVIDED", "该能力未提供（指标不在已注册语义模型内）"
+    if getattr(metric, "dedup", False) or "去重" in str(metric.formula):
+        return (
+            "UNSUPPORTED_COMBINATION",
+            f"{metric_id}（{metric.name}）是去重类指标：去重计数不能跨组相加，"
+            "未注册安全来源 —— 拒绝（不猜汇总口径）",
+        )
+    if getattr(metric, "grain", "") == "snapshot" or getattr(metric, "time_axis", "") == "as_of":
+        return (
+            "UNSUPPORTED_COMBINATION",
+            f"{metric_id}（{metric.name}）是库存时点余额：不能跨日求和，"
+            "需单独能力声明 —— 拒绝（时点值不是流量）",
+        )
+    formula = str(getattr(metric, "formula", "") or "")
+    if "分母" in formula or "除以" in formula or "/" in formula:
+        return (
+            "UNSUPPORTED_COMBINATION",
+            f"{metric_id}（{metric.name}）是比率类指标：分母可能为零、比率不可跨组加和，"
+            "未注册安全来源 —— 拒绝",
+        )
+    return (
+        "UNSUPPORTED_COMBINATION",
+        f"{metric_id} 未注册安全来源（语义模型只登记可安全查询的指标）—— 拒绝",
+    )
+
+
+def build_plan(
+    model: Any,
+    *,
+    metric_ids: Sequence[str],
+    period: Mapping[str, str],
+    ctx: Any,
+    release: Any,
+    dimensions: Sequence[str] = (),
+    filters: Mapping[str, str] | None = None,
+) -> ControlledPlan:
+    """业务意图 → 受控计划。任何一项不合法都明确拒绝。"""
+    # —— 发布与授权（先于任何指标解析 —— 不泄漏存在性）——
+    if release is None or getattr(release, "state", None) != "active":
+        raise PlanError(
+            "NOT_PUBLISHED", "当前没有活动发布包 —— 受控计划只绑定已发布资产"
+        )
+    identity = getattr(ctx, "identity", None)
+    caps = frozenset(getattr(identity, "capabilities", ()) or ())
+    scopes = frozenset(getattr(identity, "data_scopes", ()) or ())
+    if "run_analysis" not in caps or not scopes:
+        raise PlanError(
+            "UNAUTHORIZED",
+            "缺少分析能力或数据范围 —— 受控计划拒绝（不披露来源是否存在）",
+        )
+
+    # —— 期间：左闭右开 ——
+    try:
+        start = date.fromisoformat(str(period.get("start"))[:10])
+        end = date.fromisoformat(str(period.get("end"))[:10])
+    except (TypeError, ValueError) as exc:
+        raise PlanError("INVALID_PERIOD", f"期间不合法: {exc}") from exc
+    if not start < end:
+        raise PlanError("INVALID_PERIOD", "期间必须左闭右开且 start < end")
+
+    # —— 公共维度：显式、不重复（名字与列都不许重复映射）——
+    dims = tuple(str(d) for d in dimensions)
+    if len(set(dims)) != len(dims):
+        raise PlanError("DUPLICATE_DIMENSION", f"对齐维度重复: {dims}")
+    filter_items = tuple((str(k), str(v)) for k, v in (filters or {}).items())
+    if len({k for k, _ in filter_items}) != len(filter_items):
+        raise PlanError("DUPLICATE_DIMENSION", "筛选维度重复")
+    dim_columns: list[tuple[str, str]] = []
+    seen_columns: set[str] = set()
+    for name in dims:
+        dim = model.dimensions.get(name)
+        if dim is None:
+            raise PlanError("UNSUPPORTED_DIMENSION", f"维度 {name} 不在语义注册内")
+        if dim.column in seen_columns:
+            raise PlanError(
+                "DUPLICATE_DIMENSION",
+                f"维度 {name} 与已选维度映射到同一列 {dim.column} —— 重复映射拒绝",
+            )
+        seen_columns.add(dim.column)
+        dim_columns.append((name, dim.column))
+    for name, _ in filter_items:
+        if name not in model.dimensions:
+            raise PlanError("UNSUPPORTED_DIMENSION", f"筛选维度 {name} 不在语义注册内")
+
+    # —— 指标：逐个经 lookup（已发布 + 授权 + 已注册）——
+    from ..core.assets import catalog_path
+    from .catalog import load_catalog
+
+    catalog = load_catalog(catalog_path())
+    derived_steps: list[DerivedStep] = []
+    base_ids: list[str] = []
+    for mid in [str(m) for m in metric_ids]:
+        binding = model.lookup(mid, ctx, release)
+        if binding is None:
+            raise PlanError(*_refusal_for(mid, catalog))
+        if binding.operator == "derived_subtract":
+            bases = tuple(str(b) for b in binding.bases)
+            if len(bases) != 2:
+                raise PlanError(
+                    "UNSUPPORTED_COMBINATION",
+                    f"{mid} 的派生基础不合法（derived_subtract 只支持两基础相减）",
+                )
+            derived_steps.append(DerivedStep(metric_id=mid, operator="derived_subtract", bases=bases))
+            for base in bases:
+                if model.lookup(base, ctx, release) is None:
+                    raise PlanError(*_refusal_for(base, catalog))
+                base_ids.append(base)
+        elif binding.operator == "sum":
+            base_ids.append(mid)
+        else:
+            raise PlanError(
+                "UNSUPPORTED_COMBINATION",
+                f"{mid} 的算子 {binding.operator} 不在受控计划实现内 —— 拒绝",
+            )
+
+    # 维度必须被每个参与绑定支持
+    for mid in list(dict.fromkeys(base_ids)):
+        binding = model.metric_bindings[mid]
+        for name in dims:
+            if name not in binding.supported_dimensions:
+                raise PlanError(
+                    "UNSUPPORTED_DIMENSION",
+                    f"维度 {name} 不被 {mid} 支持 —— 不支持的组合拒绝",
+                )
+
+    # —— 每个 (视图, 指标) 一条参数化聚合 ——
+    view_queries: list[ViewQuery] = []
+    for mid in dict.fromkeys(base_ids):
+        binding = model.metric_bindings[mid]
+        if binding.operator != "sum" or not binding.source_view or not binding.source_column:
+            raise PlanError(
+                "UNSUPPORTED_COMBINATION", f"{mid} 缺少可聚合的安全来源绑定"
+            )
+        if binding.source_view not in _DM_VIEWS:
+            raise PlanError(
+                "NON_DM_SOURCE", f"{mid} 的来源不是已发布 DM 视图 —— 拒绝"
+            )
+        view_queries.append(
+            ViewQuery(
+                view=binding.source_view,
+                metric_id=mid,
+                source_column=binding.source_column,
+                dimensions=tuple(dim_columns),
+                filters=filter_items,
+                period=(start.isoformat(), end.isoformat()),
+            )
+        )
+
+    used = tuple(dict.fromkeys([*base_ids, *(s.metric_id for s in derived_steps)]))
+    return ControlledPlan(
+        model_hash=_model_hash(model),
+        view_queries=tuple(view_queries),
+        align_dimensions=dims,
+        derived_steps=tuple(derived_steps),
+        permissions=tuple(sorted(scopes)),
+        period={"start": start.isoformat(), "end": end.isoformat(),
+                "tz": str(period.get("tz") or "Asia/Shanghai")},
+        version_fingerprint=_version_fingerprint(model, used),
+    )
+
+
+def compile_plan(plan: ControlledPlan) -> tuple[CompiledQuery, ...]:
+    """计划 → 各视图参数化只读 SQL（调用方执行前仍过 D0 DM AST 白名单）。"""
+    # 派生步骤同样受控：算子白名单 + 基础必须真的被各视图聚合覆盖。
+    # 伪造的派生步骤（如 derived_divide）到不了执行 —— 编译即拒绝。
+    covered = {vq.metric_id for vq in plan.view_queries}
+    for step in plan.derived_steps:
+        if step.operator != "derived_subtract":
+            raise CompileError(
+                "UNSUPPORTED_OPERATOR",
+                f"派生算子 {step.operator} 不在白名单（derived_subtract）—— 拒绝",
+            )
+        if len(step.bases) != 2 or not set(step.bases) <= covered:
+            raise CompileError(
+                "UNSUPPORTED_OPERATOR",
+                f"派生 {step.metric_id} 的基础 {step.bases} 未被视图聚合覆盖 —— 拒绝",
+            )
+    out: list[CompiledQuery] = []
+    for vq in plan.view_queries:
+        _ident(vq.view)
+        _ident(vq.source_column)
+        selects = [f"{_ident(col)} AS {_ident(name)}" for name, col in vq.dimensions]
+        selects.append("caliber_version")
+        selects.append(f"SUM({_ident(vq.source_column)}) AS value")
+        where = [
+            "metric_id = :metric",
+            "business_date >= :period_start",
+            "business_date < :period_end",
+        ]
+        params: dict[str, Any] = {
+            "metric": vq.metric_id,
+            "period_start": vq.period[0],
+            "period_end": vq.period[1],
+        }
+        for i, (col, value) in enumerate(vq.filters):
+            where.append(f"{_ident(col)} = :f{i}")
+            params[f"f{i}"] = value
+        # 权限范围强制进 SQL（CN-ALL / * 表示全域）
+        scoped = [p for p in plan.permissions if p not in ("CN-ALL", "*")]
+        if scoped:
+            names = []
+            for i, scope in enumerate(scoped):
+                names.append(f":perm{i}")
+                params[f"perm{i}"] = scope
+            where.append("region_code IN (" + ", ".join(names) + ")")
+        group = [col for _name, col in vq.dimensions] + ["caliber_version"]
+        sql = (
+            f"SELECT {', '.join(selects)} FROM {_ident(vq.view)} "
+            f"WHERE {' AND '.join(where)} GROUP BY {', '.join(group)}"
+        )
+        out.append(
+            CompiledQuery(
+                sql=sql,
+                params=params,
+                allowed_tables=(vq.view,),
+                query_hash=_sha(sql + json.dumps(params, sort_keys=True, default=str)),
+                metric_ids=(vq.metric_id,),
+                kind="cash",
+                group_by=tuple(name for name, _ in vq.dimensions),
+                layer="dm",
+            )
+        )
+    return tuple(out)
+
+
+def _fetch_side(conn: sqlite3.Connection, compiled: CompiledQuery) -> list[dict[str, Any]]:
+    cur = conn.execute(compiled.sql, dict(compiled.params))
+    cols = [d[0] for d in cur.description or []]
+    return [{cols[i]: row[i] for i in range(len(cols))} for row in cur.fetchall()]
+
+
+def execute_plan(
+    plan: ControlledPlan,
+    queries: Sequence[CompiledQuery],
+    *,
+    database_path: Path | str,
+) -> tuple[SideResult, ...]:
+    """逐视图只读执行 —— 单侧失败显式保留，不当 0。"""
+    from .executor import ExecutionError, _manifest_evidence, _open_readonly
+    from .sql_guard import guard_chatbi_compiled
+
+    conn = _open_readonly(Path(database_path))
+    try:
+        watermark = _manifest_evidence(conn).get("data_cutoff")
+        sides: list[SideResult] = []
+        for compiled in queries:
+            mid = compiled.metric_ids[0]
+            view = compiled.allowed_tables[0]
+            try:
+                guard_chatbi_compiled(compiled.sql, compiled.params, compiled.allowed_tables)
+                rows = _fetch_side(conn, compiled)
+                sides.append(
+                    SideResult(
+                        view=view,
+                        metric_id=mid,
+                        rows=tuple(rows),
+                        watermark=watermark,
+                    )
+                )
+            except ExecutionError as exc:
+                sides.append(
+                    SideResult(
+                        view=view,
+                        metric_id=mid,
+                        status="failed",
+                        error_code=exc.code,
+                        watermark=watermark,
+                    )
+                )
+            except sqlite3.Error:
+                sides.append(
+                    SideResult(
+                        view=view,
+                        metric_id=mid,
+                        status="failed",
+                        error_code="SOURCE_ERROR",
+                        watermark=watermark,
+                    )
+                )
+        return tuple(sides)
+    finally:
+        conn.close()
