@@ -380,9 +380,9 @@ aiyykf/
 │   ├── agents/        # 模型网关 / 工具注册 / LangGraph 运行时
 │   ├── improvement/   # few-shot 飞轮 / 评测 / 偏好 / 候选发布
 │   ├── data/          # 数据生成器 / 校验器 / schema
-│   ├── api/           # FastAPI 路由（41 个端点）
+│   ├── api/           # FastAPI 路由（含 M1 语义资产/发布 API）
 │   └── core/          # 契约 / 身份 / 审计 / 预算 / 配置
-├── backend/tests/     # 548 个测试
+├── backend/tests/     # 1858 collected（1856 passed / 2 条环境性失败）
 ├── frontend/src/
 │   ├── app/           # API 客户端 / 契约 / 对话 / 图表规格 / 权限
 │   └── features/      # analysis / knowledge / admin / personal
@@ -399,15 +399,20 @@ aiyykf/
 ## 测试与质量
 
 ```bash
-# 后端 548 个测试
+# 后端全量：1858 collected / 1856 passed / 2 failed
 cd backend && pytest -q
 
-# 前端 52 个测试
+# 前端 161 个测试（19 文件）
 cd frontend && npm test
 ```
 
 覆盖：查询编译与白名单、指标目录校验、权限与数据范围、RAG 检索与版本判定、
-模型输出容错（操作符归一化 / 期间自愈 / 指标发现兜底）、评测门禁、反馈闭环。
+模型输出容错（操作符归一化 / 期间自愈 / 指标发现兜底）、评测门禁、反馈闭环、
+M1 语义资产/发布闭环与业务答案工作包。
+
+> 当前数字（2026-11-09 实测）一律取自 `docs/FACTS.json`（单一事实源）；后端 2 条失败为
+> `tests/test_data_worker.py` 已知环境性失败（master 同样失败），非产品回归，详见
+> `reports/m1/acceptance.md`。
 
 ---
 

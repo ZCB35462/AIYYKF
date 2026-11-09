@@ -563,6 +563,44 @@ test("F12 权限负向：运营直达六个后台路由", async ({ page }) => {
   });
 });
 
+// M1-V04 端到端断言（AC03/AC08/AC19）：两 DM 受控聚合净收款，业务面不泄物理表。
+// 本轮交付无运行中后端/前端服务 —— NOT RUN（见 reports/m1/acceptance.md 的 AC20-E2E/UI-E2E）。
+// 断言沿用本 spec 既有选择器惯用法编写，待有服务运行时校准。
+test("F14 M1 端到端：两 DM 受控聚合净收款（AC03/AC08/AC19）", async ({ page }) => {
+  test.setTimeout(180_000);
+  await loginAs(page, page.request, "ops_east");
+  await page.goto("/analysis");
+  await step("业务提问不选视图（净收款）", async () => {
+    await page
+      .getByRole("textbox", { name: "业务问题" })
+      .fill("2026年2月期间净收款是多少？");
+    await page.getByRole("button", { name: "提问", exact: true }).click();
+    await expect(page.locator(".chat-bubble-user").first()).toBeVisible({ timeout: 90000 });
+    await expect(page.getByText("来自提问")).toBeVisible({ timeout: 10000 });
+  });
+  await step("最小答案类型：结果卡出现，不强推六段式长文（AC19）", async () => {
+    await expect(
+      page.locator(".six-h", { hasText: "结论摘要" }).first()
+    ).toBeVisible({ timeout: 20000 });
+  });
+  await step("技术核对区只见 DM 视图，不泄物理表（AC08）", async () => {
+    await page.getByText(/查询 SQL 与受控图表定义/).click();
+    await expect(page.locator("main").getByText(/dm_payment_daily/i).first()).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(page.locator("main").getByText(/dm_refund_daily/i).first()).toBeVisible({
+      timeout: 10000,
+    });
+    await expect(page.locator("main").getByText(/ads_cash_metric/i)).toHaveCount(0);
+    await expect(page.locator("main").getByText(/\bcash_events\b/i)).toHaveCount(0);
+  });
+  await step("净收款=支付−退款：两 DM 分别聚合、业务投影无物理层名（AC03）", async () => {
+    const body = await page.locator("main").innerText();
+    expect(body).toMatch(/净收/);
+    expect(body).not.toMatch(/ads_|dwd_/);
+  });
+});
+
 test("F13 汇总", async () => {
   TOTAL = R.length;
   const fails = R.filter((l) => l.startsWith("FAIL"));

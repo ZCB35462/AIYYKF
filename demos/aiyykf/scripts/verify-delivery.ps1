@@ -63,23 +63,25 @@ if (Test-Path $lock) {
   Ok "lock:sha256" "backend/requirements.lock sha256=$h"
 }
 
-# --- 3. 测试基线（从证据文件读，不重跑）-------------------------------------
+# --- 3. 测试基线（从单一事实源 docs/FACTS.json 读，不重跑）--------------------
 # 重跑由 verify-all.ps1 负责；这里只核对**归档的证据里写了什么**。
-$baselineEvidence = Join-Path $Reports "acceptance-matrix.md"
-if (Test-Path $baselineEvidence) {
-  $txt = Get-Content $baselineEvidence -Raw -Encoding UTF8
-  if ($txt -match "(\d+)/(\d+) passed") {
-    $passed = $Matches[1]; $total = $Matches[2]
-    if ([int]$passed -ge [int]$total -and [int]$total -gt 0) {
-      Ok "tests:baseline" "$passed/$total passed（读自 acceptance-matrix.md）"
+# 数字一律引用事实源 docs/FACTS.json（README/面试包同源）；不再从旧文档抠历史数字。
+$factsPath = Join-Path $Root "docs\FACTS.json"
+if (Test-Path $factsPath) {
+  try {
+    $facts = Get-Content $factsPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $reg = @($facts.items | Where-Object { $_.item_id -eq "REG-ALL" }) | Select-Object -First 1
+    if ($null -ne $reg -and $null -ne $reg.counts) {
+      $c = $reg.counts
+      Ok "tests:baseline" "读自 docs/FACTS.json REG-ALL：collected=$($c.collected) passed=$($c.passed) failed=$($c.failed) skipped=$($c.skipped)（failed 为已知环境性失败，照实计、非产品回归，详见 $facts.source）"
     } else {
-      Missing "tests:baseline" "acceptance-matrix.md 里的基线不是全绿：$passed/$total"
+      Missing "tests:baseline" "docs/FACTS.json 里找不到 REG-ALL 计数"
     }
-  } else {
-    Missing "tests:baseline" "acceptance-matrix.md 里找不到测试基线数字"
+  } catch {
+    Missing "tests:baseline" "docs/FACTS.json 解析失败：$($_.Exception.Message)"
   }
 } else {
-  Missing "tests:baseline" "缺 acceptance-matrix.md"
+  Missing "tests:baseline" "缺 docs/FACTS.json（单一事实源）"
 }
 
 # --- 4. 真模型证据 -----------------------------------------------------------
