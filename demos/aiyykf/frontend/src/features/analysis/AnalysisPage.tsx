@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Badge, type BadgeTone } from "../../app/Badge";
 import { CaliberCard } from "../../app/CaliberCard";
 import { DataProductCard } from "../../app/DataProductCard";
@@ -24,8 +24,18 @@ import type {
   AskResultView,
   ChartSpec,
   KpiItem,
+  ResultEvidence,
   ToolSummary,
 } from "../../app/contracts";
+import {
+  buildChangeHintBody,
+  buildResultBlocks,
+  normalizeMetricVersions,
+  pickLatestRun,
+  restoreResultBlocks,
+  type ResultBlock,
+  type RunEnvelope,
+} from "../../app/resultPackage";
 import { humanizeTool } from "../../app/toolHumanize";
 import { StatusPanel } from "../../app/StatusPanel";
 import { MarkdownText } from "../../app/MarkdownText";
@@ -537,7 +547,13 @@ function loadConversations(user: string): Conversation[] {
   try {
     const convs = parseStoredConversations(
       localStorage.getItem(conversationStorageKey(user))
-    ).map(toConversationShell);
+    ).map((meta) => {
+      // C05：旧历史恢复过 restoreResultBlocks 闸门 —— 依赖（run_id/结果证据/
+      // 口径版本）不全即 fail-closed，只回空壳，不恢复敏感内容（SQL/明细/单据）。
+      const restored = restoreResultBlocks(meta);
+      const shell = toConversationShell(meta);
+      return restored.ok ? shell : { ...shell, history: [], chat: [] };
+    });
     return convs.length ? convs : [newConversation()];
   } catch {
     /* 损坏/不可用的本地存储静默回退到新会话 */
@@ -635,6 +651,19 @@ export function AnalysisPage() {
   const askAbortRef = useRef<AbortController | null>(null);
   const querySeqRef = useRef(0);
   const queryAbortRef = useRef<AbortController | null>(null);
+  // C05：跨提问/查询流程的统一发起顺序 —— pickLatestRun 按它选最新 run，
+  // 晚到的旧响应不得覆盖新结果（纯函数单测见 resultPackage.test.ts）。
+  const runOrderRef = useRef(0);
+  const runAcceptRef = useRef<RunEnvelope<unknown> | null>(null);
+  const acceptRun = useCallback(
+    (runId: string, seq: number, result: unknown): boolean => {
+      const incoming: RunEnvelope<unknown> = { run_id: runId, seq, result };
+      const accepted = pickLatestRun(runAcceptRef.current, incoming);
+      runAcceptRef.current = accepted;
+      return accepted === incoming;
+    },
+    []
+  );
   // 结果叙事屏（图01/计划§3）：受控查询默认收起；反馈/依据条状态
   // 下钻条件状态：分组按钮行已移除，分组经自然语言提问/归因管道；
   // 仅线上筛选由点渠道柱触发，跨查询保留
@@ -698,6 +727,9 @@ export function AnalysisPage() {
     start: string;
     end: string;
     totals: Record<string, number>;
+    // C05：基期事实 —— change-hint 请求要带 base 期的口径版本/单位
+    metric_versions?: Record<string, string>;
+    units?: Record<string, string>;
   } | null>(null);
   // 业务推演开关（交付包 V1.1 规则7）：个人偏好 deduction_enabled，默认开；
   // 关闭时后端 prompt 整块移除推演指令，前端同步隐藏④区块（双保险）
@@ -717,6 +749,76 @@ export function AnalysisPage() {
   //
   // 修法：修订号存 ref（永远是最新的），保存串行化（后一次等前一次）。
   const deductionRevRef = useRef<number | null>(null);
+  // C05 结果包：KPI/图/差值/证据块（纯函数构建，所有块共享同一 run_id）。
+  // 混合单位不混单轴、跨版本不出裸差值、undefined 显示 — 都在块层定死，
+  // 页面只从结构化契约渲染。
+  const runBlocks = useMemo<ResultBlock[]>(() => {
+    if (!view) return [];
+    const evidence =
+      (view as unknown as { result_evidence?: ResultEvidence }).result_evidence ??
+      null;
+    const versions = normalizeMetricVersions(view.metric_versions);
+    const unitOf = (id: string): string =>
+      evidence?.units?.[id] || (COUNT_UNITS[id] ? "count" : "cent");
+    const kpis = (view.kpis || []).map((k) => {
+      const value = (k as { value_cents?: number | null }).value_cents ?? null;
+      return {
+        metric_id: k.metric_id,
+        label: metricNames[k.metric_id] || k.label || k.metric_id,
+        value,
+        unit: unitOf(k.metric_id),
+        unit_label: COUNT_UNITS[k.metric_id],
+      };
+    });
+    // 单轴图 = 各指标值共用一条数值轴的回退指标图；系列按单位分组，
+    // 是否允许单轴由 buildResultBlocks 判（混合单位一律拒绝）。
+    const unitSet = [...new Set(kpis.map((k) => k.unit))];
+    const series = kpis.length
+      ? unitSet.map((u) => ({
+          name: u === "cent" ? "金额" : "数量",
+          unit: u,
+          data: kpis.map((k) => (k.unit === u ? (k.value ?? null) : null)),
+        }))
+      : [];
+    const hint = view.change_hint;
+    const hintCompat =
+      (hint &&
+        (hint as unknown as {
+          comparability?: { same_metric_version?: boolean; ready?: boolean };
+        }).comparability) ||
+      null;
+    return buildResultBlocks({
+      run_id:
+        (view as unknown as { result_id?: string }).result_id ||
+        view.kpis?.[0]?.result_id ||
+        "res-local",
+      kpis,
+      categories: kpis.map((k) => k.label),
+      series,
+      metric_versions: versions,
+      change: hint
+        ? {
+            base_cents: hint.base_cents,
+            current_cents: hint.current_cents,
+            base_version: prev?.metric_versions?.[hint.metric || ""] || "",
+            current_version: versions[hint.metric || ""] || "",
+            comparability: hintCompat,
+          }
+        : null,
+      evidence,
+    });
+  }, [view, metricNames, prev]);
+  const kpiBlock = runBlocks.find((b) => b.kind === "kpi");
+  const chartBlock = runBlocks.find((b) => b.kind === "chart");
+  const deltaBlock = runBlocks.find((b) => b.kind === "delta");
+  /** C05：缺失/未加工值显示 —（块层已定死），不是 0、不是 NaN。 */
+  const kpiDisplayOf = (metricId: string): string => {
+    const item =
+      kpiBlock && kpiBlock.kind === "kpi"
+        ? kpiBlock.items.find((i) => i.metric_id === metricId)
+        : undefined;
+    return item ? item.display : "—";
+  };
   const deductionSavingRef = useRef<Promise<void> | null>(null);
   useEffect(() => {
     let alive = true;
@@ -838,6 +940,7 @@ export function AnalysisPage() {
     const controller = new AbortController();
     askAbortRef.current = controller;
     const seq = ++askSeqRef.current;
+    const runSeq = ++runOrderRef.current;
     setAsking(true);
     setError("");
     // 提问后刷新例库面板（新成功问句被收割）
@@ -931,6 +1034,7 @@ export function AnalysisPage() {
             // 技术核对区：本卡受控查询真实执行的 SQL
             sqls: ac.sqls,
           };
+          if (!acceptRun("ask-" + String(seq), runSeq, agentView)) return;
           setView(agentView);
           const cardId = `ac-${Date.now()}-${askSeqRef.current}`;
           setAgentCards((cs) =>
@@ -998,6 +1102,7 @@ export function AnalysisPage() {
                 // 技术核对区：归因管道 6 个受控查询的 SQL
                 sqls: attr.sqls,
               };
+              if (!acceptRun("ask-" + String(seq), runSeq, attrView)) return;
               setView(attrView);
               // 同步更新本轮提问卡：还原时回到用户实际看过的归因卡
               setAgentCards((cs) =>
@@ -1051,6 +1156,7 @@ export function AnalysisPage() {
     const controller = new AbortController();
     queryAbortRef.current = controller;
     const seq = ++querySeqRef.current;
+    const runSeq = ++runOrderRef.current;
     setLoading(true);
     setError("");
     try {
@@ -1075,21 +1181,35 @@ export function AnalysisPage() {
         // 期间变化提示：复用受控 change-hint 规则端点，基期=上一次查询结果
         const m = overlap[0];
         try {
+          // C05：只发 base/current 两期结构化事实（period/指标/口径版本/
+          // 单位/币种/金额）—— C02 起可比性由服务端按事实重算，
+          // 客户端不再发「可比」结论标志。
+          const curVersions = normalizeMetricVersions(data.metric_versions);
+          const curUnits: Record<string, string> =
+            (data as { result_evidence?: ResultEvidence }).result_evidence?.units ||
+            {};
           const r = await fetch(`${API}/api/analysis/change-hint`, {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
             credentials: "include",
-            body: JSON.stringify({
-              base_cents: prev.totals[m],
-              current_cents: data.totals![m],
-              comparability: {
-                same_scope: true,
-                same_metric: true,
-                same_snapshot: true,
-                complete_periods: true,
-                quality_ok: true,
-              },
-            }),
+            body: JSON.stringify(
+              buildChangeHintBody(
+                {
+                  cents: prev.totals[m],
+                  period: { start: prev.start, end: prev.end },
+                  metric_ids: [m],
+                  version: prev.metric_versions?.[m] || "",
+                  unit: prev.units?.[m] || "",
+                },
+                {
+                  cents: data.totals![m],
+                  period: { start: qStart, end: qEnd },
+                  metric_ids: [m],
+                  version: curVersions[m] || "",
+                  unit: curUnits[m] || "",
+                }
+              )
+            ),
           });
           const hint = await r.json();
           if (r.ok && hint && hint.state) {
@@ -1106,10 +1226,22 @@ export function AnalysisPage() {
           /* 变化提示失败不阻塞查询结果 */
         }
       }
-      if (seq !== querySeqRef.current) return; // 旧响应晚到：丢弃
+      if (seq !== querySeqRef.current) return; // 已被新一轮取代
+      // C05：run 级收敛 —— 晚到的旧响应不得覆盖新结果
+      if (!acceptRun(data.result_id || "query-" + String(seq), runSeq, nextView))
+        return;
       (nextView as { sqls?: string[] }).sqls = data?.sql ? [data.sql] : [];
       setView(nextView);
-      setPrev({ start, end, totals: data.totals || {} });
+      // 基期事实：记录本次真实查询的期间/口径版本/单位（change-hint 的 base 来源）
+      setPrev({
+        start: qStart,
+        end: qEnd,
+        totals: data.totals || {},
+        metric_versions: normalizeMetricVersions(data.metric_versions),
+        units:
+          (data as { result_evidence?: ResultEvidence }).result_evidence?.units ||
+          {},
+      });
       const first = (data.kpis || [])[0];
       updateActive((c) =>
         appendHistory(c, {
@@ -1537,7 +1669,11 @@ export function AnalysisPage() {
                     <div className="label">
                       {metricNames[k.metric_id] || k.label}
                     </div>
-                    <div className="value">{k.value_display}</div>
+                    <div className="value">
+                      {(k as { value_cents?: number | null }).value_cents == null
+                        ? kpiDisplayOf(k.metric_id)
+                        : k.value_display}
+                    </div>
                   </div>
                 ))}
               </div>
@@ -1615,6 +1751,13 @@ export function AnalysisPage() {
                     />
                   </div>
                 ))
+              ) : chartBlock &&
+                chartBlock.kind === "chart" &&
+                !chartBlock.rendered &&
+                chartBlock.code === "mixed_units" ? (
+                <p className="hint" style={{ margin: "8px 0" }}>
+                  · {chartBlock.reason} —— 不同单位不共用同一条数值轴，已拒绝单轴图。
+                </p>
               ) : (
                 <ChartCard
                   chart={view.chart as unknown as ChartSpec}
@@ -1652,7 +1795,9 @@ export function AnalysisPage() {
                         {hintLabel(view.change_hint.state)}
                       </Badge>{" "}
                       {view.change_hint.metric} 较基期{" "}
-                      {(Number(view.change_hint.delta_cents) / 100).toFixed(2)} 元
+                      {deltaBlock && deltaBlock.kind === "delta"
+                        ? deltaBlock.display
+                        : "—"}{" "}
                       （{view.change_hint.base_period} → 当前）。
                     </p>
                   ) : null}

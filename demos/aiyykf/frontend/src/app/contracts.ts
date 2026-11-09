@@ -1,4 +1,40 @@
 // Frontend business projection types (T02/T08). No technical SQL/prompt fields.
+// ---------------------------------------------------------------------------
+// M0 C04/C05：未知值与结果证据
+// ---------------------------------------------------------------------------
+
+// 未知值的显式类型：缺失/未加工/过期是 null|undefined（unknown），**不是 0**。
+// 显示层一律渲染 —，不补零、不拿查询时刻冒充水位。
+export type Undefined = null | undefined;
+export type ValueOrUndefined = number | Undefined;
+
+// C04 结果证据：真实水位/批次/查询时间 + 期间/限制/口径/单位。
+// data_cutoff / last_successful_batch_at 只报有来源的值（manifest/批次）；
+// 无证据如实为 null —— 展示为 —，绝不用查询时刻冒充新鲜度。
+export interface ResultEvidence {
+  queried_at: string | null;
+  data_cutoff: string | null;
+  last_successful_batch_at: string | null;
+  period: Record<string, unknown> | null;
+  limitations: string[];
+  caliber: CaliberCitation[];
+  units: Record<string, string>;
+}
+
+// C05 change-hint 请求侧「一期结构化事实」（对齐后端 ChangeSideIn）。
+// C02 起可比性由服务端按事实重算 —— 前端只发事实，不发「可比」结论标志。
+export interface ChangeSideFacts {
+  cents: number | null;
+  period: { start: string; end: string; tz?: string } | null;
+  metric_ids: string[];
+  group_by?: string[];
+  filters?: Array<Record<string, unknown>>;
+  as_of?: string | null;
+  version: string;
+  unit: string;
+  currency: string;
+}
+
 
 export type RunState =
   | "running"
