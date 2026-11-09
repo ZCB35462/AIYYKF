@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import hmac
 import os
 import secrets
@@ -50,6 +51,22 @@ def authorize(identity: Identity, capability: str, *, resource: str | None = Non
     elif kind == "doc":
         if scope not in identity.doc_scopes and "*" not in identity.doc_scopes:
             raise AccessDenied("SCOPE_DENIED", f"无文档范围: {scope}")
+
+
+#: K01 冻结：演示账号的文档授权映射。K01 起空 doc_scopes = 默认拒绝，
+#: 演示账号必须有**显式**授权 —— 既不静默失权，也不重开「空范围=全库」。
+#: 词表见 knowledge/corpus.py 的 READ_SCOPE_VOCABULARY；`*` 是显式全库授权。
+#: 映射变化必须显式修改这里与 tests/test_m0_knowledge_scope.py 的冻结记录。
+DEMO_DOC_SCOPES: dict[str, frozenset[str]] = {
+    "ops_east": frozenset({"employee", "ops"}),
+    "ops_west": frozenset({"employee", "ops"}),
+    "content_editor": frozenset({"*"}),
+    "technical_reviewer": frozenset({"*"}),
+    "permission_admin": frozenset({"*"}),
+}
+
+#: K01 一次性授权迁移的 app_meta 标记键（迁移只做一次）。
+DOC_GRANT_MIGRATION_KEY = "k01_doc_grant_migration"
 
 
 def hash_password(password: str, *, salt: bytes | None = None) -> str:
@@ -178,16 +195,18 @@ class AccountStore:
 
     def seed_demo_accounts(self) -> None:
         demo = {
-            "ops_east": ("demo-ops-east", {"CN-EAST"}, set()),
-            "ops_west": ("demo-ops-west", {"CN-WEST"}, set()),
-            "content_editor": ("demo-content", set(), {"*"}),
-            "technical_reviewer": ("demo-tech", set(), set()),
-            "permission_admin": ("demo-admin", {"*"}, set()),
+            "ops_east": ("demo-ops-east", {"CN-EAST"}),
+            "ops_west": ("demo-ops-west", {"CN-WEST"}),
+            "content_editor": ("demo-content", set()),
+            "technical_reviewer": ("demo-tech", set()),
+            "permission_admin": ("demo-admin", {"*"}),
         }
         with self._lock:
             conn = self._require_conn()
-            for user_id, (password, data_scopes, doc_scopes) in demo.items():
+            for user_id, (password, data_scopes) in demo.items():
                 caps = _expand_caps(user_id)
+                # K01：新账号直接带**显式**文档授权（DEMO_DOC_SCOPES 冻结映射）。
+                # 空 doc_scopes 自 K01 起是默认拒绝，不再等于全库。
                 conn.execute(
                     """
                     INSERT INTO accounts(user_id, password_hash, capabilities, data_scopes, doc_scopes, grant_revision)
@@ -199,13 +218,75 @@ class AccountStore:
                         hash_password(password),
                         _encode_set(frozenset(caps)),
                         _encode_set(frozenset(data_scopes)),
-                        _encode_set(frozenset(doc_scopes)),
+                        _encode_set(DEMO_DOC_SCOPES[user_id]),
                     ),
                 )
             conn.execute(
                 "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('seeded_at', datetime('now'))"
             )
+            # K01：存量库一次性显式授权迁移（ON CONFLICT DO NOTHING 插入的
+            # 老账号 doc_scopes 为空，不迁移就会静默失权）。
+            self._migrate_legacy_doc_grants(conn)
             conn.commit()
+
+    def _migrate_legacy_doc_grants(self, conn: sqlite3.Connection) -> None:
+        """K01 一次性显式授权迁移（存量库），记录旧/新 grant_revision。
+
+        老 seed 用 ON CONFLICT DO NOTHING 插入了 doc_scopes='' 的演示账号 ——
+        空范围在 K01 之前被当全库，改默认拒绝后这些账号会**静默失权**。
+        这里把它们迁移到 DEMO_DOC_SCOPES 的显式授权，并且：
+
+        * 只改 doc_scopes + grant_revision —— 不动 data_scopes/密码/能力，
+          不重置用户活动库（threads/sessions/业务数据原样）；
+        * 一次性 —— 迁移记录（app_meta）已存在就整体跳过，之后被 revoke
+          的账号不会因重新 seed 被重新授权（不重开撤权）；
+        * 只迁移「范围为空」的存量行 —— 已显式授权的不重复修订。
+        """
+        row = conn.execute(
+            "SELECT value FROM app_meta WHERE key=?", (DOC_GRANT_MIGRATION_KEY,)
+        ).fetchone()
+        if row is not None:
+            return
+        record: list[dict] = []
+        for user_id, scopes in DEMO_DOC_SCOPES.items():
+            acc = conn.execute(
+                "SELECT doc_scopes, grant_revision FROM accounts WHERE user_id=?",
+                (user_id,),
+            ).fetchone()
+            if acc is None:
+                continue
+            current = _decode_set(acc["doc_scopes"])
+            old_rev = int(acc["grant_revision"])
+            if current:
+                # 已显式授权（如 content_editor 的 *）：不重复修订
+                record.append(
+                    {
+                        "user_id": user_id,
+                        "old_grant_revision": old_rev,
+                        "new_grant_revision": old_rev,
+                        "doc_scopes": sorted(current),
+                        "migrated": False,
+                    }
+                )
+                continue
+            new_rev = old_rev + 1
+            conn.execute(
+                "UPDATE accounts SET doc_scopes=?, grant_revision=? WHERE user_id=?",
+                (_encode_set(scopes), new_rev, user_id),
+            )
+            record.append(
+                {
+                    "user_id": user_id,
+                    "old_grant_revision": old_rev,
+                    "new_grant_revision": new_rev,
+                    "doc_scopes": sorted(scopes),
+                    "migrated": True,
+                }
+            )
+        conn.execute(
+            "INSERT OR REPLACE INTO app_meta(key,value) VALUES (?,?)",
+            (DOC_GRANT_MIGRATION_KEY, json.dumps(record, ensure_ascii=False, sort_keys=True)),
+        )
 
     def _load_identity(self, user_id: str) -> Identity | None:
         with self._lock:

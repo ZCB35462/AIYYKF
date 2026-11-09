@@ -32,6 +32,16 @@ REQUIRED_FIELDS: tuple[str, ...] = (
     "read_scopes",
 )
 
+#: K01 冻结：语料 read_scopes 词表。语料文档只允许声明这些可读范围，
+#: 演示账号的授权映射也从这套词表取值（`*` 是显式全库授权）。
+#: 词表变化必须显式修改这里与 tests/test_m0_knowledge_scope.py 的冻结记录。
+READ_SCOPE_VOCABULARY: frozenset[str] = frozenset(
+    {"employee", "manager", "hr", "ops", "finance", "warehouse"}
+)
+
+#: 显式全库授权标记 —— K01 起只有它能读全库；空 doc_scopes 一律默认拒绝。
+FULL_CORPUS_SCOPE = "*"
+
 
 class CorpusError(ValueError):
     """Reviewed corpus fails structural or metadata validation."""
@@ -109,6 +119,32 @@ def _document_from_text(text: str, source_path: str) -> DocumentMeta:
         body=_normalize_body(body),
         transition_rule=str(meta.get("transition_rule") or ""),
     )
+
+
+def allowed_documents(ctx: Any, docs: list[DocumentMeta]) -> list[DocumentMeta]:
+    """K01 canonical 服务端文档授权过滤 —— **默认拒绝**（失败关闭）。
+
+    规则（安全需求，不是产品偏好）：
+
+    * 无身份（ctx 为 None）→ 拒绝 —— 没有主体就没有读取权；
+    * doc_scopes 为空 → 拒绝 —— 空权限不等于全库（旧实现把空当全库，
+      任何未授权账号都能读全部制度）；
+    * 显式 `*` → 全库（声明了 read_scopes 的文档）；
+    * 否则按 read_scopes ∩ doc_scopes 取交集，没有交集就是看不见。
+
+    没有声明 read_scopes 的文档谁都不能读 —— 包括 `*`：
+    「无可读范围」是文档侧的锁定声明，不因读者全库授权而解开。
+
+    引用/parent-chunk/历史/缓存复用同一过滤 —— 授权只在这一处判定。
+    """
+    if ctx is None:
+        return []
+    scopes = set(getattr(ctx.identity, "doc_scopes", ()) or ())
+    if not scopes:
+        return []
+    if FULL_CORPUS_SCOPE in scopes:
+        return [d for d in docs if d.read_scopes]
+    return [d for d in docs if set(d.read_scopes) & scopes]
 
 
 def load_corpus(dir: Path | str) -> list[DocumentMeta]:

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.contracts import RequestContext
-from .corpus import DocumentMeta, load_corpus
+from .corpus import DocumentMeta, allowed_documents, load_corpus
 from .embeddings import EmbeddingProvider
 from .pipeline import PROFILE_E0, RetrievalProfile, hybrid_retrieve
 from .splitters import Chunk, chunk_by_strategy
@@ -154,13 +154,19 @@ def _snippet(text: str, query: str, limit: int = 240) -> str:
 def _visible_docs(
     docs: list[DocumentMeta], ctx: RequestContext | None
 ) -> list[DocumentMeta]:
-    """Filter corpus by identity doc_scopes when the caller declares any."""
+    """K01 服务端过滤：带身份的调用**默认拒绝**，显式 `*` 才是全库。
+
+    旧实现把「空 doc_scopes」当内部调用不做过滤 —— 任何未授权账号
+    都能读到全部制度正文。K01 起空范围一律拒绝（见 corpus.allowed_documents）。
+
+    ctx=None 的不过滤语义只保留给**无用户主体的内部调用**
+    （procedure/评测脚本）：对外 HTTP 路径永远构造带身份的 RequestContext
+    （api/knowledge.py），所以这不是对外后门；无身份在 canonical 过滤器
+    allowed_documents 里同样是拒绝（失败关闭）。
+    """
     if ctx is None:
-        return docs
-    scopes = set(ctx.identity.doc_scopes or ())
-    if not scopes or "*" in scopes:
-        return docs
-    return [d for d in docs if set(d.read_scopes) & scopes]
+        return list(docs)
+    return allowed_documents(ctx, docs)
 
 
 def _chunks_for(
@@ -341,6 +347,29 @@ def answer_policy_question(
         }
 
     visible = _visible_docs(load_corpus(corpus_dir), ctx)
+    # K01：默认拒绝 —— 先鉴权再检索。无授权文档时不检索、不作答，
+    # 也不暴露任何文档的标题/存在性（拒绝响应里没有任何文档信息）。
+    if ctx is not None and not visible:
+        return {
+            "answer": (
+                "当前账号没有任何可读的文档授权（默认拒绝），无法在不越权的前提下作答；"
+                "请联系权限管理员分配文档读取范围后重试。"
+            ),
+            "citations": [],
+            "retrieved": [],
+            "mode": "needs_clarification",
+            "refusal_reason": "no_authorized_documents",
+            "refusal_detail": {
+                "hint": "联系权限管理员申请文档读取范围（如 employee/ops/hr/finance/warehouse）",
+                "authorized_doc_count": 0,
+            },
+            "version_context": {
+                "resolved_as_of": _resolve_as_of(as_of).isoformat(),
+                "used_versions": [],
+                "stale_refs": [],
+                "transition_notes": [],
+            },
+        }
     # T35: 不传 as_of 时按**今日**解析生效版本，而不是把全部版本混在一起检索。
     # 原来这里 as_of is None 就返回全部文档 —— 已废止制度和现行制度被同等引用，
     # 回答里却没有任何版本声明。
@@ -372,6 +401,11 @@ def answer_policy_question(
         embedding_provider=embedding_provider,
         vector_store=vector_store,
     )
+    # K01：撤权后缓存/旧索引不得把无权原文带回答案 ——
+    # 检索层返回的一切都要在**当前**授权范围内复核（取回后重新鉴权）。
+    # 引用、原文摘录、弱命中明细同一出口，一处过滤。
+    visible_ids = {d.doc_id for d in visible}
+    hits = [h for h in hits if h.doc_id in visible_ids]
 
     retrieved: list[dict[str, Any]] = []
     for h in hits:
