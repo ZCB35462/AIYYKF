@@ -163,9 +163,14 @@ def extract_procedure(
         payload["mode"] = "no_retrieval"
         return payload
 
-    reply = gateway.respond(
-        [{"role": "user", "content": _build_prompt(question, retrieved, manifest)}]
-    )
+    # K04：材料抽取走注册模板（knowledge.procedure_extract，单一真源）
+    from ..core.prompt_assets import render_template
+
+    extraction_prompt = render_template(
+        "knowledge.procedure_extract",
+        {"question": question, "retrieved": retrieved, "manifest": manifest},
+    ).text
+    reply = gateway.respond([{"role": "user", "content": extraction_prompt}])
     if reply.error or not reply.content:
         payload["mode"] = "fallback_text"
         return payload

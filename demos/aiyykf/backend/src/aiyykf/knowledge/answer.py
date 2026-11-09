@@ -679,6 +679,15 @@ _GROUNDING_SYSTEM_PROMPT = (
 )
 
 
+def build_grounding_system_prompt() -> str:
+    """知识回答 grounded 模板（K04 注册为 knowledge.grounding）。
+
+    真源仍是 _GROUNDING_SYSTEM_PROMPT —— 此处只是注册表的构建入口，
+    保证模板正文只有一份。
+    """
+    return _GROUNDING_SYSTEM_PROMPT
+
+
 def _compose_model_answer(
     question: str,
     citations: list[dict[str, Any]],
@@ -711,9 +720,13 @@ def _compose_model_answer(
         )
         if conflict_note:
             user_text = "注意：存在多个同时生效的制度版本，需并列说明。\n" + user_text
+        # K04：知识回答系统指令走注册模板（knowledge.grounding，单一真源）
+        from ..core.prompt_assets import render_template
+
+        grounding = render_template("knowledge.grounding", {}).text
         reply = model_gateway.respond(
             [
-                {"role": "system", "content": _GROUNDING_SYSTEM_PROMPT},
+                {"role": "system", "content": grounding},
                 {"role": "user", "content": user_text},
             ]
         )

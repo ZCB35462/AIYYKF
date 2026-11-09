@@ -516,19 +516,27 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                         deduction_enabled = pv.value != "off"
                 except Exception:  # noqa: BLE001 — 偏好读取失败不阻塞问答
                     deduction_enabled = identity.user_id.startswith("ops_")
-            from ..analysis.graph import build_system_prompt
+            from ..core.prompt_assets import render_template, reviewed_fewshot_examples
 
             # few-shot 飞轮（Vanna/SuperSonic 验证的设计）：问句相似的历史
-            # 成功受控查询参数注入 system，模型"抄作业"比自由规划准
+            # 成功受控查询参数注入 system，模型"抄作业"比自由规划准。
+            # K04：auto 收割只进候选，未审核不得注入（M0 先阻断未审注入）。
             fewshot_examples: list[dict[str, Any]] = []
             fewshot_store = getattr(request.app.state, "fewshot_store", None)
             if fewshot_store is not None:
                 try:
-                    fewshot_examples = fewshot_store.search(payload.question, k=3)
+                    fewshot_examples = reviewed_fewshot_examples(
+                        fewshot_store, payload.question, k=3
+                    )
                 except Exception:  # noqa: BLE001 — 例库故障不阻塞问答
                     fewshot_examples = []
-            system_prompt = build_system_prompt(deduction_enabled)
+            # K04：意图规划走注册模板（chatbi.intent_planning，单一真源+指纹）
+            rendered_prompt = render_template(
+                "chatbi.intent_planning", {"deduction_enabled": deduction_enabled}
+            )
+            system_prompt = rendered_prompt.text
             # P1-6 列级描述管理（Dataherald 设计）：维度业务口径进 prompt
+            dim_docs: list[str] = []
             if catalog is not None:
                 dim_docs = [
                     f"- {name}（{(meta or {}).get('label', name)}）：{(meta or {}).get('description', '').strip()}"
@@ -549,6 +557,20 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     "必须按当前问题重新规划参数，禁止照搬、禁止编造参考里没有的数据）】\n"
                     f"{ref_lines}"
                 )
+
+            # K04：上下文分层组装（可信基础→语义投影→已审例问→历史）。
+            # 运行记录只落模板指纹与层数，**不落正文**（正文含用户/文档内容）。
+            context_layers = 1  # 可信基础：注册模板
+            if dim_docs:
+                context_layers += 1  # 语义投影：维度业务口径
+            if fewshot_examples:
+                context_layers += 1  # 已审例问
+            if payload.history:
+                context_layers += 1  # 历史
+            prompt_record = {
+                **rendered_prompt.fingerprint(),
+                "context_layers": context_layers,
+            }
 
             final = run_analysis(
                 gateway,
@@ -581,6 +603,8 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "used_stub_model": gateway.is_stub,
                 # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
                 "execution_kind": gateway.execution_kind,
+                # K04：模板指纹 + 上下文层数（不落正文）
+                "prompt": prompt_record,
                 # C04：与 /query 同一块结果证据（水位/批次/查询时间 +
                 # 期间/限制/口径/单位）。本轮没跑受控查询 → 全部 null。
                 "result_evidence": _result_evidence(
@@ -597,6 +621,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 safe_details={
                     "q_len": len(payload.question),
                     "execution_kind": gateway.execution_kind,
+                    "prompt": prompt_record,
                 },
                 latency_ms=turn_metrics.total_ms,
                 usage=turn_metrics.usage,

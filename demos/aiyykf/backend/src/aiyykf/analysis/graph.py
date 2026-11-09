@@ -20,6 +20,7 @@ from langgraph.graph import END, START, StateGraph
 from ..agents.model_gateway import ModelGateway
 from ..agents.registry import ToolObservation, ToolRegistry
 from ..core.contracts import RequestContext
+from ..core.prompt_assets import render_template
 from .catalog import MetricCatalog
 from .state import AnalysisState
 
@@ -209,6 +210,19 @@ def build_system_prompt(deduction_enabled: bool = True) -> str:
 
 
 SYSTEM_PROMPT = build_system_prompt(True)
+
+
+def build_correction_prompt(trend: str, evidence_summary: str) -> str:
+    """结果解释/修订模板（K04 注册为 analysis.result_correction）。
+
+    原 ground() 内联 corrective —— 抽出为单一真源，文本逐字不变。
+    evidence_summary 是查询证据材料（不可信数据层），只进括号槽位。
+    """
+    return (
+        "【结果校验】当前查询证据与你的结论不一致"
+        f"（趋势：{trend}；{evidence_summary}）。"
+        "请根据观察到的查询结果重新作答，不要坚持与证据冲突的判断。"
+    )
 
 # How many times the graph will ask the model to revise a contradicted
 # conclusion before falling back to an evidence-based statement.
@@ -683,11 +697,11 @@ def build_analysis_graph(
             return {"step": state.step + 1}
 
         if state.ground_retries < max_ground_retries:
-            corrective = (
-                "【结果校验】当前查询证据与你的结论不一致"
-                f"（趋势：{trend}；{_fmt_evidence(state.evidence)}）。"
-                "请根据观察到的查询结果重新作答，不要坚持与证据冲突的判断。"
-            )
+            # K04：结果解释走注册模板（analysis.result_correction，单一真源）
+            corrective = render_template(
+                "analysis.result_correction",
+                {"trend": trend, "evidence_summary": _fmt_evidence(state.evidence)},
+            ).text
             return {
                 "messages": state.messages + [{"role": "user", "content": corrective}],
                 "content": None,

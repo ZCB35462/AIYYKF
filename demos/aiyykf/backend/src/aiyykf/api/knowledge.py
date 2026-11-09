@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict
 from ..core.audit import AuditLog
 from ..agents.model_gateway import ModelGateway
 from ..core.dependencies import get_model_gateway
+from ..core.prompt_assets import prompt_fingerprint
 from ..core.identity import AccessDenied, AccountStore
 from ..knowledge.answer import answer_policy_question
 from ..core.policy import policy_budget
@@ -243,6 +244,8 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 model_gateway=gateway,
                 vector_store=_vector_store(request),
             )
+            # K04：知识回答模板指纹（knowledge.grounding，只落指纹不落正文）
+            prompt_fp = prompt_fingerprint("knowledge.grounding")
             body: dict[str, Any] = {
                 "answer": result["answer"],
                 "citations": result["citations"],
@@ -251,6 +254,8 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "contains_sql": False,
                 # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
                 "execution_kind": gateway.execution_kind,
+                # K04：模板指纹（不落正文）
+                "prompt": prompt_fp,
                 # T35: 版本上下文 —— 回答按哪一版制度作、哪些版本不适用、过渡安排。
                 "version_context": result.get("version_context", {}),
                 # T55：拒答要给**理由** —— 「压根没检索到」和「检索到了但相关性不足」
@@ -268,6 +273,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 safe_details={
                     "q_len": len(question),
                     "execution_kind": gateway.execution_kind,
+                    "prompt": prompt_fp,
                 },
             )
             # 本人历史（/api/threads）：记录失败不影响问答主流程
@@ -355,6 +361,9 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             result["contains_sql"] = False
             # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
             result["execution_kind"] = gateway.execution_kind
+            # K04：材料抽取模板指纹（knowledge.procedure_extract，不落正文）
+            prompt_fp = prompt_fingerprint("knowledge.procedure_extract")
+            result["prompt"] = prompt_fp
             audit.record(
                 action="knowledge.procedure",
                 user_id=identity.user_id,
@@ -363,6 +372,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 safe_details={
                     "q_len": len(question),
                     "execution_kind": gateway.execution_kind,
+                    "prompt": prompt_fp,
                 },
             )
             return JSONResponse(status_code=200, content=result)

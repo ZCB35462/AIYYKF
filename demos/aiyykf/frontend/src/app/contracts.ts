@@ -184,6 +184,15 @@ export interface ToolSummary {
   summary: string;
 }
 
+// K04：Prompt 模板指纹 —— 只含 id/version/hash 与上下文层数，
+// **不含模板正文**（正文可能含用户/文档内容，不进契约/运行记录）。
+export interface PromptFingerprint {
+  template_id: string;
+  version: string;
+  hash: string;
+  context_layers: number;
+}
+
 export interface AskResultView {
   state: string;
   answer: string;
@@ -192,4 +201,6 @@ export interface AskResultView {
   tool_summaries: ToolSummary[];
   contains_sql: boolean;
   used_stub_model: boolean;
+  // K04：本次回答绑定的模板指纹与上下文层数
+  prompt?: PromptFingerprint;
 }
