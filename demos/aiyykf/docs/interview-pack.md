@@ -560,9 +560,7 @@ RRF 结果：9/9 组合完全相同
 - **RAG 评测只判引用不判正文**（36/36 是引用级通过）；holdout 20/20 与 dev 40/40 是**数值精确**通过。
   说数字时必须带上判分口径 —— 这也是我修掉的一个真问题：
   报告里 `policy_gate` 曾经三套共用同一句话，会把数值评测说成弱评测。
-- **GitHub Actions 配置已提交但本机没跑过**（见验收矩阵 §A2）；Playwright 历史一轮 49 passed / 1 failed / 2 skipped
-  （失败项是已知缺口，不是全绿）；**本轮（2026-11-09）无运行中服务，Playwright NOT RUN**，断言已备
-  （frontend/tests/full-pass.spec.ts 含 M1 F14 端到端断言）。
+- **GitHub Actions 配置已提交但本机没跑过**（见验收矩阵 §A2）；Playwright 历史一轮 49 passed / 1 failed / 2 skipped 仅作存档；**2026-11-10 已跑全量：25 spec / 65 用例 → 63 passed / 0 failed / 2 skipped（8.9m，真模型规范栈）**，证据见 reports/e2e/e2e-full-20261110.md（含本轮 E2E 发现的 3 个产品 bug 与修复记录）。
 - **单人项目**：没有协作/Code Review 流程证据。可展示的是独立完成度与测试纪律（当前 **1893 collected pytest（1891 passed）+ 166 vitest**，2026-11-09 实测；数字一律取自 docs/FACTS.json）。
 - **RAG 评测的引用精确率是 `null` 不是 0** —— 没做就写没做，
   说数字时必须带判分口径。
