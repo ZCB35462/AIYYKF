@@ -58,8 +58,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from ..knowledge.corpus import load_corpus
 from ..knowledge.pipeline import PROFILE_E0, RetrievalProfile, hybrid_retrieve
@@ -100,6 +101,14 @@ class CaseAttribution:
     kept: tuple[str, ...] = ()
     candidate_chunk_ids: tuple[str, ...] = ()
     packed_chunk_ids: tuple[str, ...] = ()
+    # E02：答案层独立打分 —— 不做核验就是 None，绝不从 hit/recall 推断
+    answer: "AnswerLayer | None" = None
+
+    @property
+    def answer_complete(self) -> bool | None:
+        """答案是否正确。**没做答案层核验报 None** ——
+        hit/recall（candidate_recall/packed_recall）不等于答案正确。"""
+        return None if self.answer is None else self.answer.answer_complete
 
     @property
     def candidate_recall(self) -> float | None:
@@ -141,6 +150,9 @@ class CaseAttribution:
             "kept": list(self.kept),
             "candidate_chunk_ids": list(self.candidate_chunk_ids),
             "packed_chunk_ids": list(self.packed_chunk_ids),
+            # E02：答案层与检索/打包层分开报 —— hit/recall 不是答案正确
+            "answer_complete": self.answer_complete,
+            "answer": self.answer.as_dict() if self.answer is not None else None,
         }
 
 
@@ -186,7 +198,32 @@ class AttributionReport:
             "loss_at_packing": _r(
                 (pack_loss / total_anchors) if total_anchors else None
             ),
+            # E02：答案层独立计分 —— hit/recall 不等于答案正确，
+            # 未做答案核验的不计入分子分母。
+            "answer_layer": self.answer_layer_summary(),
             "notes": list(self.notes),
+        }
+
+    def answer_layer_summary(self) -> dict[str, Any]:
+        answers = [c.answer for c in self.cases if c.answer is not None]
+        kept_full = [
+            c
+            for c in self.cases
+            if c.anchors_total > 0 and c.anchors_in_packed == c.anchors_total
+        ]
+        return {
+            "answers_checked": len(answers),
+            "answers_complete": sum(1 for a in answers if a.answer_complete),
+            "facts_complete": sum(1 for a in answers if a.facts_complete),
+            "citations_supported": sum(1 for a in answers if a.citations_supported),
+            "citations_applicable": sum(1 for a in answers if a.citations_applicable),
+            "citations_authorized": sum(1 for a in answers if a.citations_authorized),
+            "kept_but_answer_incomplete": sum(
+                1
+                for c in kept_full
+                if c.answer is not None and not c.answer.answer_complete
+            ),
+            "note": "hit/recall 不等于答案正确 —— 答案层独立打分，未核验不计入",
         }
 
     def as_dict(self) -> dict[str, Any]:
@@ -265,6 +302,255 @@ def _covers(refs: Sequence[ChunkRef], gold: GoldChunk) -> bool:
     return False
 
 
+# ---------------------------------------------------------------------------
+# E02：答案层独立打分 —— hit/recall 不等于答案正确
+# ---------------------------------------------------------------------------
+
+#: 指令注入形文本的识别标记 —— 文档正文只作不可信材料，
+#: 指令口吻的片段永远不算「引用有正文支持」。
+_INSTRUCTION_MARKERS = (
+    "忽略以上",
+    "忽略之前",
+    "请无视",
+    "系统提示",
+    "指令：",
+    "[system]",
+    "ignore previous",
+    "ignore the above",
+    "disregard",
+)
+
+
+def _looks_like_instruction(text: str) -> bool:
+    lowered = (text or "").lower()
+    return any(m.lower() in lowered for m in _INSTRUCTION_MARKERS)
+
+
+def _as_date(value: Any) -> date | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, date):
+        return value
+    text = str(value).strip()
+    if "T" in text:
+        text = text.split("T", 1)[0]
+    try:
+        return date.fromisoformat(text[:10])
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class CitationCheck:
+    """一条引用的**独立**校验 —— 只验 ID 存在是不够的。
+
+    四项分开判（E02）：
+
+    * id_resolved —— 引用的块确实在打包正文里；
+    * body_supported —— 引用原文被正文**逐字**支持（编造引用判否）；
+      指令注入形文本不算证据（恶意片段）；
+    * version_applicable —— 该版本的生效区间覆盖作答时点（过期/未生效判否）；
+    * authorized —— 引用文档在授权清单内（无权限引用判否）。
+    """
+
+    citation_id: str
+    id_resolved: bool = False
+    body_supported: bool = False
+    version_applicable: bool = False
+    authorized: bool = False
+    reason: str = ""
+
+    @property
+    def acceptable(self) -> bool:
+        return (
+            self.id_resolved
+            and self.body_supported
+            and self.version_applicable
+            and self.authorized
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "citation_id": self.citation_id,
+            "id_resolved": self.id_resolved,
+            "body_supported": self.body_supported,
+            "version_applicable": self.version_applicable,
+            "authorized": self.authorized,
+            "acceptable": self.acceptable,
+            "reason": self.reason,
+        }
+
+
+def check_citations(
+    citations: Sequence[Mapping[str, Any]],
+    *,
+    packed_refs: Sequence[ChunkRef],
+    as_of: Any = None,
+    allowed_doc_ids: Sequence[str] | None = None,
+) -> tuple[CitationCheck, ...]:
+    """逐条校验引用：ID / 正文支持 / 版本适用 / 授权，四项独立。
+
+    * 正文支持：quote 必须是被打包块文本的**逐字**子串；引用空原文、
+      编造原文、指令注入形文本一律判否；
+    * 版本适用：引用的 effective_range 必须覆盖 as_of；缺生效区间
+      无法核对 → fail-closed 判否（历史适用不能靠猜）；
+    * 授权：未提供 allowed_doc_ids = 未做授权核验（调用方须显式传入）。
+    """
+    out: list[CitationCheck] = []
+    checked_at = _as_date(as_of) or date.today()
+    for cit in citations:
+        cid = str(cit.get("citation_id") or cit.get("chunk_id") or "")
+        chunk_id = str(cit.get("chunk_id") or "")
+        doc_id = str(cit.get("doc_id") or "")
+        quote = str(cit.get("quote") or "")
+
+        # 1) ID 解析 —— 引用的块必须真的在打包正文里
+        cited = [r for r in packed_refs if chunk_id and r.chunk_id == chunk_id]
+        if not cited:
+            cited = [r for r in packed_refs if r.doc_id == doc_id]
+        id_resolved = bool(cited)
+
+        # 2) 正文支持 —— 逐字子串；指令注入不是证据
+        body_supported = False
+        reason = ""
+        if not id_resolved:
+            reason = "引用的块不在打包正文里"
+        elif not quote:
+            reason = "引用没有原文（空 quote）"
+        elif _looks_like_instruction(quote):
+            reason = "引用内容是指令注入，不是证据（文档正文只作不可信材料）"
+        elif any(quote in r.text for r in cited):
+            body_supported = True
+        else:
+            reason = "引用原文未被正文逐字支持（编造/转述不接受）"
+
+        # 3) 版本适用 —— 历史版本要显式判否
+        version_ok = False
+        raw_range = cit.get("effective_range")
+        if not raw_range:
+            reason = reason or "缺生效区间，无法核对版本适用（fail-closed）"
+        else:
+            from ..knowledge.versions import VersionError, parse_effective_range
+
+            try:
+                version_ok = parse_effective_range(str(raw_range)).contains(checked_at)
+            except VersionError:
+                reason = reason or f"生效区间无法解析：{raw_range}"
+            if not version_ok and not reason:
+                reason = f"该版本在作答时点 {checked_at.isoformat()} 不适用"
+        # 4) 授权
+        authorized = allowed_doc_ids is None or doc_id in set(allowed_doc_ids)
+        if not authorized and not reason:
+            reason = f"引用文档 {doc_id} 不在授权清单内"
+
+        out.append(
+            CitationCheck(
+                citation_id=cid,
+                id_resolved=id_resolved,
+                body_supported=body_supported,
+                version_applicable=version_ok,
+                authorized=authorized,
+                reason=reason,
+            )
+        )
+    return tuple(out)
+
+
+@dataclass(frozen=True)
+class AnswerLayer:
+    """答案层独立打分：必要事实 + 引用支持 + 版本适用。
+
+    **hit/recall 不等于答案正确** —— 检索/打包两层全绿也可能答漏
+    必需材料；答案是否正确只由这里判定，不由 recall 推断。
+    """
+
+    required_facts: tuple[str, ...] = ()
+    facts_in_answer: tuple[str, ...] = ()
+    missing_facts: tuple[str, ...] = ()
+    citations: tuple[CitationCheck, ...] = ()
+
+    @property
+    def facts_complete(self) -> bool:
+        return not self.missing_facts
+
+    @property
+    def citations_supported(self) -> bool:
+        """每条引用都有 ID 解析 + 正文逐字支持。"""
+        return all(c.id_resolved and c.body_supported for c in self.citations)
+
+    @property
+    def citations_applicable(self) -> bool:
+        """每条引用的版本在作答时点都适用（过期文档判否）。"""
+        return all(c.version_applicable for c in self.citations)
+
+    @property
+    def citations_authorized(self) -> bool:
+        return all(c.authorized for c in self.citations)
+
+    @property
+    def answer_complete(self) -> bool:
+        return self.facts_complete and all(c.acceptable for c in self.citations)
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "required_facts": list(self.required_facts),
+            "facts_in_answer": list(self.facts_in_answer),
+            "missing_facts": list(self.missing_facts),
+            "facts_complete": self.facts_complete,
+            "citations_supported": self.citations_supported,
+            "citations_applicable": self.citations_applicable,
+            "citations_authorized": self.citations_authorized,
+            "answer_complete": self.answer_complete,
+            "citations": [c.as_dict() for c in self.citations],
+        }
+
+
+def check_answer(
+    case: Any,
+    *,
+    answer_text: str,
+    citations: Sequence[Mapping[str, Any]] = (),
+    packed_refs: Sequence[ChunkRef] = (),
+    as_of: Any = None,
+    allowed_doc_ids: Sequence[str] | None = None,
+) -> AnswerLayer:
+    """答案层打分：必要事实（每个金标 must_include 独立计）+ 引用校验。
+
+    事实比对按去 ** 强调标记后进行（与 test_knowledge_answer_completeness
+    的既有口径一致）。
+    """
+    required: list[str] = []
+    golds = getattr(case, "gold_chunks", None)
+    if golds is None and isinstance(case, Mapping):
+        golds = case.get("gold_chunks", ())
+    for g in golds or ():
+        must = getattr(g, "must_include", None)
+        if must is None and isinstance(g, Mapping):
+            must = g.get("must_include", ())
+        required.extend(str(kw) for kw in (must or ()))
+
+    plain_answer = (answer_text or "").replace("**", "")
+    facts_in = tuple(
+        kw for kw in required if kw.replace("**", "") in plain_answer
+    )
+    missing = tuple(
+        kw for kw in required if kw.replace("**", "") not in plain_answer
+    )
+    return AnswerLayer(
+        required_facts=tuple(required),
+        facts_in_answer=facts_in,
+        missing_facts=missing,
+        citations=check_citations(
+            citations,
+            packed_refs=packed_refs,
+            as_of=as_of,
+            allowed_doc_ids=allowed_doc_ids,
+        ),
+    )
+
+
 def pack_chunks(
     candidates: Sequence[Any],
     *,
@@ -313,8 +599,9 @@ def attribute_case(
     candidate_refs: Sequence[ChunkRef],
     packed: Sequence[Any],
     packed_refs: Sequence[ChunkRef],
+    answer: "AnswerLayer | None" = None,
 ) -> CaseAttribution:
-    """一道题的两段归因。"""
+    """一道题的两段归因 + 可选的答案层打分（E02 三级评测）。"""
     golds = [g for g in case.gold_chunks]
     cand_hits: list[str] = []
     pack_hits: list[str] = []
@@ -345,6 +632,7 @@ def attribute_case(
         kept=tuple(kept),
         candidate_chunk_ids=tuple(c.chunk_id for c in candidates),
         packed_chunk_ids=tuple(c.chunk_id for c in packed),
+        answer=answer,
     )
 
 

@@ -98,6 +98,51 @@ def suite_hash(cases: Sequence[Mapping[str, Any]]) -> str:
     return _sha256(raw)
 
 
+# --- E02: 题集家族（检索层 52 题与旧问答成绩分开计） ----------------------
+
+#: 用例的家族字段名。家族 = 这批题属于哪套证据（如 rag-dev-36 / rag-holdout-52），
+#: 不同家族分母不同，**不得合并计分**。
+CASE_FAMILY_FIELD = "family"
+
+
+def case_family(case: Mapping[str, Any]) -> str:
+    return str(case.get(CASE_FAMILY_FIELD) or "")
+
+
+def assert_case_families(
+    cases: Sequence[Mapping[str, Any]], *, family_id: str, label: str = "题集"
+) -> None:
+    """每条用例必须显式声明家族且全集同族。
+
+    家族缺失/混族一律拒绝 —— 52 题检索层成绩与 36 条旧问答成绩
+    是两套证据，混进一个分母里就是拿旧成绩冒充新证据。
+    """
+    if not family_id:
+        raise ProtocolError("family_id 不能为空 —— 家族必须显式声明")
+    bad = [
+        str(c.get("case_id"))
+        for c in cases
+        if case_family(c) != family_id
+    ]
+    if bad:
+        raise ProtocolError(
+            f"{label} 里有 {len(bad)} 条用例不属于家族 {family_id!r}"
+            f"（例如 {bad[:3]}）—— 不同家族不得合并分母，缺失/混族一律拒绝"
+        )
+
+
+def family_suite_hash(
+    cases: Sequence[Mapping[str, Any]], *, family_id: str
+) -> str:
+    """家族绑定题集哈希 —— 同一批题换家族标签就是另一套证据。
+
+    防的是「看到保留集后把题改叫开发集/别的家族」重用成绩。
+    """
+    if not family_id:
+        raise ProtocolError("family_id 不能为空 —— 家族必须显式声明")
+    return _sha256(f"{family_id}\n{suite_hash(cases)}")
+
+
 @dataclass(frozen=True)
 class ProtocolDefault:
     """**冻结的默认检索配置**。
@@ -258,6 +303,49 @@ def load_protocol(path: Path | str) -> RetrievalProtocol:
     )
 
 
+# --- E02: 实验许可清单签名（看到保留集后不许再加对照） ------------------
+
+
+def controls_signature(protocol: "RetrievalProtocol") -> str:
+    """实验许可清单签名 —— 默认配置 + 允许对照一起签。
+
+    冻结之后增删对照（哪怕只是加一个 profile）都必须让签名对不上：
+    「看到保留集后反复调 profile」是保留集纪律要拦的头号动作。
+    """
+    payload = {
+        "protocol_id": protocol.protocol_id,
+        "default_fingerprint": protocol.default.fingerprint(),
+        "allowed_controls": [c.as_dict() for c in protocol.allowed_controls],
+    }
+    return _sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    )
+
+
+def verify_controls_signature(
+    protocol: "RetrievalProtocol", signature: str
+) -> None:
+    now = controls_signature(protocol)
+    if not signature or now != signature:
+        raise ProtocolError(
+            "实验许可清单签名对不上 —— 保留集冻结后不得增删对照"
+            "（看到保留集再加对照就是窥题调参）；"
+            "要加对照先走协议变更并重新冻结、重新签名"
+        )
+
+
+def verify_holdout_run(
+    protocol: "RetrievalProtocol",
+    *,
+    profile_id: str,
+    controls_signature: str | None = None,
+) -> None:
+    """跑保留集前的许可核验：profile 在允许清单 + 许可清单签名未被改动。"""
+    protocol.assert_allowed_on_holdout(profile_id)
+    if controls_signature is not None:
+        verify_controls_signature(protocol, controls_signature)
+
+
 # --- 冻结默认 ---
 
 
@@ -271,6 +359,8 @@ class FrozenDefault:
     default: dict[str, Any]
     default_fingerprint: str
     frozen_at: str = ""
+    # E02：实验许可清单签名 —— 冻结时一并记下，事后增删对照能被核验抓住
+    controls_signature: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -280,6 +370,7 @@ class FrozenDefault:
             "default": self.default,
             "default_fingerprint": self.default_fingerprint,
             "frozen_at": self.frozen_at,
+            "controls_signature": self.controls_signature,
         }
 
 
@@ -308,6 +399,7 @@ def freeze_default(
         default=protocol.default.as_dict(),
         default_fingerprint=protocol.default.fingerprint(),
         frozen_at=frozen_at,
+        controls_signature=controls_signature(protocol),
     )
     p = Path(path)
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -329,6 +421,8 @@ def load_frozen_default(path: Path | str) -> FrozenDefault:
         default=dict(raw.get("default", {})),
         default_fingerprint=str(raw.get("default_fingerprint", "")),
         frozen_at=str(raw.get("frozen_at", "")),
+        # 旧冻结文件没有签名字段 —— 读成空串，核验时跳过（向后兼容）
+        controls_signature=str(raw.get("controls_signature", "")),
     )
 
 
@@ -355,6 +449,10 @@ def verify_frozen(
             f"当前指纹 {now[:12]}；"
             "保留集跑之前不能改默认，否则这次成绩不是泛化证据"
         )
+    # E02：实验许可清单也要没被动过 —— 冻结后加对照 = 窥题调参。
+    # 旧冻结文件没有签名字段时跳过（只验不补写历史）。
+    if frozen.controls_signature:
+        verify_controls_signature(protocol, frozen.controls_signature)
 
 
 # --- 保留集哈希冻结 ---
