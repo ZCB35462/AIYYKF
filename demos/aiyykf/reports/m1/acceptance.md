@@ -95,3 +95,12 @@
 3. 不能宣称 Playwright/UI 端到端通过——无服务 NOT RUN（断言已备）。
 4. 不能宣称人工签核完成——manual-ui/learning/mock-interview 三项 PENDING（本人实操）。
 5. 全量回归整体标记仍为 fail（唯一原因=2 条已知环境性失败），不得对外说「全绿」；准确说法是「1856/1858 通过，2 条已知环境性失败（master 同样），非产品回归」。
+
+## 附录：Playwright E2E 已执行（2026-11-10）
+
+上文标注 Playwright NOT RUN 的条目已被本轮执行取代：
+
+- 全量 25 spec / 65 用例 → **63 passed / 0 failed / 2 skipped / 0 did-not-run**（8.9m，exit 0）
+- 证据：[../e2e/e2e-full-20261110.md](../e2e/e2e-full-20261110.md)；分诊与修复记录：[../e2e/timeout-triage.md](../e2e/timeout-triage.md)、[../e2e/f8-triage.md](../e2e/f8-triage.md)、[../e2e/decisions-3-4.md](../e2e/decisions-3-4.md)
+- 本轮 E2E 发现并修复 3 个产品 bug（/analysis 首屏 null 崩溃、eval 题集未入镜像、单 ask 双 result_id）与 1 个后台渲染语义问题（指标 id 多处渲染导致 Playwright 严格模式冲突）
+- 真模型评测（40/40、20/20、35/36 等）仍是带日期的历史存档，未重跑；人工签核仍 PENDING

@@ -11,7 +11,7 @@
     "suite_holdout_sha": "1455e5e2921f",
     "uncommitted_fingerprint": "195b4d9ba567（dirty files=6，M2 证据时刻；不含随后文档写入）"
   },
-  "generated_at": "2026-11-09T15:22:47.841Z",
+  "generated_at": "2026-11-10T05:05:00.000Z",
   "historical_scores": [
     {
       "run_at": "2026-11-08",
@@ -689,13 +689,13 @@
       },
       "item_id": "UI-E2E",
       "label": "Playwright 同 run_id / 撤权旧会话（probe-ask.spec.ts）",
-      "notes": "无运行中后端/服务，Playwright 未执行（NOT RUN）；probe-ask.spec.ts 已补同 run_id 与撤权旧会话断言，full-pass.spec.ts 已补 M1 F14 端到端断言（本轮亦未运行）",
-      "run_at": "2026-11-09",
+      "notes": "已执行：最终全量 25 spec / 65 用例 → 63 passed / 0 failed / 2 skipped（8.9m，exit 0）；probe-ask 单 run_id 断言 3 轮 9/9 稳定（修复答案锚点后）",
+      "run_at": "2026-11-10",
       "score": null,
       "score_denominator": null,
       "score_numerator": null,
       "source_path": "ui",
-      "status": "not_run",
+      "status": "pass",
       "suite": ""
     },
     {
@@ -984,7 +984,7 @@
       },
       "item_id": "AC20",
       "label": "图文/追问/执行摘要（确定性部分：混合单位、负值、Top N、无假图）",
-      "notes": "前端 161 passed；后端 test_m1_ask_workpack.py 12 passed（无假图假数字、执行摘要只投影真实事件）；UI 端到端见 UI-E2E/AC20-E2E（NOT RUN）",
+      "notes": "前端 161 passed；后端 test_m1_ask_workpack.py 12 passed（无假图假数字、执行摘要只投影真实事件）；UI 端到端见 UI-E2E/AC20-E2E（已执行：63 passed / 0 failed / 2 skipped）",
       "run_at": "2026-11-09",
       "score": null,
       "score_denominator": null,
@@ -1014,13 +1014,13 @@
       },
       "item_id": "AC20-E2E",
       "label": "Playwright 端到端（full-pass.spec.ts 含 M1 F14 断言）",
-      "notes": "无运行中后端/前端服务，本轮未执行（NOT RUN）；F14 断言已补：两 DM 净收款＋证据抽屉不泄物理表",
-      "run_at": "2026-11-09",
+      "notes": "已执行：full-pass F1–F8 全绿（含 F14 两 DM 净收款 + 证据抽屉不泄物理表）；最终全量 63 passed / 0 failed / 2 skipped",
+      "run_at": "2026-11-10",
       "score": null,
       "score_denominator": null,
       "score_numerator": null,
       "source_path": "ui",
-      "status": "not_run",
+      "status": "pass",
       "suite": ""
     },
     {
@@ -1442,7 +1442,7 @@
     "M1 当期（2026-11-09，HEAD e04ddda）：AC03–10/19–22 全部实测通过（AC03–06、AC21–22 合并命令执行，逐条命令/退出码/通过数见 reports/m1/acceptance.md §3）。",
     "M1 期全量后端：1858 collected / 1856 passed / 2 failed（549.95s，2 条环境性失败见下）；M2 期全量 1893 collected / 1891 passed / 2 failed（581.31s）。",
     "M1 期前端 vitest 161/161（19 文件）；M2 期前端 vitest 166/166（20 文件），npm run build TEMP 重定向后通过（built in 9.65s）。",
-    "Playwright（full-pass.spec.ts 含 M1 F14 断言）与真实模型评测：无服务/无凭据 —— NOT RUN，不凑通过。",
+    "Playwright（25 spec / 65 用例，真模型规范栈）：2026-11-10 实跑 63 passed / 0 failed / 2 skipped（8.9m，exit 0）；E2E 发现并修复 3 个产品 bug（/analysis 首屏 null 崩溃、eval 题集未入镜像、单 ask 双 result_id）与 1 个后台渲染语义问题（指标 id 多处渲染）。真模型评测（40/20/36 那类）仍是历史存档，未重跑。",
     "历史成绩（40/40、36/36、1578/1578 等）仅带日期存档引用，不作今日成绩；不同套件/日期分列。",
     "M1 验收项通过 → 对外口径限「SQLite 演示档双 DM 闭环」；不宣称真实数据库接入、生产规模、真模型成绩或全平台发布。",
     "M2 当期（2026-11-09，HEAD 910be06）：O01–O04 全绿（计划 23 门禁实测 31/39/28/31，全部退出码 0；实现轮 40/51/30/29 未留命令组合，两套口径并列如实）；O05（U11）条件项 NOT RUN（未确认数据工程专项需求，NOT IN SCOPE 不阻断）。",
@@ -1455,8 +1455,8 @@
   "totals": {
     "fail": 1,
     "not_implemented": 0,
-    "not_run": 3,
-    "pass": 32,
+    "not_run": 1,
+    "pass": 34,
     "skip": 6
   }
 }

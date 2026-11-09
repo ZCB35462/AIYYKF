@@ -96,3 +96,12 @@
 - Playwright（probe-ask.spec.ts 同 run_id/撤权旧会话断言）与真实模型评测：无服务/无凭据 —— NOT RUN，不凑通过。
 - AC14 证据注明：P02 网关接缝迁移（Depends(get_model_gateway)）后测试替身同步修复，产品行为未回归。
 - 历史成绩（40/40、36/36、1578/1578 等）仅带日期存档引用，不作今日成绩；不同套件/日期分列。
+
+## 附录：Playwright E2E 已执行（2026-11-10）
+
+上文标注 Playwright NOT RUN 的条目已被本轮执行取代：
+
+- 全量 25 spec / 65 用例 → **63 passed / 0 failed / 2 skipped / 0 did-not-run**（8.9m，exit 0）
+- 证据：[../e2e/e2e-full-20261110.md](../e2e/e2e-full-20261110.md)；分诊与修复记录：[../e2e/timeout-triage.md](../e2e/timeout-triage.md)、[../e2e/f8-triage.md](../e2e/f8-triage.md)、[../e2e/decisions-3-4.md](../e2e/decisions-3-4.md)
+- 本轮 E2E 发现并修复 3 个产品 bug（/analysis 首屏 null 崩溃、eval 题集未入镜像、单 ask 双 result_id）与 1 个后台渲染语义问题（指标 id 多处渲染导致 Playwright 严格模式冲突）
+- 真模型评测（40/40、20/20、35/36 等）仍是带日期的历史存档，未重跑；人工签核仍 PENDING
