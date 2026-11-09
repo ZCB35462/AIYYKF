@@ -251,3 +251,38 @@ def test_grouped_missing_side_stays_none_not_zero(retail_db, tmp_path, ctx, cata
         assert row["M01"] is None, row  # 缺失支付侧不是 0
         assert row["M03"] is None, row  # 缺一侧不给净值
         assert row["M02"] is not None, row  # 真实退款侧不动
+
+# ---------------------------------------------------------------------------
+# Review Focus #2 手工样例：一笔支付对两笔退款，不许被关联放大
+# ---------------------------------------------------------------------------
+
+
+def test_two_refunds_do_not_amplify_one_payment(
+    retail_db: Path, ctx, catalog
+) -> None:
+    """10000 支付 + 1000/2000 两笔退款 → 净收 7000，且分组合计同样是 7000。
+
+    手工改写 ADS 的指标行（DM 视图是 ADS 的只读投影），把计划里的样例
+    变成可执行的断言：如果支付与退款被放进同一条 SQL 里 JOIN，
+    一笔支付会对上两笔退款，净收会被算成 10000-3000 之外的错值。
+    """
+    with sqlite3.connect(retail_db) as conn:
+        conn.execute("DELETE FROM ads_cash_metric")
+        conn.executemany(
+            "INSERT INTO ads_cash_metric (metric_id, business_date, region_code, "
+            "channel, branch_code, store_code, sku_code, metric_value, event_count, "
+            "caliber_version) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [
+                ("M01", "2026-02-05", "CN-EAST", "online", "ALL", "ALL", "ALL", 10_000, 1, "1.0.0"),
+                ("M02", "2026-02-06", "CN-EAST", "online", "ALL", "ALL", "ALL", 1_000, 1, "1.0.0"),
+                ("M02", "2026-02-07", "CN-EAST", "online", "ALL", "ALL", "ALL", 2_000, 1, "1.0.0"),
+            ],
+        )
+
+    spec = QuerySpec(metric_ids=["M01", "M02", "M03"], period=FEB)
+    result = query_metrics(
+        spec, ctx, database_path=retail_db, dataset_id="two-refunds", catalog=catalog
+    )
+    assert result.totals["M01"] == 10_000
+    assert result.totals["M02"] == 3_000
+    assert result.totals["M03"] == 7_000
