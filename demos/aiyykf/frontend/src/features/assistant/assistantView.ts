@@ -141,12 +141,58 @@ export function chartKindForHint(hint: unknown): HintChartKind | null {
   return null;
 }
 
+// --- K4：dimension_labels —— 维度代码 → 中文名（缺失回落代码，不编造） ---
+
+/**
+ * 维度值映射：dimension_labels = {"department": {"D03": "财务部", ...}}。
+ * 优先精确命中 [column][value]；列名未知时仅在**唯一命中**时兜底（歧义不猜）。
+ * 缺失映射返回 null —— 调用方回落原始代码，绝不编造名称。
+ */
+export function resolveDimensionLabel(
+  dimensionLabels: unknown,
+  column: string,
+  value: string
+): string | null {
+  if (!dimensionLabels || typeof dimensionLabels !== "object") return null;
+  const map = dimensionLabels as Record<string, unknown>;
+  const byDim = map[column];
+  if (byDim && typeof byDim === "object") {
+    const hit = (byDim as Record<string, unknown>)[value];
+    if (typeof hit === "string" && hit) return sanitizeText(hit);
+  }
+  // 列名未知（如 {label,value} 形状）：所有维度表里唯一命中才用
+  const hits = new Set<string>();
+  for (const sub of Object.values(map)) {
+    if (sub && typeof sub === "object") {
+      const h = (sub as Record<string, unknown>)[value];
+      if (typeof h === "string" && h) hits.add(sanitizeText(h));
+    }
+  }
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
+/** 类目/维度值显示名：dimension_labels 优先，其次通用 labels，最后回落代码。 */
+function dimValueLabel(
+  dimensionLabels: unknown,
+  column: string,
+  raw: string,
+  labels?: Record<string, string>
+): string {
+  return (
+    resolveDimensionLabel(dimensionLabels, column, raw) ||
+    (labels && labels[raw]) ||
+    raw
+  );
+}
+
 /** rows(label/value) → 柱状图；形状不符退回 null（页面落表格）。
- *  P5-C：轴标签优先用中文 label，无 label 回落原始 id。 */
+ *  P5-C：轴标签优先用中文 label，无 label 回落原始 id。
+ *  K4：维度代码经 dimension_labels 映射为中文名（缺失回落代码）。 */
 export function rowsToChart(
   rows: unknown,
   unit?: string,
-  labels?: Record<string, string>
+  labels?: Record<string, string>,
+  dimensionLabels?: unknown
 ): ChartSpec | null {
   if (!Array.isArray(rows) || rows.length < 2) return null;
   const items = rows as Array<Record<string, unknown>>;
@@ -156,7 +202,7 @@ export function rowsToChart(
   if (!okShape) return null;
   const categories = items.map((r) => {
     const raw = String(r.label);
-    return sanitizeText((labels && labels[raw]) || raw);
+    return dimValueLabel(dimensionLabels, "label", raw, labels);
   });
   const data = items.map((r) => {
     const v = Number(r.value);
@@ -181,7 +227,8 @@ export function rowsToChart(
 export function rowsToSeriesChart(
   rows: unknown,
   labels?: Record<string, string>,
-  unit?: string
+  unit?: string,
+  dimensionLabels?: unknown
 ): ChartSpec | null {
   if (!Array.isArray(rows)) return null;
   const items = rows.filter(
@@ -203,7 +250,7 @@ export function rowsToSeriesChart(
   const catCol = cols.find((c) => !numericCols.includes(c)) ?? cols[0];
   const categories = items.map((r) => {
     const raw = String(r[catCol] ?? "");
-    return sanitizeText((labels && labels[raw]) || raw);
+    return dimValueLabel(dimensionLabels, catCol, raw, labels);
   });
   const u = (unit || "").trim();
   return {
@@ -224,14 +271,23 @@ export function rowsToSeriesChart(
 /** 行 → 表格显示行（逐格清洗；缺失 → —；列名优先中文 label）。 */
 function rowsToTable(
   rows: unknown,
-  labels?: Record<string, string>
+  labels?: Record<string, string>,
+  dimensionLabels?: unknown
 ): Array<Record<string, string>> {
   if (!Array.isArray(rows)) return [];
   return (rows as Array<Record<string, unknown>>).map((r) => {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(r || {})) {
+      // K4：维度列（dimension_labels 命中的列）的值映射为中文名，
+      // 与图表一致；缺失映射回落代码，不编造。
+      const raw = v === null || v === undefined ? UNDEFINED_DISPLAY : String(v);
+      const isDimValue = v !== null && v !== undefined;
       out[sanitizeText((labels && labels[k]) || k)] =
-        v === null || v === undefined ? UNDEFINED_DISPLAY : sanitizeText(v);
+        v === null || v === undefined
+          ? UNDEFINED_DISPLAY
+          : isDimValue
+            ? dimValueLabel(dimensionLabels, k, raw, labels)
+            : sanitizeText(v);
     }
     return out;
   });
@@ -277,6 +333,8 @@ function buildDataBlock(raw: unknown): DataBlockView | null {
     : [];
   const rowsRaw = facts.rows ?? b.rows;
   const firstUnit = Object.values(unitMap)[0];
+  // K4：维度代码 → 中文名映射（缺失回落代码，不编造）
+  const dimensionLabels = facts.dimension_labels ?? b.dimension_labels;
   // G1-C：显式 chart_hint 选图；kpi → 不出图（KPI 卡）；无 hint → 现状
   const hintKind = chartKindForHint(facts.chart_hint ?? b.chart_hint);
   return {
@@ -286,11 +344,11 @@ function buildDataBlock(raw: unknown): DataBlockView | null {
     period: periodText(facts.period ?? b.period),
     chart:
       ok && hintKind !== "kpi"
-        ? rowsToChart(rowsRaw, firstUnit, labels) ??
-          rowsToSeriesChart(rowsRaw, labels, firstUnit)
+        ? rowsToChart(rowsRaw, firstUnit, labels, dimensionLabels) ??
+          rowsToSeriesChart(rowsRaw, labels, firstUnit, dimensionLabels)
         : null,
     chartKind: hintKind,
-    rows: rowsToTable(rowsRaw, labels),
+    rows: rowsToTable(rowsRaw, labels, dimensionLabels),
     hasRows: Array.isArray(rowsRaw) && (rowsRaw as unknown[]).length > 0,
     limitations: strList(b.limitations),
   };

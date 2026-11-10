@@ -5,10 +5,15 @@ import {
   buildErrorView,
   chartKindForHint,
   displayValue,
+  resolveDimensionLabel,
   rowsToChart,
   rowsToSeriesChart,
   sanitizeText,
 } from "./assistantView";
+import {
+  sampleColumnHeader,
+  SAMPLE_UNIT_NOTE,
+} from "../admin/DocumentsMetricsPage";
 import { resolveChartKind } from "../../app/chartSpec";
 import { adminRequestCsrf } from "../admin/knowledgeConfigView";
 import { CHART_TYPE_WHITELIST } from "../personal/PreferencesPage";
@@ -425,5 +430,107 @@ describe("K1：后台请求 CSRF 门禁", () => {
     expect(adminRequestCsrf(true, undefined)).toBeNull();
     expect(adminRequestCsrf(true, "   ")).toBeNull();
     expect(adminRequestCsrf(false, "tok-1")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// K4：dimension_labels —— 维度代码 → 中文名（图表/表格一致，缺失回落代码）
+// ---------------------------------------------------------------------------
+
+const DIM_LABELS = { department: { D03: "财务部", D05: "人事部" } };
+const DIM_ROWS = [
+  { department: "D03", claim_amount: 12300 },
+  { department: "D05", claim_amount: 8700 },
+];
+
+function dimBody(rows: unknown, dimLabels: unknown, labels?: Record<string, string>) {
+  return {
+    answer_run_id: "ans-dim",
+    status: "completed",
+    blocks: {
+      data: {
+        status: "completed",
+        facts: {
+          totals: { claim_amount: 21000 },
+          unit: { claim_amount: "cent" },
+          labels: labels ?? { claim_amount: "报销金额", department: "部门" },
+          period: { start: "2026-02-01", end: "2026-03-01" },
+          rows,
+          dimension_labels: dimLabels,
+          chart_hint: { kind: "category", grain: "department" },
+        },
+        limitations: [],
+      },
+      knowledge: null,
+    },
+    limitations: [],
+  };
+}
+
+describe("K4：dimension_labels 映射", () => {
+  it("dept 代码映射中文名：图表类目 + 表格首列", () => {
+    const view = buildAssistantView(dimBody(DIM_ROWS, DIM_LABELS));
+    expect(view.data!.chart!.categories).toEqual(["财务部", "人事部"]);
+    expect(view.data!.rows.map((r) => r["部门"])).toEqual(["财务部", "人事部"]);
+  });
+
+  it("缺失映射回落原始代码（不编造）", () => {
+    const rows = [
+      { department: "D03", claim_amount: 12300 },
+      { department: "D99", claim_amount: 8700 },
+    ];
+    const view = buildAssistantView(dimBody(rows, DIM_LABELS));
+    expect(view.data!.chart!.categories).toEqual(["财务部", "D99"]);
+    expect(view.data!.rows.map((r) => r["部门"])).toEqual(["财务部", "D99"]);
+    expect(resolveDimensionLabel(DIM_LABELS, "department", "D99")).toBeNull();
+  });
+
+  it("图表与表格映射一致（同一批行同一套名字）", () => {
+    const view = buildAssistantView(dimBody(DIM_ROWS, DIM_LABELS));
+    const chartNames = view.data!.chart!.categories;
+    const tableNames = view.data!.rows.map((r) => r["部门"]);
+    expect(chartNames).toEqual(tableNames);
+  });
+
+  it("label 优先级：维度值用 dimension_labels，系列名用 metric label，歧义不猜", () => {
+    // labels 里给错名：dimension_labels 是维度值的权威来源，必须赢
+    const view = buildAssistantView(
+      dimBody(DIM_ROWS, DIM_LABELS, {
+        claim_amount: "报销金额",
+        department: "部门",
+        D03: "错误名",
+      })
+    );
+    expect(view.data!.chart!.categories[0]).toBe("财务部");
+    // 系列名走 metric label
+    expect(view.data!.chart!.series[0].name).toBe("报销金额");
+    // 列名走 labels（department → 部门）
+    expect(Object.keys(view.data!.rows[0])).toContain("部门");
+    // 歧义（两个维度同码不同名）→ 不猜，回落 null
+    const ambiguous = { a: { X: "甲" }, b: { X: "乙" } };
+    expect(resolveDimensionLabel(ambiguous, "unknown-col", "X")).toBeNull();
+  });
+
+  it("{label,value} 形状：唯一命中时也映射", () => {
+    const chart = rowsToChart(
+      [
+        { label: "D03", value: 12300 },
+        { label: "D05", value: 8700 },
+      ],
+      "cent",
+      undefined,
+      DIM_LABELS
+    );
+    expect(chart!.categories).toEqual(["财务部", "人事部"]);
+  });
+});
+
+describe("K4：样例数据金额单位标注", () => {
+  it("金额列头标注（分），非金额列原样", () => {
+    expect(sampleColumnHeader("金额")).toBe("金额（分）");
+    expect(sampleColumnHeader("报销金额")).toBe("报销金额（分）");
+    expect(sampleColumnHeader("回款编号")).toBe("回款编号");
+    expect(SAMPLE_UNIT_NOTE).toContain("分");
+    expect(SAMPLE_UNIT_NOTE).toContain("不是元");
   });
 });

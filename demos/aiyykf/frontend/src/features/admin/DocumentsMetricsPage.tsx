@@ -191,6 +191,13 @@ export function buildModelGroups(
 
 // --- P6-B：主题与指标浏览（纯函数） --------------------------------------
 
+// K4：样例数据的金额列是**整数分** —— 列头标注单位，别让读者以为是元。
+export function sampleColumnHeader(col: string): string {
+  return col.includes("金额") ? col + "（分）" : col;
+}
+
+export const SAMPLE_UNIT_NOTE = "金额列单位为分（整数分），不是元。";
+
 export type SubjectMetricRowView = {
   id: string;
   label: string;
@@ -1439,6 +1446,9 @@ export function DocumentsMetricsPage() {
                   </tbody>
                 </table>
                 <h4 style={{ marginTop: 14 }}>样例数据（5 行，脱敏）</h4>
+                <p className="hint" style={{ margin: "2px 0" }}>
+                  {SAMPLE_UNIT_NOTE}
+                </p>
                 {sampleLoading ? (
                   <p className="muted">加载样例行…</p>
                 ) : sampleErr ? (
@@ -1450,7 +1460,7 @@ export function DocumentsMetricsPage() {
                     <thead>
                       <tr>
                         {sampleView.columns.map((c) => (
-                          <th key={c}>{c}</th>
+                          <th key={c}>{sampleColumnHeader(c)}</th>
                         ))}
                       </tr>
                     </thead>
