@@ -1,7 +1,8 @@
 """P6-D 模型空应答加固：有界重试一次 + 明确 empty_answer 状态（fail-loud）。
 
 约束回执：
-- 重试只针对空内容（最多 1 次、同一问题/同一上下文），不掩盖其他失败；
+- 重试只针对空内容（最多 1 次、同一问题/同一上下文）；网关瞬时错误另由
+  F1-C 有界重试（test_gateway_transient_retry.py），4xx/真实失败不重试；
 - 每次尝试都是真实模型调用（计入 model_requests 与耗时记录）；
 - 重试/空应答以事件落进 observations（含 retry 标记与耗时），可审计；
 - 仍空 → status=empty_answer、error 前缀 MODEL_EMPTY_ANSWER、可重试，
@@ -166,12 +167,16 @@ def test_events_carry_retry_marker_and_duration() -> None:
     assert model_events(final)[0]["duration_ms"] is not None
 
 
-def test_gateway_error_is_not_retried() -> None:
-    """网关错误是真实失败：不重试、不改写状态（重试不掩盖其他失败）。"""
-    gateway, final = run_script([ModelReply(error="connection refused", model="scripted")])
+def test_non_transient_gateway_error_is_not_retried() -> None:
+    """4xx（鉴权/参数）是真实失败：不重试、不改写状态。
+
+    F1-C 起只有瞬时错误（超时/连接错误/429/5xx）才有界重试（见
+    test_gateway_transient_retry.py）；4xx/未知错误照旧一次失败 fail-loud。
+    """
+    gateway, final = run_script([ModelReply(error="HTTP 401: unauthorized", model="scripted")])
     assert gateway.calls == 1
     assert final["status"] == "failed"
-    assert final["error"] == "connection refused"
+    assert final["error"] == "HTTP 401: unauthorized"
     assert model_events(final) == []
 
 

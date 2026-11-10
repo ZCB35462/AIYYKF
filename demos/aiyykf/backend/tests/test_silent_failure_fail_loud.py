@@ -59,7 +59,8 @@ def make_ctx() -> RequestContext:
 
 def test_model_failure_is_fail_loud_with_no_answer_code() -> None:
     """failed 路径（回复不 ok）：error 兜底 + MODEL_NO_ANSWER + retryable。"""
-    gw = ScriptedGateway([ModelReply(error="HTTP 500: upstream", model="scripted")])
+    # F1-C：HTTP 500 是瞬时错误 → 有界重试 1 次；两次失败仍必须 fail-loud
+    gw = ScriptedGateway([ModelReply(error="HTTP 500: upstream", model="scripted") for _ in range(2)])
     final = run_analysis(gw, ToolRegistry(), ctx=make_ctx(), question="2月支付金额是多少？")
     assert final["status"] == "failed"
     assert final["error_code"] == "MODEL_NO_ANSWER"
@@ -131,7 +132,11 @@ def _patch_respond(monkeypatch, replies: list[ModelReply]) -> None:
 def test_ask_top_level_error_code_and_retryable(tmp_path: Path, monkeypatch) -> None:
     client, _ = _app(tmp_path)
     csrf = _login(client)
-    _patch_respond(monkeypatch, [ModelReply(error="HTTP 500: upstream", model="scripted")])
+    # F1-C：HTTP 500 有界重试 1 次 → 脚本两次失败
+    _patch_respond(
+        monkeypatch,
+        [ModelReply(error="HTTP 500: upstream", model="scripted") for _ in range(2)],
+    )
     r = client.post(
         "/api/analysis/ask",
         headers={"X-CSRF-Token": csrf},
@@ -164,7 +169,11 @@ def test_ask_empty_answer_top_level_code(tmp_path: Path, monkeypatch) -> None:
 def test_thread_record_carries_error_attribution(tmp_path: Path, monkeypatch) -> None:
     client, store = _app(tmp_path)
     csrf = _login(client)
-    _patch_respond(monkeypatch, [ModelReply(error="HTTP 500: upstream", model="scripted")])
+    # F1-C：HTTP 500 有界重试 1 次 → 脚本两次失败
+    _patch_respond(
+        monkeypatch,
+        [ModelReply(error="HTTP 500: upstream", model="scripted") for _ in range(2)],
+    )
     client.post(
         "/api/analysis/ask",
         headers={"X-CSRF-Token": csrf},
@@ -183,7 +192,8 @@ def test_error_payloads_do_not_leak_internals(tmp_path: Path, monkeypatch) -> No
     csrf = _login(client)
     _patch_respond(
         monkeypatch,
-        [ModelReply(error="HTTP 500: boom at C:\\secret\\path\\model.py:42", model="scripted")],
+        # F1-C：HTTP 500 有界重试 1 次 → 脚本两次失败
+        [ModelReply(error="HTTP 500: boom at C:\\secret\\path\\model.py:42", model="scripted") for _ in range(2)],
     )
     r = client.post(
         "/api/analysis/ask",

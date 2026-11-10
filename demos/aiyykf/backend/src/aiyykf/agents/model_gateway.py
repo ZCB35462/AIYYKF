@@ -64,6 +64,35 @@ def _normalize_usage(raw: dict[str, Any] | None) -> dict[str, int]:
     return out
 
 
+# F1-C：网关瞬时错误分类 —— 有界重试只针对这些；4xx（鉴权/参数）与未知
+# 错误是真实失败，不重试（重试只会掩盖它们）。
+def classify_transient_error(error: str | None) -> str | None:
+    """把网关 error 文本分类为瞬时错误原因；非瞬时返回 None（不重试）。
+
+    网关自己产出的 error 形态固定（见下方 except 分支）：
+      "HTTP <code>: <detail>"  → 429/5xx = "transient_http"；其余 4xx = None
+      "network: <exc>"         → 超时 = "timeout"；其余连接错误 = "transient_network"
+    返回值用作观测事件的 reason（retry/reason/attempt 可审计）。
+    """
+    text = (error or "").strip()
+    if not text:
+        return None
+    if text.startswith("HTTP "):
+        try:
+            code = int(text[5:].split(":", 1)[0].strip())
+        except ValueError:
+            return None
+        if code == 429 or 500 <= code <= 599:
+            return "transient_http"
+        return None
+    if text.lower().startswith("network:"):
+        lowered = text.lower()
+        if "timed out" in lowered or "timeout" in lowered:
+            return "timeout"
+        return "transient_network"
+    return None
+
+
 class ModelGateway:
     """Text model client. Stub mode when no API key configured.
 

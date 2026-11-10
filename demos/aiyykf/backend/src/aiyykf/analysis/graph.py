@@ -17,7 +17,7 @@ from typing import Any
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph import END, START, StateGraph
 
-from ..agents.model_gateway import ModelGateway
+from ..agents.model_gateway import ModelGateway, classify_transient_error
 from ..agents.registry import ToolObservation, ToolRegistry
 from ..core.contracts import RequestContext
 from ..core.prompt_assets import render_template
@@ -235,6 +235,10 @@ MAX_EMPTY_REPLY_RETRIES = 1
 EMPTY_ANSWER_CODE = "MODEL_EMPTY_ANSWER"
 # P7-E：失败/无产出路径的稳定错误码（fail-loud，不静默）
 NO_ANSWER_CODE = "MODEL_NO_ANSWER"
+# F1-C：网关瞬时错误（超时/连接错误/HTTP 429/5xx）的**重试上限**（有界：最多
+# 1 次）。4xx（鉴权/参数）与其他错误不重试；请求预算不足不多打一次；
+# 两次仍失败 → 保持 MODEL_NO_ANSWER + retryable，不新造错误码、不伪装成功。
+MAX_TRANSIENT_RETRIES = 1
 
 DECLINE_CLAIMS = (
     "下降已确认",
@@ -578,6 +582,7 @@ def build_analysis_graph(
         observations = list(state.observations)
         model_requests = state.model_requests
         empty_replies = 0
+        transient_failures = 0
         while True:
             call_started = time.perf_counter()
             reply = gateway.respond(messages, registry.schemas())
@@ -585,16 +590,54 @@ def build_analysis_graph(
             call_ms = (time.perf_counter() - call_started) * 1000.0
 
             if not reply.ok:
-                return {
-                    "messages": messages,
-                    "observations": observations,
-                    "model_requests": model_requests,
-                    "status": "failed",
-                    # P7-E：失败也必须 fail-loud —— error 兜底文案 + 稳定错误码
-                    "error": reply.error or "模型请求失败（未返回任何内容）",
-                    "error_code": NO_ANSWER_CODE,
-                    "retryable": True,
-                }
+                # F1-C：**瞬时错误**（超时/连接错误/HTTP 429/5xx）有界重试 1 次；
+                # 4xx（鉴权/参数）与其他错误不重试 —— 那是真实失败，重试只会
+                # 掩盖它。重试前校验请求预算（不足则不多打一次）；每次重试写
+                # 观测事件（retry/reason/attempt/duration_ms）并计入
+                # model_requests；两次仍失败 → 保持 MODEL_NO_ANSWER + retryable
+                # （不新造错误码、不伪装成功）。
+                reason = classify_transient_error(reply.error)
+                attempt = model_requests - state.model_requests
+                will_retry = (
+                    reason is not None
+                    and transient_failures < MAX_TRANSIENT_RETRIES
+                    and model_requests < max_requests
+                )
+                # 瞬时失败无论重试与否都落一条事件（决定重试/终止都可审计），
+                # 与空应答路径的事件口径一致；非瞬时（4xx/未知）不写事件。
+                if reason is not None:
+                    observations.append(
+                        {
+                            "call_id": f"model-retry-{model_requests}",
+                            "tool": "model_reply",
+                            "status": "retry" if will_retry else "failed",
+                            "summary": json.dumps(
+                                {
+                                    "retry": will_retry,
+                                    "reason": reason,
+                                    "attempt": attempt,
+                                    "error_code": NO_ANSWER_CODE,
+                                    "retryable": True,
+                                },
+                                ensure_ascii=False,
+                            ),
+                            "error_code": None if will_retry else NO_ANSWER_CODE,
+                            "duration_ms": round(call_ms, 3),
+                        }
+                    )
+                if not will_retry:
+                    return {
+                        "messages": messages,
+                        "observations": observations,
+                        "model_requests": model_requests,
+                        "status": "failed",
+                        # P7-E：失败也必须 fail-loud —— error 兜底文案 + 稳定错误码
+                        "error": reply.error or "模型请求失败（未返回任何内容）",
+                        "error_code": NO_ANSWER_CODE,
+                        "retryable": True,
+                    }
+                transient_failures += 1
+                continue
 
             if reply.tool_calls:
                 messages.append(
