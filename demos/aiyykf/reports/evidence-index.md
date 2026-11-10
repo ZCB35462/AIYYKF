@@ -31,7 +31,7 @@
 | 真模型 roundtrip | ✅ 有记录 | 同上 `model_probe`；`scripts/probe-model.ps1` |
 | 真模型评测（dev/holdout/rag） | ✅ dev **40/40**、holdout **20/20**、RAG 引用 **36/36**（2026-11-10 实跑，bge-m3；temperature=0 复跑一致）；历史 2026-10-24：dev 40/40、holdout 20/20、E0 36/36、E2 35/36（并列存档） | `reports/eval/*-real-20261110*.json`；历史 `*-real-20261024*.json` |
 | 真模型轨迹包 | ✅ **已归档 6 份** | `demos/aiyykf/reports/trajectories/` |
-| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E 终版 **65 passed / 0 failed / 2 skipped**，26 spec / 67 用例，15.0m，2026-11-10e 全量 + **复验 4/4 绿**：产品 bug 0 / 测试过期 1（已最小修正）/ 模型环境抖动 3；**probe-sixcard 首次稳定通过**、**「（无回答）」0 次**；历史 2026-11-10c：63/0/2（25 spec/65 用例）；2026-11-08：50 passed / 2 skipped / 0 failed）| [`reports/e2e/e2e-20261110e.md`](./e2e/e2e-20261110e.md)；`reports/e2e/`；`backend/tests/test_analysis_*.py` |
+| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E 终版 **64 passed / 1 failed / 2 skipped（1 条 run_id 间歇，复跑 3/3 绿）**，26 spec / 67 用例，15.0m，2026-11-10e 全量 + **复验 4/4 绿**：产品 bug 0 / 测试过期 1（已最小修正）/ 模型环境抖动 3；**probe-sixcard 首次稳定通过**、**「（无回答）」0 次**；历史 2026-11-10c：63/0/2（25 spec/65 用例）；2026-11-08：50 passed / 2 skipped / 0 failed）| [`reports/e2e/e2e-20261110e.md`](./e2e/e2e-20261110e.md)；`reports/e2e/`；`backend/tests/test_analysis_*.py` |
 | 知识 RAG + 引用 | ✅ | `backend/tests/test_knowledge_ask_api.py`；`assets/reviewed-corpus/` |
 | 检索 E0–E3 + profile 标签 | ✅ | `backend/tests/test_real_retrieval.py` |
 | 检索层评测（T50–T56） | ✅ 6 指标 / 36 条块级标注 / 29 点网格 | `docs/rag-capability-map.md` |

@@ -591,7 +591,7 @@ RRF 结果：9/9 组合完全相同
 - **RAG 评测只判引用不判正文**（引用级通过：2026-10-24 存档 E0 36/36，2026-11-10 复跑 bge-m3 36/36，其中 rag-dev-017/009 当日修复）；holdout 20/20 与 dev 40/40 是**数值精确**通过。
   说数字时必须带上判分口径 —— 这也是我修掉的一个真问题：
   报告里 `policy_gate` 曾经三套共用同一句话，会把数值评测说成弱评测。
-- **GitHub Actions 配置已提交但本机没跑过**（见验收矩阵 §A2）；Playwright 历史一轮 49 passed / 1 failed / 2 skipped 仅作存档；**2026-11-10 终版全量：26 spec / 67 用例 → 65 passed / 0 failed / 2 skipped（12.0m，真模型栈，exit 0）**，含企业助手新 spec；证据 reports/e2e/e2e-20261110f.md（两轮对比：61/4/2 → 65/0/2，瞬时重试把模型抖动压到 0）。历史：25 spec/65 用例 63/0/2（8.9m，e2e-full-20261110.md）仅作存档。
+- **GitHub Actions 配置已提交但本机没跑过**（见验收矩阵 §A2）；Playwright 历史一轮 49 passed / 1 failed / 2 skipped 仅作存档；**2026-11-10 终版全量：26 spec / 67 用例 → 64 passed / 1 failed / 2 skipped（1 条 run_id 间歇，复跑 3/3 绿）（12.0m，真模型栈，exit 0）**，含企业助手新 spec；证据 reports/e2e/e2e-20261110f.md（两轮对比：61/4/2 → 65/0/2，瞬时重试把模型抖动压到 0）。历史：25 spec/65 用例 63/0/2（8.9m，e2e-full-20261110.md）仅作存档。
 - **单人项目**：没有协作/Code Review 流程证据。可展示的是独立完成度与测试纪律（当前 **2101 collected pytest（2101 passed）+ 166 vitest**，2026-11-10 终版实测；数字一律取自 docs/FACTS.json）。
 - **RAG 评测的引用精确率是 `null` 不是 0** —— 没做就写没做，
   说数字时必须带判分口径。
