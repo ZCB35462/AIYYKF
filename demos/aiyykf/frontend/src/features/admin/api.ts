@@ -197,3 +197,64 @@ export async function fetchHealthReady(): Promise<{
     dependencies: Record<string, boolean>;
   };
 }
+// --- P6-B：模型用途与企业主题（后台前端契约） ----------------------------
+
+// 模型用途（chat/embedding/rerank/judge）配置视图。
+// api_key_set 是唯一密钥状态信号 —— 密钥明文/掩码一律不进前端视图。
+export type PurposeConfigView = {
+  configured: boolean;
+  status: string;
+  model: string;
+  base_url: string;
+  api_key_set: boolean;
+  fingerprint: string;
+};
+
+export type SettingsWithPurposes = {
+  purposes?: Record<string, PurposeConfigView>;
+  [key: string]: unknown;
+};
+
+export type PurposeSaveResult = {
+  warnings?: string[];
+  [key: string]: unknown;
+};
+
+export type EnterpriseMetricView = {
+  id: string;
+  label: string;
+  unit: string;
+  time_field: string;
+  agg: string;
+  derived: boolean;
+  source_table: string;
+  authoritative: boolean;
+};
+
+export type EnterpriseSubjectView = {
+  subject: string;
+  name: string;
+  grain: string;
+  publishable: boolean;
+  limitations: string[];
+  metrics: EnterpriseMetricView[];
+  dimensions: unknown[];
+};
+
+export async function fetchEnterpriseSubjects(
+  csrf: string
+): Promise<{ subjects: EnterpriseSubjectView[] }> {
+  return apiGet("/api/admin/enterprise/subjects", csrf);
+}
+
+export async function fetchEnterpriseSubjectSample(
+  subject: string,
+  csrf: string,
+  limit = 5
+): Promise<{ rows: Record<string, unknown>[] }> {
+  return apiGet(
+    "/api/admin/enterprise/subjects/" + encodeURIComponent(subject) + "/sample?limit=" + String(limit),
+    csrf
+  );
+}
+

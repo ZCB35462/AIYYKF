@@ -1,5 +1,12 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { apiGet, apiPost, apiPut, ApiError } from "./api";
+import {
+  apiGet,
+  apiPost,
+  apiPut,
+  ApiError,
+  type PurposeSaveResult,
+  type SettingsWithPurposes,
+} from "./api";
 
 type FieldSources = Record<string, string>;
 
@@ -85,6 +92,67 @@ export function buildPromptOpsView(data: PromptOpsData): {
         : `一致（${r.current_hash}）`,
     })),
   };
+}
+
+// --- P6-B：模型用途（chat/embedding/rerank/judge）视图（纯函数） ---------
+
+export const PURPOSE_ORDER = ["chat", "embedding", "rerank", "judge"] as const;
+
+export const PURPOSE_LABELS: Record<string, string> = {
+  chat: "对话",
+  embedding: "向量",
+  rerank: "重排",
+  judge: "评测裁判",
+};
+
+export type PurposeRowView = {
+  key: string;
+  label: string;
+  configured: boolean;
+  statusText: string;
+  model: string;
+  baseUrl: string;
+  /** 密钥只出「已配置 · 不回显 / 未配置」—— 明文/掩码永不进视图 */
+  keyState: string;
+  fingerprint: string;
+};
+
+/** purposes → 四组行视图：未知用途不出现；密钥永不显示。 */
+export function buildPurposeRows(purposes: unknown): PurposeRowView[] {
+  const map =
+    purposes && typeof purposes === "object"
+      ? (purposes as Record<string, Record<string, unknown>>)
+      : {};
+  return PURPOSE_ORDER.filter((k) => map[k] && typeof map[k] === "object").map(
+    (k) => {
+      const p = map[k];
+      const configured = Boolean(p.configured);
+      return {
+        key: k,
+        label: PURPOSE_LABELS[k] || k,
+        configured,
+        statusText: configured ? String(p.status || "已配置") : "NOT CONFIGURED",
+        model: String(p.model || "—"),
+        baseUrl: String(p.base_url || "(默认端点)"),
+        keyState: p.api_key_set ? "已配置 · 不回显" : "未配置",
+        fingerprint: String(p.fingerprint || "—"),
+      };
+    }
+  );
+}
+
+/** 保存响应 → 警告行（embedding 保存携带「需重建索引」类警告）。 */
+export function purposeSaveWarnings(result: unknown): string[] {
+  const w =
+    result && typeof result === "object"
+      ? (result as { warnings?: unknown }).warnings
+      : undefined;
+  return Array.isArray(w) ? w.filter((x): x is string => typeof x === "string") : [];
+}
+
+/** 保存提示：有警告 → 明确「需重建索引」；无警告 → 空串。 */
+export function purposeSaveNotice(warnings: string[]): string {
+  return warnings.length ? "需重建索引：" + warnings.join("；") : "";
 }
 
 type TabId = "basic" | "prompt" | "data" | "context" | "budget";
@@ -285,6 +353,150 @@ function PromptOpsPanel({ csrf }: { csrf: string }) {
             候选保存≠生效，失败发布不替换现行，回滚按发布链恢复。
           </p>
         </>
+      ) : null}
+    </div>
+  );
+}
+
+// --- P6-B：模型用途区（读 settings.purposes；PUT purposes） ---------------
+
+export function PurposePanel({ csrf }: { csrf: string }) {
+  const [rows, setRows] = useState<PurposeRowView[]>([]);
+  const [drafts, setDrafts] = useState<
+    Record<string, { model: string; base_url: string }>
+  >({});
+  const [warnings, setWarnings] = useState<string[]>([]);
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const [info, setInfo] = useState("");
+
+  const load = useCallback(async () => {
+    if (!csrf) return;
+    setErr("");
+    try {
+      const body = await apiGet<SettingsWithPurposes>("/api/admin/settings", csrf);
+      const built = buildPurposeRows(body?.purposes);
+      setRows(built);
+      setDrafts(
+        Object.fromEntries(
+          built.map((r) => [
+            r.key,
+            {
+              model: r.model === "—" ? "" : r.model,
+              base_url: r.baseUrl === "(默认端点)" ? "" : r.baseUrl,
+            },
+          ])
+        )
+      );
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : String(e));
+    }
+  }, [csrf]);
+
+  useEffect(() => {
+    if (csrf) void load();
+  }, [csrf, load]);
+
+  const onSave = useCallback(
+    async (key: string) => {
+      setErr("");
+      setInfo("");
+      setWarnings([]);
+      setBusy(key);
+      try {
+        const d = drafts[key] || { model: "", base_url: "" };
+        const result = await apiPut<PurposeSaveResult>("/api/admin/settings", csrf, {
+          purposes: {
+            [key]: { model: d.model.trim(), base_url: d.base_url.trim() },
+          },
+        });
+        setWarnings(purposeSaveWarnings(result));
+        setInfo("已保存模型用途：" + (PURPOSE_LABELS[key] || key));
+        await load();
+      } catch (e) {
+        setErr(e instanceof ApiError ? e.message : String(e));
+      } finally {
+        setBusy("");
+      }
+    },
+    [csrf, drafts, load]
+  );
+
+  const notice = purposeSaveNotice(warnings);
+
+  return (
+    <div className="panel" style={{ marginTop: 16 }}>
+      <h3 style={{ marginTop: 0 }}>模型用途</h3>
+      <p className="hint" style={{ margin: "0 0 8px" }}>
+        四类用途各自独立配置（chat / embedding / rerank / judge）；
+        密钥只显示「已配置/未配置」，永不回显明文。
+      </p>
+      {err ? (
+        <p className="note" role="alert">
+          {err}
+        </p>
+      ) : null}
+      {info ? (
+        <p className="note note-info" role="status">
+          {info}
+        </p>
+      ) : null}
+      {notice ? (
+        <p className="note" role="alert" style={{ color: "#8a5a00" }}>
+          ⚠ {notice}
+        </p>
+      ) : null}
+      {rows.map((r) => (
+        <div className="form-row" key={r.key}>
+          <label>{r.label}</label>
+          <span className={r.configured ? "badge badge-hit" : "badge badge-warn"}>
+            {r.statusText}
+          </span>
+          <input
+            aria-label={r.label + "模型"}
+            value={drafts[r.key]?.model ?? ""}
+            onChange={(ev) =>
+              setDrafts((m) => ({
+                ...m,
+                [r.key]: { ...(m[r.key] || { model: "", base_url: "" }), model: ev.target.value },
+              }))
+            }
+            placeholder={r.model}
+            style={{ width: 170 }}
+          />
+          <input
+            aria-label={r.label + "端点"}
+            value={drafts[r.key]?.base_url ?? ""}
+            onChange={(ev) =>
+              setDrafts((m) => ({
+                ...m,
+                [r.key]: {
+                  ...(m[r.key] || { model: "", base_url: "" }),
+                  base_url: ev.target.value,
+                },
+              }))
+            }
+            placeholder="base_url（空=默认端点）"
+            style={{ width: 190 }}
+          />
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onSave(r.key)}
+            disabled={!csrf || busy !== ""}
+          >
+            {busy === r.key ? "保存中…" : "保存"}
+          </button>
+          <span className="hint">
+            密钥{r.keyState} · 指纹
+            <code style={{ fontSize: 11 }}>{r.fingerprint}</code>
+          </span>
+        </div>
+      ))}
+      {!rows.length && !err ? (
+        <p className="muted" style={{ margin: 0 }}>
+          暂无模型用途配置（或当前账号无权读取）。
+        </p>
       ) : null}
     </div>
   );
@@ -932,6 +1144,9 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
               </p>
             </div>
           ) : null}
+
+          {/* P6-B：模型用途区（与场景档无关的共享配置，常驻展示） */}
+          <PurposePanel csrf={csrf} />
         </div>
       </div>
     </div>

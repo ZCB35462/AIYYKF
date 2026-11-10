@@ -4,8 +4,12 @@
 import React, { useEffect, useState } from "react";
 import {
   ApiError,
+  fetchEnterpriseSubjectSample,
+  fetchEnterpriseSubjects,
   fetchSemanticModel,
   fetchSemanticModels,
+  type EnterpriseMetricView,
+  type EnterpriseSubjectView,
   type ModelDetailView,
   type SemanticModelEntry,
 } from "./api";
@@ -156,10 +160,107 @@ export function buildModelGroups(
   });
 }
 
-type TabId = "metrics" | "documents" | "indexing";
+// --- P6-B：主题与指标浏览（纯函数） --------------------------------------
+
+export type SubjectMetricRowView = {
+  id: string;
+  label: string;
+  unit: string;
+  timeField: string;
+  agg: string;
+  derivedText: string;
+  authoritative: boolean;
+  /** 非权威来源 → ⚠「仅展示/质量」；权威 → 空串 */
+  warnBadge: string;
+};
+
+export type SubjectRowView = {
+  subject: string;
+  name: string;
+  grain: string;
+  publishable: boolean;
+  maturityText: string;
+  maturityTone: "hit" | "warn";
+  limitations: string[];
+  metrics: SubjectMetricRowView[];
+};
+
+export function metricRowView(m: EnterpriseMetricView): SubjectMetricRowView {
+  const authoritative = Boolean(m.authoritative);
+  return {
+    id: String(m.id || ""),
+    label: String(m.label || m.id || ""),
+    unit: String(m.unit || "—"),
+    timeField: String(m.time_field || "—"),
+    agg: String(m.agg || "—"),
+    derivedText: m.derived ? "派生" : "直接",
+    authoritative,
+    warnBadge: authoritative ? "" : "⚠ 仅展示/质量",
+  };
+}
+
+export function buildSubjectsView(
+  subjects: EnterpriseSubjectView[] | null,
+  error: string,
+  loading: boolean
+): { kind: "loading" | "empty" | "error" | "ready"; subjects: SubjectRowView[] } {
+  if (loading) return { kind: "loading", subjects: [] };
+  if (error) return { kind: "error", subjects: [] };
+  if (!subjects) return { kind: "loading", subjects: [] };
+  if (!subjects.length) return { kind: "empty", subjects: [] };
+  return {
+    kind: "ready",
+    subjects: subjects.map((s) => ({
+      subject: String(s.subject || ""),
+      name: String(s.name || s.subject || ""),
+      grain: String(s.grain || "—"),
+      publishable: Boolean(s.publishable),
+      maturityText: s.publishable ? "可发布" : "未成熟",
+      maturityTone: s.publishable ? "hit" : "warn",
+      limitations: Array.isArray(s.limitations) ? s.limitations.map(String) : [],
+      metrics: Array.isArray(s.metrics) ? s.metrics.map(metricRowView) : [],
+    })),
+  };
+}
+
+/** sample 单元格脱敏：凭据类内容掩码，其余原样。 */
+export function maskSampleCell(v: unknown): string {
+  if (v === null || v === undefined) return "—";
+  let s = typeof v === "string" ? v : String(v);
+  s = s.replace(
+    /(sk-[A-Za-z0-9_-]{6,}|(api[_-]?key|password|token|secret)\s*[=:]\s*\S+)/gi,
+    "***"
+  );
+  return s;
+}
+
+export type SampleTableView = {
+  kind: "loading" | "empty" | "ready";
+  columns: string[];
+  cells: string[][];
+};
+
+/** sample 行 → 最多 5 行脱敏表格视图（形状不符/空 → empty）。 */
+export function buildSampleView(rows: unknown): SampleTableView {
+  if (!Array.isArray(rows) || !rows.length) {
+    return { kind: "empty", columns: [], cells: [] };
+  }
+  const first = rows[0];
+  if (!first || typeof first !== "object") {
+    return { kind: "empty", columns: [], cells: [] };
+  }
+  const columns = Object.keys(first as Record<string, unknown>);
+  const cells = rows.slice(0, 5).map((r) =>
+    columns.map((c) => maskSampleCell((r as Record<string, unknown>)[c]))
+  );
+  return { kind: "ready", columns, cells };
+}
+
+type TabId = "metrics" | "subjects" | "documents" | "indexing";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "metrics", label: "指标词典" },
+  { id: "subjects", label: "主题与指标" },
   { id: "documents", label: "制度文档" },
   { id: "indexing", label: "索引与切块" },
 ];
@@ -289,6 +390,14 @@ export function DocumentsMetricsPage() {
   const [detailErr, setDetailErr] = useState("");
   // 授权预览按需加载（默认不渲染数据行）
   const [previewOpen, setPreviewOpen] = useState(false);
+  // P6-B：主题与指标（GET /api/admin/enterprise/subjects + sample）
+  const [subjects, setSubjects] = useState<EnterpriseSubjectView[] | null>(null);
+  const [subjectsErr, setSubjectsErr] = useState("");
+  const [subjectsLoading, setSubjectsLoading] = useState(false);
+  const [activeSubject, setActiveSubject] = useState("");
+  const [sampleRows, setSampleRows] = useState<Record<string, unknown>[] | null>(null);
+  const [sampleErr, setSampleErr] = useState("");
+  const [sampleLoading, setSampleLoading] = useState(false);
 
   useEffect(() => {
     if (tab !== "metrics") return;
@@ -336,6 +445,65 @@ export function DocumentsMetricsPage() {
       alive = false;
     };
   }, [tab, firstModelId]);
+
+  // P6-B：主题列表（tab 打开时只读拉取；cookie 鉴权）
+  useEffect(() => {
+    if (tab !== "subjects") return;
+    let alive = true;
+    setSubjectsLoading(true);
+    setSubjectsErr("");
+    fetchEnterpriseSubjects("")
+      .then((body) => {
+        if (alive) setSubjects(Array.isArray(body.subjects) ? body.subjects : []);
+      })
+      .catch((e) => {
+        if (alive) {
+          setSubjects(null);
+          setSubjectsErr(e instanceof ApiError ? e.message : String(e));
+        }
+      })
+      .finally(() => {
+        if (alive) setSubjectsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab]);
+
+  const subjectsView = buildSubjectsView(subjects, subjectsErr, subjectsLoading);
+  const currentSubject =
+    subjectsView.subjects.find((s) => s.subject === activeSubject) ||
+    subjectsView.subjects[0] ||
+    null;
+  const sampleView = buildSampleView(sampleRows);
+
+  // P6-B：选中主题 → 拉 sample 5 行（脱敏展示）
+  useEffect(() => {
+    if (tab !== "subjects") return;
+    const list = subjects || [];
+    const picked = list.find((x) => x.subject === activeSubject) || list[0];
+    if (!picked) return;
+    let alive = true;
+    setSampleLoading(true);
+    setSampleErr("");
+    setSampleRows(null);
+    fetchEnterpriseSubjectSample(picked.subject, "", 5)
+      .then((body) => {
+        if (alive) setSampleRows(Array.isArray(body.rows) ? body.rows : []);
+      })
+      .catch((e) => {
+        if (alive) {
+          setSampleRows(null);
+          setSampleErr(e instanceof ApiError ? e.message : String(e));
+        }
+      })
+      .finally(() => {
+        if (alive) setSampleLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, subjects, activeSubject]);
 
   const rows = DOCS.filter((d) => d.category === category)
     .filter((d) =>
@@ -533,6 +701,129 @@ export function DocumentsMetricsPage() {
             <p className="note" style={{ marginTop: 14 }}>
               修改后需重新核验，不直接覆盖生效版本。
             </p>
+          </div>
+        </div>
+      ) : null}
+
+      {tab === "subjects" ? (
+        <div className="cols-list-detail">
+          <div>
+            <ul className="pick-list">
+              {subjectsView.subjects.map((s) => (
+                <li key={s.subject}>
+                  <button
+                    type="button"
+                    className={
+                      "pick-item" +
+                      (currentSubject?.subject === s.subject ? " pick-active" : "")
+                    }
+                    onClick={() => setActiveSubject(s.subject)}
+                  >
+                    <span className="pick-title">{s.name}</span>
+                    <span
+                      className={
+                        "badge " +
+                        (s.maturityTone === "hit" ? "badge-hit" : "badge-warn")
+                      }
+                    >
+                      {s.maturityText}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {subjectsView.kind === "loading" ? (
+              <p className="muted">加载主题列表…</p>
+            ) : null}
+            {subjectsView.kind === "error" ? (
+              <p className="note" role="alert">
+                {subjectsErr}
+              </p>
+            ) : null}
+            {subjectsView.kind === "empty" ? (
+              <p className="muted">暂无企业主题。</p>
+            ) : null}
+          </div>
+          <div style={{ minWidth: 0 }}>
+            {currentSubject ? (
+              <>
+                <h3>
+                  {currentSubject.name}
+                  <span
+                    className="badge badge-neutral"
+                    style={{ marginLeft: 8, verticalAlign: "middle" }}
+                  >
+                    {currentSubject.grain}
+                  </span>
+                </h3>
+                {currentSubject.limitations.length ? (
+                  <p className="hint" style={{ margin: "2px 0 8px" }}>
+                    限制：{currentSubject.limitations.join("；")}
+                  </p>
+                ) : null}
+                <table>
+                  <thead>
+                    <tr>
+                      <th>指标</th>
+                      <th>单位</th>
+                      <th>时间字段</th>
+                      <th>聚合</th>
+                      <th>口径</th>
+                      <th>来源权威</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {currentSubject.metrics.map((m) => (
+                      <tr key={m.id}>
+                        <td>{m.label}</td>
+                        <td>{m.unit}</td>
+                        <td>{m.timeField}</td>
+                        <td>{m.agg}</td>
+                        <td>{m.derivedText}</td>
+                        <td>
+                          {m.warnBadge ? (
+                            <span className="badge badge-warn">{m.warnBadge}</span>
+                          ) : (
+                            <span className="badge badge-hit">权威</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <h4 style={{ marginTop: 14 }}>样例数据（5 行，脱敏）</h4>
+                {sampleLoading ? (
+                  <p className="muted">加载样例行…</p>
+                ) : sampleErr ? (
+                  <p className="note" role="alert">
+                    {sampleErr}
+                  </p>
+                ) : sampleView.kind === "ready" ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        {sampleView.columns.map((c) => (
+                          <th key={c}>{c}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sampleView.cells.map((row, i) => (
+                        <tr key={i}>
+                          {row.map((cell, j) => (
+                            <td key={j}>{cell}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <p className="muted">无样例行。</p>
+                )}
+              </>
+            ) : (
+              <p className="muted">选择左侧主题查看指标与样例。</p>
+            )}
           </div>
         </div>
       ) : null}

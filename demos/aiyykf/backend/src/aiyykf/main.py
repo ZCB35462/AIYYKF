@@ -140,6 +140,10 @@ def create_app(
     app.include_router(build_mcp_router(store, audit_log))
     app.include_router(build_admin_config_router(store, audit_log, release_service))
     app.include_router(build_admin_settings_router(store, audit_log, runtime_config))
+    # P6-A：后台企业主题/指标只读视图（复用 admin 鉴权链，数据直读 SUBJECTS）
+    from .api.admin_enterprise import build_admin_enterprise_router
+
+    app.include_router(build_admin_enterprise_router(store, audit_log))
     app.include_router(
         build_feedback_router(store, audit_log, feedback_service, preference_service)
     )
