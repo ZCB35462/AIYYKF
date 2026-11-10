@@ -108,4 +108,4 @@ read_scopes:
 
 ---
 
-> 来源溯源（只读引用）：zsk/信息安全/023_密码安全管理规范.md｜源版本 v2.2｜源 SHA256 f2896800dbd10ec8f0dc26b16c4452730d9ce55ba4901fb59883adb6f20b9d58｜裁决 ADJ-F01, ADJ-F03, ADJ-F04, ADJ-F09, ADJ-F10, ADJ-F11, ADJ-F13
+> 来源溯源（只读引用）：zsk/信息安全/023_密码安全管理规范.md｜源版本 v2.2｜源 SHA256 f2896800dbd10ec8f0dc26b16c4452730d9ce55ba4901fb59883adb6f20b9d58｜裁决 ADJ-F01, ADJ-F03, ADJ-F04, ADJ-F09, ADJ-F10, ADJ-F11, ADJ-F13, ADJ-F18

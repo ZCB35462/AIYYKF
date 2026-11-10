@@ -83,4 +83,4 @@ read_scopes:
 
 ---
 
-> 来源溯源（只读引用）：zsk/销售客户/081_报价与折扣审批权限.md｜源版本 v3.9｜源 SHA256 229dafd1ae1af27b767fe5e6aea3de6e3cc82e3adfc7b4fd32b17bb96cea6710｜裁决 ADJ-F01, ADJ-F10, ADJ-F11, ADJ-F13
+> 来源溯源（只读引用）：zsk/销售客户/081_报价与折扣审批权限.md｜源版本 v3.9｜源 SHA256 229dafd1ae1af27b767fe5e6aea3de6e3cc82e3adfc7b4fd32b17bb96cea6710｜裁决 ADJ-F01, ADJ-F10, ADJ-F11, ADJ-F13, ADJ-F17

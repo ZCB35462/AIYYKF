@@ -261,7 +261,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-013.md"
@@ -283,7 +286,8 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-014.md"
@@ -304,7 +308,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-015.md"
@@ -325,7 +332,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-016.md"
@@ -346,7 +356,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-017.md"
@@ -367,7 +380,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-018.md"
@@ -387,7 +403,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-019.md"
@@ -407,7 +426,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-020.md"
@@ -428,7 +450,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-021.md"
@@ -449,7 +474,10 @@
     "ADJ-F02",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F14",
+    "ADJ-F15",
+    "ADJ-F16"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-022.md"
@@ -472,7 +500,8 @@
     "ADJ-F09",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-023.md"
@@ -495,7 +524,8 @@
     "ADJ-F09",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-024.md"
@@ -518,7 +548,8 @@
     "ADJ-F09",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-025.md"
@@ -540,7 +571,8 @@
     "ADJ-F09",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-026.md"
@@ -562,7 +594,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-027.md"
@@ -584,7 +617,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-028.md"
@@ -606,7 +640,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-029.md"
@@ -628,7 +663,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-030.md"
@@ -650,7 +686,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-031.md"
@@ -672,7 +709,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-032.md"
@@ -694,7 +732,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-033.md"
@@ -716,7 +755,8 @@
     "ADJ-F04",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F18"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-034.md"
@@ -736,7 +776,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F20"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-035.md"
@@ -756,7 +797,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F20"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-036.md"
@@ -776,7 +818,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F20"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-037.md"
@@ -796,7 +839,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F20"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-038.md"
@@ -816,7 +860,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F20"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-039.md"
@@ -835,7 +880,8 @@
    "adjudications": [
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F20"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-040.md"
@@ -1084,7 +1130,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-053.md"
@@ -1105,7 +1152,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-054.md"
@@ -1126,7 +1174,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-055.md"
@@ -1146,7 +1195,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-056.md"
@@ -1166,7 +1216,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-057.md"
@@ -1185,7 +1236,8 @@
    "adjudications": [
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-058.md"
@@ -1205,7 +1257,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-059.md"
@@ -1226,7 +1279,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F19"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-060.md"
@@ -1555,7 +1609,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-079.md"
@@ -1576,7 +1631,8 @@
     "ADJ-F06",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-080.md"
@@ -1597,7 +1653,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-081.md"
@@ -1618,7 +1675,8 @@
     "ADJ-F06",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-082.md"
@@ -1639,7 +1697,8 @@
     "ADJ-F05",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-083.md"
@@ -1660,7 +1719,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-084.md"
@@ -1681,7 +1741,8 @@
     "ADJ-F06",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-085.md"
@@ -1701,7 +1762,8 @@
     "ADJ-F01",
     "ADJ-F10",
     "ADJ-F11",
-    "ADJ-F13"
+    "ADJ-F13",
+    "ADJ-F17"
    ],
    "status": "active",
    "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-086.md"
