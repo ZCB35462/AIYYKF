@@ -300,6 +300,9 @@ def _run_data(
             "unit": result.get("unit"),
             "period": result.get("period"),
             "rows": result.get("rows"),
+            # P5-C：中文展示标签（新增键，不破坏现有字段）
+            "labels": result.get("labels"),
+            "subject_name": result.get("subject_name"),
         },
         "limitations": [str(x) for x in (result.get("limitations") or ())],
     }
@@ -413,8 +416,9 @@ def answer(
         if _block_ok(data_block):
             totals = (data_block.get("facts") or {}).get("totals") or {}
             unit = (data_block.get("facts") or {}).get("unit") or {}
+            labels = (data_block.get("facts") or {}).get("labels") or {}
             rendered = "、".join(
-                f"{mid}={val if val is not None else '缺失'}({unit.get(mid, '')})"
+                f"{labels.get(mid, mid)}={val if val is not None else '缺失'}({unit.get(mid, '')})"
                 for mid, val in totals.items()
             )
             parts.append(f"数据侧（{data_block['status']}）：{rendered or '无合计'}")

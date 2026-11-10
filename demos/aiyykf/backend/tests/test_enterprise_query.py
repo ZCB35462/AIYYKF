@@ -445,3 +445,36 @@ def test_authoritative_caveat_surfaces_for_non_authoritative_tables() -> None:
         pytest.skip("演示数据集未生成（NOT RUN）")
     out = query("invoice_recon", ["recon_diff"], {"start": "2026-01-01", "end": "2026-02-01"}, csv_dir=DEMO_DIR)
     assert any("不可作权威对账来源" in x for x in out["limitations"])
+
+
+# ---------------------------------------------------------------------------
+# P5-C：中文标签（主题 name / 指标 label）——不改 id/聚合口径/数值
+# ---------------------------------------------------------------------------
+
+
+def _has_cjk(text: str) -> bool:
+    return any("\u4e00" <= ch <= "\u9fff" for ch in str(text))
+
+
+def test_all_subjects_and_metrics_have_chinese_labels() -> None:
+    """覆盖率：16/16 主题有中文 name；96/96 指标有非空中文 label。"""
+    assert len(SUBJECTS) == 16
+    total = 0
+    for sid, spec in SUBJECTS.items():
+        assert spec.name and _has_cjk(spec.name), (sid, spec.name)
+        for mid, metric in spec.metrics.items():
+            total += 1
+            assert metric.label and _has_cjk(metric.label), (sid, mid, metric.label)
+    assert total == 96
+
+
+def test_query_result_exposes_labels_and_subject_name(tmp_path: Path) -> None:
+    """查询结果新增 label/name 字段（不破坏现有键）。"""
+    db = load_csv_dir(_write_csvs(tmp_path / "csv"), tmp_path / "ent.sqlite")
+    out = query("sales_received", ["received_amount"], PERIOD, db_path=db)
+    spec = SUBJECTS["sales_received"]
+    assert out["subject_name"] == spec.name
+    assert out["labels"]["received_amount"] == spec.metrics["received_amount"].label
+    # 现有键不动（id/口径/数值不改）——数值仍与独立 oracle 一致
+    assert out["totals"]["received_amount"] == _oracle_recv(PERIOD["start"], PERIOD["end"])["received_amount"]
+    assert out["unit"] == {"received_amount": "cent"}

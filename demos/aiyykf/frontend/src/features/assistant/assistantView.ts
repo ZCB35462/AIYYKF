@@ -120,15 +120,23 @@ export interface AssistantView {
   clarificationNote: string;
 }
 
-/** rows(label/value) → 柱状图；形状不符退回 null（页面落表格）。 */
-export function rowsToChart(rows: unknown, unit?: string): ChartSpec | null {
+/** rows(label/value) → 柱状图；形状不符退回 null（页面落表格）。
+ *  P5-C：轴标签优先用中文 label，无 label 回落原始 id。 */
+export function rowsToChart(
+  rows: unknown,
+  unit?: string,
+  labels?: Record<string, string>
+): ChartSpec | null {
   if (!Array.isArray(rows) || rows.length < 2) return null;
   const items = rows as Array<Record<string, unknown>>;
   const okShape = items.every(
     (r) => r && typeof r === "object" && typeof r.label === "string"
   );
   if (!okShape) return null;
-  const categories = items.map((r) => sanitizeText(String(r.label)));
+  const categories = items.map((r) => {
+    const raw = String(r.label);
+    return sanitizeText((labels && labels[raw]) || raw);
+  });
   const data = items.map((r) => {
     const v = Number(r.value);
     return r.value === null || r.value === undefined || !Number.isFinite(v)
@@ -146,13 +154,16 @@ export function rowsToChart(rows: unknown, unit?: string): ChartSpec | null {
   } as unknown as ChartSpec;
 }
 
-/** 行 → 表格显示行（逐格清洗；缺失 → —）。 */
-function rowsToTable(rows: unknown): Array<Record<string, string>> {
+/** 行 → 表格显示行（逐格清洗；缺失 → —；列名优先中文 label）。 */
+function rowsToTable(
+  rows: unknown,
+  labels?: Record<string, string>
+): Array<Record<string, string>> {
   if (!Array.isArray(rows)) return [];
   return (rows as Array<Record<string, unknown>>).map((r) => {
     const out: Record<string, string> = {};
     for (const [k, v] of Object.entries(r || {})) {
-      out[sanitizeText(k)] =
+      out[sanitizeText((labels && labels[k]) || k)] =
         v === null || v === undefined ? UNDEFINED_DISPLAY : sanitizeText(v);
     }
     return out;
@@ -184,10 +195,15 @@ function buildDataBlock(raw: unknown): DataBlockView | null {
       : b.unit && typeof b.unit === "object"
         ? (b.unit as Record<string, string>)
         : {};
+  const labels =
+    facts.labels && typeof facts.labels === "object"
+      ? (facts.labels as Record<string, string>)
+      : {};
   const metrics: MetricView[] = ok
     ? Object.entries(totals).map(([mid, v]) => ({
         metric_id: sanitizeText(mid),
-        label: sanitizeText(mid),
+        // P5-C：优先中文 label，无 label 回落 id
+        label: sanitizeText(labels[mid] || mid),
         value: v === null || v === undefined ? null : Number(v),
         display: displayValue(v, unitMap[mid]),
       }))
@@ -199,8 +215,8 @@ function buildDataBlock(raw: unknown): DataBlockView | null {
     status: blockStatus(raw),
     metrics,
     period: periodText(facts.period ?? b.period),
-    chart: ok ? rowsToChart(rowsRaw, firstUnit) : null,
-    rows: rowsToTable(rowsRaw),
+    chart: ok ? rowsToChart(rowsRaw, firstUnit, labels) : null,
+    rows: rowsToTable(rowsRaw, labels),
     hasRows: Array.isArray(rowsRaw) && (rowsRaw as unknown[]).length > 0,
     limitations: strList(b.limitations),
   };

@@ -63,6 +63,12 @@ class MetricSpec:
     # 时间粒度：date=ISO 日期/时间（严格左闭右开）；month/year=标签粒度
     # （按触达整月/整年计入）；none=快照指标，不按期间过滤
     time_kind: str = "date"
+    # P5-C：中文展示名（label）。缺省回落 name —— 不改 id/聚合口径/数值。
+    label: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.label:
+            object.__setattr__(self, "label", self.name)
 
 
 @dataclass(frozen=True)
@@ -574,6 +580,9 @@ def query(
         "rows": rows,
         "totals": totals,
         "unit": {m.id: m.unit for m in mspecs},
+        # P5-C：中文展示标签（新增字段，不破坏现有键）
+        "labels": {m.id: m.label for m in mspecs},
+        "subject_name": spec.name,
         "period": {"start": start, "end": end, "tz": TZ_NAME},
         "limitations": limitations,
         "source": {
