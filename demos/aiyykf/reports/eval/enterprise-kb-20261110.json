@@ -1,7 +1,7 @@
 {
  "suite": "kb",
  "suite_id": "enterprise-kb-v1",
- "generated_at": "2026-11-10T19:31:06",
+ "generated_at": "2026-11-10T20:21:04",
  "bank_file": "enterprise_kb_cases.json",
  "bank_generated_at": "2026-11-10",
  "environment": {
@@ -15,7 +15,7 @@
   "fail": 0
  },
  "score": 1.0,
- "duration_s": 16.26,
+ "duration_s": 14.382,
  "results": [
   {
    "case_id": "kb-adm-035-clause",
