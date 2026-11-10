@@ -74,6 +74,9 @@ _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
 #      补吗），会把 coverage 分母稀释到 0.14 而误拒域内问题。与语料零共享
 #      的问题（食堂菜单/天气/电影：0 命中）仍被 1–3 拒答；rag 保留集/拒答题
 #      不走本门禁（拒答由个人事实/写操作等独立路由负责，见 eval_suites）。
+#   5. (P5-E 2026-11-10) 证据只计内容词（_GATE_WEAK_WORDS 弱词剔除）；
+#      规则 1 不再独立放行单词偶合（须 matched≥2）——kb-noanswer-001 的
+#      rank-5 单词「旅游」coverage 0.5 即此类偶合，跨域顶答实测 5 条。
 _RELEVANCE_FLOOR = 0.3
 _MIN_MATCHED_GRAMS = 2
 _TOPICAL_MIN_REPEATS = 3
@@ -92,6 +95,88 @@ _NO_ANSWER_TEXT = (
     "无法在不编造的前提下作答。请补充更具体的制度关键词"
     "（如请假类型、审批人、材料要求），或改问已发布的制度条文。"
 )
+
+
+#: P5-E（2026-11-10）：D-03 弱词表 —— 通用词与对话脚手架不构成「域内证据」。
+#: kb-noanswer 评测实测：年度旅游/健身房/停车位/宠物/年会节目等语料外问题
+#: 被「年度/时间/开放/可以」等弱词跨域命中后过了相关性门，顶答不相关文档。
+_GATE_WEAK_WORDS = frozenset(
+    {
+        "年度", "情况", "多少", "怎么", "如何", "推荐", "介绍", "管理", "公司", "员工",
+        "时间", "开放", "分配", "带入", "报名", "截止", "时候", "哪里", "几点", "可以",
+        "什么", "哪个", "是否", "一下", "这个", "那个", "请问", "还是", "以及", "对于",
+        "为什", "是什", "哪些", "怎样", "应该", "制度", "政策", "咨询", "进行", "使用",
+        "相关", "要求", "规定", "需要", "阅读", "权限", "文档", "范围", "办公室",
+        "有什么", "是什么",
+    }
+)
+
+
+def _gate_bigrams(question: str) -> set[str]:
+    """D-03 证据词：问句**去掉弱词后**的大段。
+
+    弱词整体剔除（含跨弱词接缝大段，如「公司年度」的「司年」）——
+    匹配证据只认内容词；要求至少命中 1 个内容词才判域内（见门禁规则）。
+    口语简称仍是内容词（rag-dev-017「漏卡」对正文「漏打卡/补卡」继续有效）。
+    """
+    text = question
+    for w in sorted(_GATE_WEAK_WORDS, key=len, reverse=True):
+        text = text.replace(w, " ")
+    out: set[str] = set()
+    for run in _CJK_RUN_RE.findall(text):
+        for i in range(len(run) - 1):
+            out.add(run[i : i + 2])
+    return out
+
+
+#: P5-E（2026-11-10）：问句「点名制度」检测 —— 书名号/ZSK 编号/标题关键词。
+_TITLE_MARK_RE = re.compile(r"《([^》]{2,})》")
+_ZSK_ID_RE = re.compile(r"ZSK-[A-Z]{2,4}-\d{3}")
+_DOC_SUFFIXES = (
+    "管理办法", "管理规定", "管理细则", "管理规范", "管理规则", "管理流程", "管理制度",
+    "实施细则", "实施方案", "操作规程", "操作手册", "审批流程", "审批权限", "使用规定",
+    "使用规范", "使用管理细则", "制度", "规范", "流程", "细则", "规定", "指引", "标准",
+    "方案", "预案", "手册", "政策", "约定", "矩阵", "清单", "目标", "策略", "体系",
+    "机制", "规则", "模板", "纪要", "计划", "发展", "设计", "培训",
+)
+
+
+def _title_cores(title: str) -> list[str]:
+    cores = [title]
+    for suf in sorted(_DOC_SUFFIXES, key=len, reverse=True):
+        if title.endswith(suf) and len(title) - len(suf) >= 4:
+            cores.append(title[: -len(suf)])
+            break
+    return cores
+
+
+def _named_docs(question: str, docs: list[DocumentMeta]) -> list[DocumentMeta]:
+    """问句点名的文档（标题关键词或 ZSK-* 编号）。"""
+    named: list[DocumentMeta] = []
+    for d in docs:
+        if (d.doc_id and d.doc_id in question) or (d.title and d.title in question):
+            named.append(d)
+            continue
+        for core in _title_cores(d.title or ""):
+            if len(core) >= 4 and core in question:
+                named.append(d)
+                break
+    return named
+
+
+def _unresolved_doc_refs(question: str, docs: list[DocumentMeta]) -> list[str]:
+    """问句里点名但语料中不存在的制度引用（书名号/编号）。"""
+    known_titles = {d.title for d in docs if d.title}
+    known_ids = {d.doc_id for d in docs if d.doc_id}
+    unresolved: list[str] = []
+    for m in _TITLE_MARK_RE.finditer(question):
+        name = m.group(1).strip().strip("。．.、，,")
+        if name and name not in known_titles and not any(name in t or t in name for t in known_titles):
+            unresolved.append(name)
+    for m in _ZSK_ID_RE.finditer(question):
+        if m.group(0) not in known_ids:
+            unresolved.append(m.group(0))
+    return unresolved
 
 
 def _question_bigrams(question: str) -> set[str]:
@@ -364,7 +449,63 @@ def answer_policy_question(
             "dependencies": [],
         }
 
-    visible = _visible_docs(load_corpus(corpus_dir), ctx)
+    all_docs = load_corpus(corpus_dir)
+    visible = _visible_docs(all_docs, ctx)
+    # P5-E A：问句**点名制度**的精确路由 —— 点名的文档不可读时明确拒绝，
+    # **绝不用词相近的可见文档顶答**（顶答=给出错误依据，比不答更糟）。
+    # 拒绝文案不含标题/编号（标题是用户自己说的也不回显成档名），无泄漏。
+    named = _named_docs(q, all_docs)
+    if named:
+        visible_ids = {d.doc_id for d in visible}
+        if any(d.doc_id not in visible_ids for d in named):
+            return {
+                "answer": (
+                    "您提到的制度不在当前身份的可阅读范围内（无权阅读），"
+                    "无法在不越权的前提下引用其内容作答。"
+                    "请通过有权限的渠道查阅，或联系权限管理员申请文档读取范围。"
+                ),
+                "citations": [],
+                "retrieved": [],
+                "mode": "no_access",
+                "refusal_reason": "no_access",
+                "refusal_detail": {
+                    "hint": "点名制度存在但当前身份不可读 —— 拒绝而不是用相近文档顶答",
+                    "named_count": len(named),
+                },
+                "context_manifest": [],
+                "dependencies": [],
+                "version_context": {
+                    "resolved_as_of": _resolve_as_of(as_of).isoformat(),
+                    "used_versions": [],
+                    "stale_refs": [],
+                    "transition_notes": [],
+                },
+            }
+    else:
+        unresolved = _unresolved_doc_refs(q, all_docs)
+        if unresolved:
+            return {
+                "answer": (
+                    "制度库中未找到您提到的制度（不存在或编号无法识别），"
+                    "无法在不编造的前提下作答。请核对制度名称/编号后重试。"
+                ),
+                "citations": [],
+                "retrieved": [],
+                "mode": "not_found",
+                "refusal_reason": "not_found",
+                "refusal_detail": {
+                    "hint": "点名制度在语料中不存在 —— 明确 not_found，不猜测相近文档",
+                    "unresolved_count": len(unresolved),
+                },
+                "context_manifest": [],
+                "dependencies": [],
+                "version_context": {
+                    "resolved_as_of": _resolve_as_of(as_of).isoformat(),
+                    "used_versions": [],
+                    "stale_refs": [],
+                    "transition_notes": [],
+                },
+            }
     # K01：默认拒绝 —— 先鉴权再检索。无授权文档时不检索、不作答，
     # 也不暴露任何文档的标题/存在性（拒绝响应里没有任何文档信息）。
     if ctx is not None and not visible:
@@ -616,7 +757,7 @@ def answer_policy_question(
     # 不是**相关性**判断。「我的年假还剩几天」在制度库里本来就检索不到，
     # 先判相关性就会误报成 no_answer，而不是「这要去人事系统查」。
     # 弱命中保留在 retrieved 里，让拒答保持**可审计**。
-    grams = _question_bigrams(q)
+    grams = _gate_bigrams(q)
     if grams:
         def _hit_relevance(text: str) -> tuple[float, int, int]:
             matched = [g for g in grams if g in text]
@@ -629,13 +770,17 @@ def answer_policy_question(
             )
 
         relevance = [_hit_relevance(h.text) for h in hits]
+        # P5-E B：证据只计**内容词**（弱词已从 grams 剔除）。
+        # 规则 1 收紧为 coverage≥0.3 且 matched≥2 —— 单词偶合不再独立过门
+        # （kb-noanswer-001：rank-5 单词「旅游」coverage 0.5，纯偶合）。
         passes = any(
-            cov >= _RELEVANCE_FLOOR
+            (cov >= _RELEVANCE_FLOOR and matched >= _MIN_MATCHED_GRAMS)
             or matched >= _MIN_MATCHED_GRAMS
             or repeat >= _TOPICAL_MIN_REPEATS
             for cov, matched, repeat in relevance
         )
-        # 规则 4：最佳命中至少共享一个实义大段 —— 域内口语化问句的最低门槛
+        # 规则 4：最佳命中至少共享一个**内容**词 —— 域内口语化问句的最低门槛
+        # （rag-dev-017「漏卡」对正文「漏打卡/补卡」继续有效）。
         best_hit_matched = relevance[0][1] if relevance else 0
         if not passes and best_hit_matched >= _BEST_HIT_MIN_MATCHED:
             passes = True

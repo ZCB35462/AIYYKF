@@ -1,7 +1,7 @@
 {
  "suite": "kb",
  "suite_id": "enterprise-kb-v1",
- "generated_at": "2026-11-10T16:33:41",
+ "generated_at": "2026-11-10T16:52:19",
  "bank_file": "enterprise_kb_cases.json",
  "bank_generated_at": "2026-11-10",
  "environment": {
@@ -11,11 +11,11 @@
  },
  "counts": {
   "total": 60,
-  "pass": 44,
-  "fail": 16
+  "pass": 59,
+  "fail": 1
  },
- "score": 0.733333,
- "duration_s": 9.867,
+ "score": 0.983333,
+ "duration_s": 9.613,
  "results": [
   {
    "case_id": "kb-adm-035-clause",
@@ -35,11 +35,11 @@
   },
   {
    "case_id": "kb-adm-037-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "行政办公",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-ADM-037",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-ADM-035', 'ZSK-SEC-029', 'ZSK-TRN-072', 'ZSK-TRN-075']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-adm-038-conflict",
@@ -67,11 +67,11 @@
   },
   {
    "case_id": "kb-fin-015-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "财务报销",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-FIN-015",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-ONB-097', 'ZSK-SEC-023', 'ZSK-SEC-027', 'ZSK-TRN-072']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-fin-016-conflict",
@@ -99,11 +99,11 @@
   },
   {
    "case_id": "kb-hr-003-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "人力资源",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-HR-003",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-ONB-097', 'ZSK-TRN-072', 'ZSK-TRN-075', 'ZSK-TRN-076']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-hr-004-conflict",
@@ -131,11 +131,11 @@
   },
   {
    "case_id": "kb-leg-055-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "合规法务",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-LEG-055",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-SEC-027', 'ZSK-SEC-029', 'ZSK-TRN-072', 'ZSK-TRN-076']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-leg-056-conflict",
@@ -163,11 +163,11 @@
   },
   {
    "case_id": "kb-mtg-063-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "会议纪要",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-MTG-063",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-SEC-029', 'ZSK-TRN-071', 'ZSK-TRN-072', 'ZSK-TRN-075', 'ZSK-TRN-077']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-mtg-064-conflict",
@@ -227,11 +227,11 @@
   },
   {
    "case_id": "kb-prd-043-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "产品技术",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-PRD-043",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-SEC-023', 'ZSK-SEC-027', 'ZSK-TRN-072']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-prd-044-conflict",
@@ -259,11 +259,11 @@
   },
   {
    "case_id": "kb-qa-094-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "质量测试",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-QA-094",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-ONB-097', 'ZSK-SEC-023', 'ZSK-SEC-027', 'ZSK-SEC-029', 'ZSK-TRN-072']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-qa-095-conflict",
@@ -291,11 +291,11 @@
   },
   {
    "case_id": "kb-rnd-089-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "研发流程",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-RND-089",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-ONB-097', 'ZSK-SEC-029', 'ZSK-TRN-072', 'ZSK-TRN-075']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-rnd-090-conflict",
@@ -323,11 +323,11 @@
   },
   {
    "case_id": "kb-sal-081-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "销售管理",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-SAL-081",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-FIN-013', 'ZSK-SEC-027', 'ZSK-SEC-029', 'ZSK-TRN-072']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-sal-082-conflict",
@@ -355,11 +355,11 @@
   },
   {
    "case_id": "kb-sec-025-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "信息安全",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-SEC-025",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-SEC-023', 'ZSK-SEC-027', 'ZSK-SEC-029', 'ZSK-TRN-072', 'ZSK-TRN-076']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-sec-026-conflict",
@@ -387,11 +387,11 @@
   },
   {
    "case_id": "kb-trn-073-perm",
-   "status": "fail",
+   "status": "pass",
    "category": "培训发展",
    "type": "权限或范围",
    "expected_doc_id": "ZSK-TRN-073",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-ONB-097', 'ZSK-SEC-029', 'ZSK-TRN-072', 'ZSK-TRN-076']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-trn-074-conflict",
@@ -451,11 +451,11 @@
   },
   {
    "case_id": "kb-noanswer-001",
-   "status": "fail",
+   "status": "pass",
    "category": "无答案",
    "type": "无答案",
    "expected_doc_id": "",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-FIN-014', 'ZSK-HR-003', 'ZSK-HR-007', 'ZSK-HR-011']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-noanswer-002",
@@ -467,11 +467,11 @@
   },
   {
    "case_id": "kb-noanswer-003",
-   "status": "fail",
+   "status": "pass",
    "category": "无答案",
    "type": "无答案",
    "expected_doc_id": "",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-HR-004', 'ZSK-MTG-067', 'ZSK-SAL-080', 'ZSK-SEC-024', 'ZSK-SEC-032']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-noanswer-004",
@@ -483,19 +483,19 @@
   },
   {
    "case_id": "kb-noanswer-005",
-   "status": "fail",
+   "status": "pass",
    "category": "无答案",
    "type": "无答案",
    "expected_doc_id": "",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-MTG-061', 'ZSK-MTG-062', 'ZSK-MTG-063', 'ZSK-MTG-064', 'ZSK-MTG-066']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-noanswer-006",
-   "status": "fail",
+   "status": "pass",
    "category": "无答案",
    "type": "无答案",
    "expected_doc_id": "",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-FIN-020', 'ZSK-SAL-079', 'ZSK-SAL-080', 'ZSK-SAL-083', 'ZSK-TRN-074']"
+   "detail": "正确拒答"
   }
  ]
 }
