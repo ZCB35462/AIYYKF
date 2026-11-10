@@ -53,6 +53,9 @@ services:
       AIYYKF_ROOT: /app
       AIYYKF_API_HOST: 0.0.0.0
       AIYYKF_API_PORT: "8765"
+      # 演示栈默认使用企业全景知识包（100 篇 / 12 类）；需要回到 9 篇评测基线包时
+      # 显式设 AIYYKF_CORPUS_PACK=reviewed-corpus。两包互斥、绝不合并。
+      AIYYKF_CORPUS_PACK: "${AIYYKF_CORPUS_PACK:-enterprise-demo}"
       # 模型/嵌入配置：shell 或 --env-file 显式给出时优先；未设置时由 env_file（../.env）供给
       AIYYKF_MODEL_PROVIDER:
       AIYYKF_MODEL_NAME:

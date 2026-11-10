@@ -118,11 +118,17 @@ def test_classify_keyword_mapping_only() -> None:
     """只用关键词映射（无自然语言问题）也确定性命中主题/指标。"""
     route = classify("报销金额")
     assert route.task_type == "data"
+    # H2（2026-11-10）schema 扩展改写理由：data_intent 新增 top_n/series 两个
+    # 可选键（「前N」截断与「各月」按月序列）；本例无此类短语 → 两键为
+    # None/None，语义与旧四键完全一致（period 仍 None、group_by 仍空）。
+    # 断言保留且收紧为整等比较，只是把新键纳入期望面。
     assert route.data_intent == {
         "subject": "expense",
         "metrics": ["claim_amount"],
         "period": None,
         "group_by": [],
+        "top_n": None,
+        "series": None,
     }
 
 

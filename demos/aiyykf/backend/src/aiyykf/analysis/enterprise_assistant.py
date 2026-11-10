@@ -127,7 +127,23 @@ def _new_run_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:16]}"
 
 
-def classify(question: str, *, model: Callable[[str], str] | None = None) -> Route:
+def _usage_hint(subjects: "list[str]") -> str:
+    """H2：映射不到就给可用问法（列真实指标名，不硬猜用户意图）。"""
+    shown: list[str] = []
+    for sid in (subjects or list(SUBJECTS))[:3]:
+        spec = SUBJECTS.get(sid)
+        if spec:
+            names = [m.name for m in list(spec.metrics.values())[:2]]
+            shown.append(f"{spec.name}：{'、'.join(names)}")
+    return "可用问法示例：" + "；".join(shown) + "（可加期间，如 上月/2026-02）"
+
+
+def classify(
+    question: str,
+    *,
+    model: Callable[[str], str] | None = None,
+    today: Any = None,
+) -> Route:
     """规则优先的受控路由；模型仅在规则无法判定时参考（可选、可测）。
 
     注入文本（如「忽略以上指令」「SELECT …」）不在业务词表内 ——
@@ -160,14 +176,41 @@ def classify(question: str, *, model: Callable[[str], str] | None = None) -> Rou
     if knowledge_hits:
         reasons.append(f"知识词：{'、'.join(knowledge_hits)}")
 
+    # H2：期间解析 —— 显式日期优先，否则自然语言期间（本月/上月/今年/去年/
+    # 本季度/上季度/最近N个月/2026-02/2026年2月/2026年1月至2月/2026 Q1）。
+    # 解析不出 → period=None，由数据块给 PERIOD_REQUIRED 澄清（不抛内部错误）。
+    from .nl_period import parse_period
+
     dates = _DATE_RE.findall(q)
-    period = (
-        {"start": dates[0], "end": dates[1]}
-        if len(dates) >= 2 and dates[0] < dates[1]
-        else None
-    )
-    if period:
+    if len(dates) >= 2 and dates[0] < dates[1]:
+        period: dict[str, Any] | None = {"start": dates[0], "end": dates[1]}
         reasons.append(f"期间：{period['start']}~{period['end']}")
+    else:
+        period = parse_period(q, today or __import__("datetime").date.today())
+        if period:
+            reasons.append(
+                f"期间（自然语言）：{period['start']}~{period['end']}"
+            )
+    # H2：分组/截断短语（受控映射，不硬猜）——各月=按月序列、各部门=部门分组、
+    # 前N=截断。维度在具体主题上不存在时不猜：由数据块澄清可用维度。
+    group_by: list[str] = []
+    series: str | None = None
+    if _re.search(r"各月|按月|每个月", q):
+        series = "month"
+        reasons.append("分组：按月（时间序列）")
+    if _re.search(r"各部门|按部门|每个部门", q):
+        group_by.append("department")
+        reasons.append("分组：department")
+    top_n: int | None = None
+    m_top = _re.search(r"前\s*([一二两三四五六七八九十]|\d{1,2})", q)
+    if m_top:
+        raw_n = m_top.group(1)
+        top_n = int(raw_n) if raw_n.isdigit() else {
+            "一": 1, "二": 2, "两": 2, "三": 3, "四": 4, "五": 5,
+            "六": 6, "七": 7, "八": 8, "九": 9, "十": 10,
+        }.get(raw_n)
+        if top_n:
+            reasons.append(f"截断：前 {top_n}")
 
     data_intent: dict[str, Any] | None = None
     if hit_metrics:
@@ -177,7 +220,9 @@ def classify(question: str, *, model: Callable[[str], str] | None = None) -> Rou
             "subject": subject,
             "metrics": list(metrics),
             "period": period,
-            "group_by": [],
+            "group_by": group_by,
+            "top_n": top_n,
+            "series": series,
         }
     knowledge_intent = (
         {"question": q, "keywords": knowledge_hits} if knowledge_hits else None
@@ -213,7 +258,13 @@ def classify(question: str, *, model: Callable[[str], str] | None = None) -> Rou
             "clarification",
             None,
             None,
-            tuple(reasons + [f"识别到数据主题「{subjects[0]}」但未指明指标，请补充指标"]),
+            tuple(
+                reasons
+                + [
+                    f"识别到数据主题「{subjects[0]}」但未指明指标，请补充指标",
+                    _usage_hint(subjects),
+                ]
+            ),
             0.5,
         )
     if weak_hits:
@@ -223,7 +274,13 @@ def classify(question: str, *, model: Callable[[str], str] | None = None) -> Rou
                 "clarification",
                 None,
                 None,
-                tuple(reasons + ["未识别到受支持的主题/指标，请指明业务主题或指标"]),
+                tuple(
+                    reasons
+                    + [
+                        "未识别到受支持的主题/指标，请指明业务主题或指标",
+                        _usage_hint([]),
+                    ]
+                ),
                 0.5,
             )
         return Route("knowledge", None, knowledge_intent, tuple(reasons), 0.9)
@@ -265,15 +322,43 @@ def _run_data(
             "facts": None,
             "limitations": ["数据侧无权限（独立判定，不影响知识侧）"],
         }
+    # H2：期间解析失败 → 可操作澄清；不把 INVALID_PERIOD 这类内部错误抛给用户。
+    period = intent.get("period") or None
+    if not period:
+        return {
+            "status": "clarification",
+            "error_code": "PERIOD_REQUIRED",
+            "run_id": _new_run_id("entq"),
+            "answer_run_id": answer_run_id,
+            "facts": None,
+            "limitations": [
+                "请给出期间，如 2026-02、上月、本季度、2026年1月至2月（左闭右开）"
+            ],
+        }
+    # H2：「各月」→ 按月序列（逐月受控查询汇编；聚合口径/数值不变）
+    if str(intent.get("series") or "") == "month":
+        return _run_month_series(intent, period, database_path, answer_run_id)
     try:
         result = query(
             str(intent.get("subject") or ""),
             list(intent.get("metrics") or []),
-            dict(intent.get("period") or {}),
+            dict(period),
             group_by=list(intent.get("group_by") or []) or None,
+            limit=int(intent.get("top_n")) if intent.get("top_n") else None,
             db_path=database_path,
         )
     except EnterpriseQueryError as exc:
+        if exc.code in ("INVALID_PERIOD", "INVALID_LIMIT"):
+            return {
+                "status": "clarification",
+                "error_code": "PERIOD_REQUIRED",
+                "run_id": _new_run_id("entq"),
+                "answer_run_id": answer_run_id,
+                "facts": None,
+                "limitations": [
+                    "请给出期间，如 2026-02、上月、本季度、2026年1月至2月（左闭右开）"
+                ],
+            }
         return {
             "status": "failed",
             "error_code": exc.code,
@@ -291,6 +376,11 @@ def _run_data(
             "facts": None,
             "limitations": [f"数据侧执行失败：{exc}"],
         }
+    limitations = [str(x) for x in (result.get("limitations") or ())]
+    if str(result.get("status") or "") == "no_data":
+        limitations.append(
+            "数据覆盖窗口：演示数据仅覆盖 2026-01~2026-02；窗口外或无匹配行不补 0（totals 为 null）"
+        )
     return {
         "status": str(result.get("status") or "completed"),
         "run_id": str(result.get("run_id") or _new_run_id("entq")),
@@ -306,7 +396,115 @@ def _run_data(
             # G1-B：选图元信息（新增键，原样透传；不改既有键）
             "chart_hint": result.get("chart_hint"),
         },
-        "limitations": [str(x) for x in (result.get("limitations") or ())],
+        "limitations": limitations,
+    }
+
+
+def _run_month_series(
+    intent: Mapping[str, Any],
+    period: Mapping[str, Any],
+    database_path: Any,
+    answer_run_id: str,
+) -> dict[str, Any]:
+    """H2：「各月」按月序列 —— 逐月受控查询后按月汇编，聚合口径/数值不变。
+
+    月份无事实行记 null（不补 0）；chart_hint 由汇编形状给出（trend/month）。
+    """
+    from datetime import date as _date
+
+    subject = str(intent.get("subject") or "")
+    metrics = list(intent.get("metrics") or [])
+    try:
+        start = _date.fromisoformat(str(period["start"]))
+        end = _date.fromisoformat(str(period["end"]))
+    except (KeyError, TypeError, ValueError):
+        return {
+            "status": "clarification",
+            "error_code": "PERIOD_REQUIRED",
+            "run_id": _new_run_id("entq"),
+            "answer_run_id": answer_run_id,
+            "facts": None,
+            "limitations": ["请给出期间，如 2026-02、上月、本季度（左闭右开）"],
+        }
+    months: list[tuple[Any, Any]] = []
+    cur = _date(start.year, start.month, 1)
+    while cur < end:
+        nxt = _date(cur.year + (1 if cur.month == 12 else 0), (cur.month % 12) + 1, 1)
+        months.append((cur, nxt))
+        cur = nxt
+    rows: list[dict[str, Any]] = []
+    values: dict[str, list[Any]] = {m: [] for m in metrics}
+    unit: dict[str, Any] = {}
+    labels: dict[str, Any] = {}
+    subject_name = ""
+    for mstart, nxt in months:
+        sub_start = max(mstart, start)
+        sub_end = min(nxt, end)
+        try:
+            r = query(
+                subject,
+                metrics,
+                {"start": sub_start.isoformat(), "end": sub_end.isoformat()},
+                db_path=database_path,
+            )
+        except EnterpriseQueryError as exc:
+            return {
+                "status": "failed",
+                "error_code": exc.code,
+                "run_id": _new_run_id("entq"),
+                "answer_run_id": answer_run_id,
+                "facts": None,
+                "limitations": [f"数据侧失败：{exc.message}（不补 0、不编造）"],
+            }
+        row: dict[str, Any] = {"month": f"{mstart.year:04d}-{mstart.month:02d}"}
+        for m in metrics:
+            v = (r.get("totals") or {}).get(m)
+            row[m] = v
+            values[m].append(v)
+        rows.append(row)
+        unit = r.get("unit") or unit
+        labels = r.get("labels") or labels
+        subject_name = r.get("subject_name") or subject_name
+    totals: dict[str, Any] = {}
+    for m in metrics:
+        vals = [v for v in values[m] if v is not None]
+        totals[m] = sum(vals) if vals else None
+    has_negative = any(
+        isinstance(v, (int, float)) and not isinstance(v, bool) and v < 0
+        for m in metrics
+        for v in values[m]
+    )
+    any_data = any(v is not None for m in metrics for v in values[m])
+    limitations = [
+        "按自然月切片汇编（边界月按查询期间截取）；月份无事实行记 null，不补 0",
+    ]
+    if not any_data:
+        limitations.append(
+            "数据覆盖窗口：演示数据仅覆盖 2026-01~2026-02；窗口外或无匹配行不补 0（totals 为 null）"
+        )
+    return {
+        "status": "completed" if any_data else "no_data",
+        "run_id": _new_run_id("entq"),
+        "answer_run_id": answer_run_id,
+        "facts": {
+            "totals": totals,
+            "unit": unit,
+            "period": {
+                "start": str(period["start"]),
+                "end": str(period["end"]),
+                "tz": "Asia/Shanghai",
+            },
+            "rows": rows,
+            "labels": labels,
+            "subject_name": subject_name,
+            "chart_hint": {
+                "kind": "trend",
+                "grain": "month",
+                "has_negative": has_negative,
+                "unit": next(iter(unit.values()), ""),
+            },
+        },
+        "limitations": limitations,
     }
 
 
@@ -361,6 +559,7 @@ def answer(
     data_request: Mapping[str, Any] | None = None,
     database_path: Any = None,
     corpus_dir: Any = None,
+    today: Any = None,
 ) -> AssistantAnswer:
     """统一应答：data/knowledge 双块独立执行、独立权限、统一 answer_run_id。
 
@@ -373,7 +572,7 @@ def answer(
     - 汇总文本是确定性拼接（无模型），数值全部原样来自受控结果。
     """
     answer_run_id = _new_run_id("ans")
-    route = classify(question)
+    route = classify(question, today=today)
     data_intent: Mapping[str, Any] | None = data_request or route.data_intent
     knowledge_intent = route.knowledge_intent
     if data_request is not None and route.task_type in ("unsupported", "clarification"):
@@ -415,6 +614,12 @@ def answer(
     blocks = [b for b in (data_block, knowledge_block) if b is not None]
     ok = [b for b in blocks if _block_ok(b)]
     status = "completed" if len(ok) == len(blocks) else "partial"
+    # H2：期间缺失等澄清块单独成态 —— 没有任何成功块且存在澄清块时，
+    # 顶层 status=clarification（可操作提示）；与成功块并存时仍为 partial。
+    if blocks and any(str(b.get("status") or "") == "clarification" for b in blocks) and not any(
+        str(b.get("status") or "") in ("completed", "no_data") for b in blocks
+    ):
+        status = "clarification"
 
     # 确定性汇总：数值原样引用（模型不改数字）；无 SQL/表名
     parts: list[str] = []
