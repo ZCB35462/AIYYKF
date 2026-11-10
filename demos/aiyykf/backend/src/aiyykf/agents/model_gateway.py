@@ -86,6 +86,8 @@ class ModelGateway:
         max_output_tokens: int | None = None,
         offline: bool = False,
         test_double: bool = False,
+        temperature: float | None = 0.0,
+        seed: int | None = None,
     ) -> None:
         self.api_key = api_key or os.environ.get("AIYYKF_MODEL_API_KEY")
         self.base_url = (base_url or os.environ.get("AIYYKF_MODEL_BASE_URL") or "").rstrip(
@@ -113,6 +115,20 @@ class ModelGateway:
         # 是显式标注的替身，两者都不触网。
         self.offline = bool(offline)
         self._test_double = bool(test_double)
+        # 确定性采样：temperature 默认 0 —— 模型工具选择不再靠采样
+        # （holdout-002/rag-dev-017/rag-dev-009 同根因）。seed 可选；
+        # 显式传 None = 不发该字段（兼容不支持该参数的端点）。
+        self.temperature = temperature
+        self.seed = seed
+
+    def _sampling_params(self) -> dict[str, Any]:
+        """请求载荷里的采样控制字段；None 的字段不发送（向后兼容）。"""
+        out: dict[str, Any] = {}
+        if self.temperature is not None:
+            out["temperature"] = self.temperature
+        if self.seed is not None:
+            out["seed"] = self.seed
+        return out
 
     def force_offline(self) -> None:
         """显式 use_real_model=False → 强制离线：环境/配置里有密钥也不联网。"""
@@ -239,6 +255,7 @@ class ModelGateway:
         if not self.base_url:
             self.base_url = "https://api.openai.com/v1"
         payload: dict[str, Any] = {
+            **self._sampling_params(),
             "model": self.model,
             "messages": messages,
             "stream": True,
@@ -347,6 +364,7 @@ class ModelGateway:
         if not self.base_url:
             self.base_url = "https://api.openai.com/v1"
         payload: dict[str, Any] = {
+            **self._sampling_params(),
             "model": self.model,
             "messages": messages,
         }

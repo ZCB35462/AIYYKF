@@ -730,7 +730,8 @@ def make_real_invoke(
         if _emb_store is not None:
             _emb_store.close()
     _emb_provider = get_embedding_provider(settings=_emb_settings)
-    _gw_kwargs = gateway_kwargs or {}
+    # 评测与线上一致：默认 temperature=0（确定性）；调用方显式给值（含 None）则透传覆盖。
+    _gw_kwargs: dict[str, Any] = {"temperature": 0.0, **(gateway_kwargs or {})}
 
     def _ctx() -> RequestContext:
         return RequestContext(

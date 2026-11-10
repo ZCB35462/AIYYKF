@@ -29,4 +29,6 @@ def get_model_gateway(request: Request) -> ModelGateway:
     from ..core.runtime_config import resolve_model_settings
 
     settings = resolve_model_settings(getattr(request.app.state, "runtime_config", None))
-    return ModelGateway(**settings.as_gateway_kwargs())
+    # 确定性采样与评测同默认：temperature=0（工具选择不靠采样）；
+    # seed 留给显式配置 —— 线上入口不接受请求级覆盖。
+    return ModelGateway(**settings.as_gateway_kwargs(), temperature=0.0)
