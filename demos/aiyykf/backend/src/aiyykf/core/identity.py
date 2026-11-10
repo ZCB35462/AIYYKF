@@ -57,12 +57,25 @@ def authorize(identity: Identity, capability: str, *, resource: str | None = Non
 #: 演示账号必须有**显式**授权 —— 既不静默失权，也不重开「空范围=全库」。
 #: 词表见 knowledge/corpus.py 的 READ_SCOPE_VOCABULARY；`*` 是显式全库授权。
 #: 映射变化必须显式修改这里与 tests/test_m0_knowledge_scope.py 的冻结记录。
+#:
+#: P3-A（2026-11-10，按 reports/enterprise-p0/doc-permissions.md）：
+#: 演示账号**显式授予新 scope 且不再使用 `*`** —— tech/legal/security 进入
+#: 词表后，原 `*` 账号改为九词显式枚举（广度不变：`*` 与全词表枚举在
+#: allowed_documents 等价，因为无 read_scopes 的文档两者都不可读；枚举的
+#: 优势是可审计、且未知 scope 默认拒绝而非随 `*` 放行）。ops_east/ops_west
+#: 保持 employee+ops —— 区域运营无 tech/legal/security 需求，权限分化可见。
 DEMO_DOC_SCOPES: dict[str, frozenset[str]] = {
     "ops_east": frozenset({"employee", "ops"}),
     "ops_west": frozenset({"employee", "ops"}),
-    "content_editor": frozenset({"*"}),
-    "technical_reviewer": frozenset({"*"}),
-    "permission_admin": frozenset({"*"}),
+    "content_editor": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
+    "technical_reviewer": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
+    "permission_admin": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
 }
 
 #: K01 一次性授权迁移的 app_meta 标记键（迁移只做一次）。

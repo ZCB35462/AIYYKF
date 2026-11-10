@@ -39,15 +39,36 @@ CORPUS_DIR = Path(__file__).resolve().parents[2] / "assets" / "reviewed-corpus"
 # 冻结记录：词表与演示账号映射。变化必须显式改这里 —— 不许顺手扩权。
 # ---------------------------------------------------------------------------
 
+# P3-A（2026-11-10）冻结记录更新，改写理由（断言保留，语义显式改写）：
+# * 词表扩 tech/legal/security —— 企业包（assets/enterprise-demo）的工程/法务/
+#   安全文档需要与 employee 全员层分离的可读范围（reports/enterprise-p0/
+#   doc-permissions.md 评审结论）。冻结记录是「显式改」而非「顺手扩」。
+# * 演示账号原 `*` 改为九词显式枚举（P3-A 红线：禁止 *）。广度不变：
+#   `*` 与全词表枚举在 allowed_documents 等价（无 read_scopes 的文档两者都
+#   不可读），枚举可审计且未知 scope fail-closed。
 FROZEN_READ_SCOPES = frozenset(
+    {
+        "employee", "manager", "hr", "ops", "finance", "warehouse",
+        "tech", "legal", "security",
+    }
+)
+#: reviewed-corpus 实际使用的 scope 子集（历史 6 词）——企业包新词不得渗入
+#: 旧语料，旧语料也不得漂移出新词。
+FROZEN_USED_SCOPES = frozenset(
     {"employee", "manager", "hr", "ops", "finance", "warehouse"}
 )
 FROZEN_DEMO_DOC_SCOPES = {
     "ops_east": frozenset({"employee", "ops"}),
     "ops_west": frozenset({"employee", "ops"}),
-    "content_editor": frozenset({"*"}),
-    "technical_reviewer": frozenset({"*"}),
-    "permission_admin": frozenset({"*"}),
+    "content_editor": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
+    "technical_reviewer": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
+    "permission_admin": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
 }
 
 LEAVE_QUESTION = "请病假连续两天需要什么材料？"
@@ -76,8 +97,13 @@ def _ctx(doc_scopes: set[str] | frozenset[str], user_id: str = "u-k01") -> Reque
 def test_corpus_read_scopes_vocabulary_is_frozen() -> None:
     docs = load_corpus(CORPUS_DIR)
     used = {s for d in docs for s in d.read_scopes}
-    assert used == FROZEN_READ_SCOPES, "read_scopes 词表已漂移 —— 显式改冻结记录"
+    # P3-A 改写理由（原断言 used == 词表整体，在 9 词下不可能成立——旧语料
+    # 不使用新词，这正是期望行为）：拆成「使用集冻结」+「词表整体冻结」两半：
+    # 旧语料的实际使用集必须仍是历史 6 词（防旧语料漂移/新词渗入），
+    # 产品词表整体 == 9 词冻结记录（防顺手扩权）。
+    assert used == FROZEN_USED_SCOPES, "reviewed-corpus 的 scope 使用集已漂移 —— 显式改冻结记录"
     assert READ_SCOPE_VOCABULARY == FROZEN_READ_SCOPES
+    assert FROZEN_USED_SCOPES <= READ_SCOPE_VOCABULARY
     for d in docs:
         assert d.read_scopes, f"{d.doc_id} 必须声明 read_scopes（缺 scope 默认拒绝）"
         assert set(d.read_scopes) <= READ_SCOPE_VOCABULARY

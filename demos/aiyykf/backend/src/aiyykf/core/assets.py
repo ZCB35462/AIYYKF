@@ -132,8 +132,15 @@ def catalog_path(name: str = "metrics-v1.yaml") -> Path:
 
 
 def corpus_dir() -> Path:
-    """Path to the reviewed corpus directory."""
-    return resolve_asset_dir("reviewed-corpus")
+    """Path to the active corpus directory.
+
+    P3-A：只做委派 —— 语料包二选一（AIYYKF_CORPUS_PACK）由
+    knowledge.corpus.resolve_corpus_dir() 裁定；路径解析逻辑（resolve_asset_dir）
+    仍全部在本模块，此处不复制。
+    """
+    from ..knowledge.corpus import resolve_corpus_dir
+
+    return resolve_corpus_dir()
 
 
 def eval_root() -> Path:

@@ -35,8 +35,24 @@ REQUIRED_FIELDS: tuple[str, ...] = (
 #: K01 冻结：语料 read_scopes 词表。语料文档只允许声明这些可读范围，
 #: 演示账号的授权映射也从这套词表取值（`*` 是显式全库授权）。
 #: 词表变化必须显式修改这里与 tests/test_m0_knowledge_scope.py 的冻结记录。
+#:
+#: P3-A（2026-11-10）：按 reports/enterprise-p0/doc-permissions.md 评审扩入
+#: tech/legal/security 三个职能 scope —— 企业包（assets/enterprise-demo）的
+#: 产品技术/研发流程/质量测试、合规法务、信息安全文档需要与 employee 全员层
+#: 分离的可读范围；现有 6 词无法表达「工程/法务/安全」职能，之前只能把
+#: 敏感内容降级给全员或锁死不给读。空 doc_scopes 的默认拒绝语义不变。
 READ_SCOPE_VOCABULARY: frozenset[str] = frozenset(
-    {"employee", "manager", "hr", "ops", "finance", "warehouse"}
+    {
+        "employee",
+        "manager",
+        "hr",
+        "ops",
+        "finance",
+        "warehouse",
+        "tech",
+        "legal",
+        "security",
+    }
 )
 
 #: 显式全库授权标记 —— K01 起只有它能读全库；空 doc_scopes 一律默认拒绝。
@@ -162,6 +178,53 @@ def allowed_documents(ctx: Any, docs: list[DocumentMeta]) -> list[DocumentMeta]:
     return [d for d in docs if set(d.read_scopes) & scopes]
 
 
+def enterprise_demo_dir() -> Path:
+    """P3-A 企业知识包目录（assets/enterprise-demo/docs）。
+
+    只做路径解析，不加载 —— 加载统一走 load_corpus，校验同一套门禁。
+    """
+    from ..core.assets import asset_root
+
+    return asset_root() / "enterprise-demo" / "docs"
+
+
+def resolve_corpus_dir() -> Path:
+    """语料包二选一（settings/env：``AIYYKF_CORPUS_PACK``）。
+
+    * 未设置 / 空 —— 默认 reviewed-corpus，**行为与历史完全一致**（同一
+      resolve_asset_dir("reviewed-corpus") 解析，一个字节不变）；
+    * ``reviewed-corpus`` / ``enterprise-demo`` —— 显式选择，目录必须存在；
+    * 未知取值或目录缺失 —— **明确报错**，绝不静默回落：静默回落会让
+      调用方以为在测企业包，实际跑的还是旧语料。
+
+    **绝不合并两包**：两包可能携带同主题冲突版本（P0-A 已审计 13 类冲突），
+    同时加载会把裁决过的唯一口径重新搅成多版本并存。切换是整包二选一。
+    """
+    import os
+
+    from ..core.assets import resolve_asset_dir
+
+    raw = os.environ.get("AIYYKF_CORPUS_PACK")
+    pack = (raw or "").strip()
+    if not pack:
+        # 默认路径：与历史 corpus_dir() 同一解析，不做存在性检查（保持
+        # 「返回最可能路径，由 load_corpus 报 file not found」的既有契约）。
+        return resolve_asset_dir("reviewed-corpus")
+    if pack == "reviewed-corpus":
+        target = resolve_asset_dir("reviewed-corpus")
+    elif pack == "enterprise-demo":
+        target = enterprise_demo_dir()
+    else:
+        raise CorpusError(
+            f"unknown AIYYKF_CORPUS_PACK={pack!r}; expected 'reviewed-corpus' or 'enterprise-demo'"
+        )
+    if not target.is_dir():
+        raise CorpusError(
+            f"AIYYKF_CORPUS_PACK={pack!r} selected but directory not found: {target}"
+        )
+    return target
+
+
 def build_document(
     meta: Mapping[str, Any], body: str, source: str = "<publication>"
 ) -> DocumentMeta:
@@ -196,9 +259,14 @@ def load_corpus(dir: Path | str) -> list[DocumentMeta]:
         docs.append(_document_from_text(path.read_text(encoding="utf-8"), source_path=str(path)))
 
     seen_categories = {d.category for d in docs}
-    missing = [c for c in REQUIRED_CATEGORIES if c not in seen_categories]
-    if missing:
-        raise CorpusError(f"corpus missing categories: {', '.join(missing)}")
+    # T09 完整性门禁按**分类法**适用：REQUIRED_CATEGORIES 是复核语料的九类
+    # 业务分类法，采用该分类法的语料必须九类齐全（缺类 = 语料不完整）。
+    # 异分类法语料（如 P3-A 企业包的 12 类）不套用九类清单 —— 两套分类法
+    # 交叉强行对齐只会造假映射；结构/元数据/授权/版本校验仍是同一套门禁。
+    if seen_categories & set(REQUIRED_CATEGORIES):
+        missing = [c for c in REQUIRED_CATEGORIES if c not in seen_categories]
+        if missing:
+            raise CorpusError(f"corpus missing categories: {', '.join(missing)}")
 
     # K02：同一文档允许并存多个版本（稳定 doc_id + 独立 version_id），
     # 唯一性按 (doc_id, version) —— 同版本重复登记才是错误。
