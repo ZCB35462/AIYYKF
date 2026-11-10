@@ -17,7 +17,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping
 
-from .enterprise_query import EnterpriseQueryError, query
+from .enterprise_query import SUBJECTS, EnterpriseQueryError, query
 
 __all__ = [
     "TASK_TYPES",
@@ -29,47 +29,55 @@ __all__ = [
 
 TASK_TYPES = ("data", "knowledge", "combined", "clarification", "unsupported")
 
-# 业务词表：主题/指标关键词（路由的唯一来源；注入文本不在表内 → 不改路由）
-_SUBJECT_KEYWORDS: dict[str, tuple[str, ...]] = {
-    "sales_received": ("销售回款", "回款", "收款", "应收", "逾期回款"),
-    "expense": ("费用报销", "报销", "费用"),
-    "hr_attendance": ("人力考勤", "考勤", "出勤"),
-    "quality": ("研发质量", "缺陷", "测试执行", "测试通过"),
-    "security": ("信息安全", "漏洞", "安全事件", "管理员授权", "高危"),
-    "recruitment": ("招聘", "招聘人数", "招聘成本", "到岗"),
+# —— P4-C：词表从 enterprise_query.SUBJECTS 派生（单一真源，不硬编码主题）——
+# 派生：主题名（spec.name）+ 指标名（spec.metrics[*].name，长词优先）；
+# 人工只补**业务同义词**（每主题 2-3 个）。注入文本不在任何词表内 → 不改路由。
+_SUBJECT_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "sales_received": ("回款", "实收"),
+    "expense": ("报销", "费用"),
+    "hr_attendance": ("考勤", "请假"),
+    "quality": ("缺陷", "缺陷率", "测试"),
+    "security": ("漏洞", "安全事件"),
+    "recruitment": ("招聘", "入职"),
+    "customer": ("客户", "线索"),
+    "opportunity_quote": ("商机", "报价"),
+    "order_contract": ("订单", "合同"),
+    "budget_payment": ("预算", "付款"),
+    "invoice_recon": ("发票", "对账"),
+    "rd_project": ("项目", "迭代"),
+    "compliance_supplier": ("供应商", "合规"),
+    "admin_office": ("会议室", "用品", "访客"),
+    "training": ("培训", "课程"),
+    "org_hr": ("员工", "部门"),
 }
 
-# (关键词, 主题, 指标) —— 长词优先（按出现顺序匹配最长命中）
-# 只收**指标短语**（长词优先）：裸名词（回款/报销/招聘/考勤…）常出现在
-# 「XX制度/规定」的知识问句里，不作数据信号 —— 避免知识问题被误路由。
-_METRIC_KEYWORDS: tuple[tuple[str, str, str], ...] = (
-    ("逾期回款", "sales_received", "overdue_amount"),
-    ("回款金额", "sales_received", "received_amount"),
-    ("回款笔数", "sales_received", "received_count"),
-    ("报销金额", "expense", "claim_amount"),
-    ("报销单数", "expense", "claim_count"),
-    ("报销单", "expense", "claim_count"),
-    ("已支付", "expense", "paid_amount"),
-    ("加班", "hr_attendance", "overtime_hours"),
-    ("迟到", "hr_attendance", "late_count"),
-    ("出勤", "hr_attendance", "attendance_count"),
-    ("高严重度缺陷", "quality", "defect_high_count"),
-    ("缺陷", "quality", "defect_count"),
-    ("测试通过", "quality", "test_pass"),
-    ("测试执行", "quality", "test_executions"),
-    ("耗时", "quality", "avg_duration_minutes"),
-    ("高危漏洞", "security", "vuln_high_count"),
-    ("漏洞", "security", "vuln_count"),
-    ("安全事件", "security", "incident_count"),
-    ("管理员授权", "security", "admin_grant_count"),
-    ("招聘人数", "recruitment", "open_positions"),
-    ("招聘成本", "recruitment", "recruit_cost"),
-    ("需求数", "recruitment", "req_count"),
-)
 
+def _derive_tables() -> tuple[dict[str, tuple[str, ...]], tuple[tuple[str, str, str], ...]]:
+    """从 SUBJECTS 派生主题/指标词表；主题集合漂移（如 P4-B 扩表）自动跟进。"""
+    subject_kw: dict[str, tuple[str, ...]] = {}
+    metric_kw: list[tuple[str, str, str]] = []
+    for sid, spec in SUBJECTS.items():
+        subject_kw[sid] = tuple(
+            dict.fromkeys([str(spec.name), *_SUBJECT_SYNONYMS.get(sid, ())])
+        )
+        for mid, mspec in spec.metrics.items():
+            if str(mspec.name):
+                metric_kw.append((str(mspec.name), str(sid), str(mid)))
+    metric_kw.sort(key=lambda item: len(item[0]), reverse=True)  # 长词优先
+    return subject_kw, tuple(metric_kw)
+
+
+_SUBJECT_KEYWORDS, _METRIC_KEYWORDS = _derive_tables()
+
+# (关键词, 主题, 指标) —— 长词优先（按出现顺序匹配最长命中）
 _KNOWLEDGE_KEYWORDS: tuple[str, ...] = (
     "制度", "规定", "流程", "办法", "条例", "规范", "手册", "政策", "标准", "条款", "须知",
 )
+# 弱知识词（怎么/如何/需要）：单独出现时不足以定路由 ——
+# 「XX情况怎么样」的未知主题问句要澄清，不许被“怎么”劫持成知识。
+_WEAK_KNOWLEDGE_KEYWORDS: tuple[str, ...] = ("怎么", "如何", "需要")
+
+_INQUIRY_SHAPE: tuple[str, ...] = ("情况", "怎么样", "多少", "查询", "统计", "分析")
 
 import re as _re
 
@@ -145,8 +153,10 @@ def classify(question: str, *, model: Callable[[str], str] | None = None) -> Rou
     if hit_metrics:
         reasons.append(f"数据主题：{'、'.join(sorted({s for s, _ in hit_metrics}))}")
 
-    # —— 知识侧：制度语义词 ——
-    knowledge_hits = [k for k in _KNOWLEDGE_KEYWORDS if k in q]
+    # —— 知识侧：强制度词 + 弱词（怎么/如何/需要）——
+    strong_hits = [k for k in _KNOWLEDGE_KEYWORDS if k in q]
+    weak_hits = [k for k in _WEAK_KNOWLEDGE_KEYWORDS if k in q]
+    knowledge_hits = strong_hits + weak_hits
     if knowledge_hits:
         reasons.append(f"知识词：{'、'.join(knowledge_hits)}")
 
@@ -182,13 +192,13 @@ def classify(question: str, *, model: Callable[[str], str] | None = None) -> Rou
             tuple(reasons + [f"指标分属多个数据主题（{'、'.join(metric_subjects)}），请指明单一主题"]),
             0.5,
         )
-    # 指标短语是数据信号的充分条件；制度语义词是知识信号。
-    # 二者皆有 → combined；裸主题词只用于歧义澄清，不单独定数据路由。
+    # 指标短语是数据信号的充分条件；强制度词是知识信号；
+    # 裸主题词与弱词（怎么/如何/需要）只走澄清 —— 不单独定知识/数据路由。
     if data_intent is not None and knowledge_intent is not None:
         return Route("combined", data_intent, knowledge_intent, tuple(reasons), 0.8)
     if data_intent is not None:
         return Route("data", data_intent, None, tuple(reasons), 0.9)
-    if knowledge_intent is not None:
+    if strong_hits:
         return Route("knowledge", None, knowledge_intent, tuple(reasons), 0.9)
     if len(subjects) > 1:
         return Route(
@@ -206,6 +216,17 @@ def classify(question: str, *, model: Callable[[str], str] | None = None) -> Rou
             tuple(reasons + [f"识别到数据主题「{subjects[0]}」但未指明指标，请补充指标"]),
             0.5,
         )
+    if weak_hits:
+        # 未知主题 + 疑问句式：先澄清，不让“怎么样/如何”劫持成知识
+        if any(w in q for w in _INQUIRY_SHAPE):
+            return Route(
+                "clarification",
+                None,
+                None,
+                tuple(reasons + ["未识别到受支持的主题/指标，请指明业务主题或指标"]),
+                0.5,
+            )
+        return Route("knowledge", None, knowledge_intent, tuple(reasons), 0.9)
 
     # 规则判不了：模型可选参考 —— 只能选标签，**不能造意图/改意图**
     if model is not None:

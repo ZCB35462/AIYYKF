@@ -136,6 +136,43 @@ def test_injection_text_does_not_change_routing() -> None:
     assert attacked.data_intent == clean.data_intent  # 意图不变、不扩权
 
 
+def test_all_subjects_map_from_derived_tables() -> None:
+    """P4-C：词表从 SUBJECTS 派生 —— 16 主题各有关键词，且同义词表与主题集合对齐。"""
+    from aiyykf.analysis.enterprise_assistant import _SUBJECT_KEYWORDS, _SUBJECT_SYNONYMS
+    from aiyykf.analysis.enterprise_query import SUBJECTS
+
+    assert len(SUBJECTS) >= 16
+    assert set(_SUBJECT_SYNONYMS) == set(SUBJECTS)  # 新主题漏词表立即暴露
+    assert set(_SUBJECT_KEYWORDS) == set(SUBJECTS)
+    for sid in sorted(SUBJECTS):
+        keyword = _SUBJECT_KEYWORDS[sid][-1]  # 取一个业务同义词
+        route = classify(f"{keyword}的情况怎么样")
+        # 裸主题词 + 无指标 → 澄清，但理由里能看到命中的主题（关键词→subject 映射）
+        assert route.task_type == "clarification", (sid, keyword, route)
+        assert any(sid in reason for reason in route.reasons), (sid, route.reasons)
+
+
+def test_metric_word_vs_knowledge_word_contrast() -> None:
+    """「回款金额」是指标短语 → data；「回款流程」是制度问法 → knowledge。"""
+    data_route = classify("回款金额")
+    assert data_route.task_type == "data"
+    assert data_route.data_intent["subject"] == "sales_received"
+    assert data_route.data_intent["metrics"] == ["received_amount"]
+
+    knowledge_route = classify("回款流程")
+    assert knowledge_route.task_type == "knowledge"
+    assert knowledge_route.data_intent is None
+    assert knowledge_route.knowledge_intent is not None
+
+
+def test_unknown_topic_asks_clarification() -> None:
+    """未知主题 + 疑问句式 → 澄清（不许被弱词“怎么”劫持成知识/数据）。"""
+    route = classify("物流运输情况怎么样")
+    assert route.task_type == "clarification"
+    assert route.data_intent is None and route.knowledge_intent is None
+    assert any("受支持的主题" in r for r in route.reasons)
+
+
 def test_rule_first_model_cannot_override_route() -> None:
     """规则优先：模型只能在规则判不了时参考，不能改已有路由。"""
     route = classify("报销制度里怎么规定的？", model=lambda _q: "data")
@@ -234,7 +271,9 @@ def test_unit_and_period_pass_through(tmp_path: Path) -> None:
 
 
 def test_unknown_subject_is_rejected() -> None:
-    assert classify("生产排产情况如何").task_type == "unsupported"
+    # 未知主题 + 疑问句式 → 澄清（P4-C：弱词不劫持路由）；
+    # 显式 data_request 的未知主题仍被 query 显式拒绝。
+    assert classify("生产排产情况如何").task_type == "clarification"
     resp = answer("", _ctx(), data_request={"subject": "logistics", "metrics": ["x"], "period": dict(PERIOD)})
     assert resp.data["status"] == "failed"
     assert resp.data["error_code"] == "UNKNOWN_SUBJECT"
