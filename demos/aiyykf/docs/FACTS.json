@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2 failed 均为 tests/test_data_worker.py 2 条已知环境性失败（子进程 ModuleNotFoundError: No module named aiyykf，master 同样失败），非产品回归；其余 1891 全绿（581.31s，M2 期复测 2026-11-09）",
-      "run_at": "2026-11-09",
+      "notes": "2013 collected / 2011 passed / 2 failed（551.43s，2026-11-10 全量复跑，含企业助手/知识包/后台新增用例）；2 条失败均为 tests/test_data_worker.py 已知环境性（子进程 ModuleNotFoundError: No module named aiyykf，master 同样失败），非产品回归",
+      "run_at": "2026-11-10",
       "score": null,
-      "score_denominator": null,
-      "score_numerator": null,
+      "score_denominator": 2013,
+      "score_numerator": 2011,
       "source_path": "direct",
       "status": "fail",
       "suite": ""
@@ -1558,8 +1558,8 @@
       "execution_kind": "deterministic-query",
       "exit_code": 0,
       "fingerprints": {
-        "report": "reports/eval/enterprise-data-20261110.json",
-        "dataset": "enterprise-demo 干净 CSV（10,761 入库 / 185 隔离）"
+        "dataset": "enterprise-demo 干净 CSV（10,761 入库 / 185 隔离）",
+        "report": "reports/eval/enterprise-data-20261110.json"
       },
       "item_id": "EVAL-ENT-DATA-20261110",
       "label": "企业数据套件（16 主题中 12 个）",
@@ -1619,15 +1619,15 @@
     "temperature=0 复跑（2026-11-10，提交 3fd2691 后）：dev 40/40、holdout 20/20、rag 36/36（96/96），与固定温度前逐条一致、零回归；报告 reports/eval/*-real-20261110t0.json 与 temperature0-rerun.md。注意多数用例走 direct/retrieval/harness 确定性路径，model 路径仅 1 例，统计力度有限。",
     "overall 口径（2026-11-10）：已无 fail 项（dev 40/40、holdout 20/20、rag 36/36、E2E 63/0/2、后端 1891 passed/2 条环境性失败）；overall=incomplete 仅因 O05/U11（用户决定不做）与人工签核 PENDING 不由代理完成。"
   ],
-  "overall": "incomplete",
+  "overall": "fail",
   "policy": "数字只从已验证产物投影；历史成绩带日期单列；metadata 不全列 NOT RUN；关键面硬失败不被平均分掩盖",
   "schema_version": 1,
   "source": "reports/m2/acceptance.md",
   "totals": {
-    "fail": 0,
+    "fail": 1,
     "not_implemented": 0,
     "not_run": 1,
-    "pass": 41,
+    "pass": 40,
     "skip": 6
   }
 }

@@ -16,18 +16,22 @@
 |----------|------|------|
 | 确定性测试（后端） | ✅ **1893 collected / 1891 passed / 2 failed**（2026-11-09 实跑，581.31s；2 条 test_data_worker 环境性；历史 2026-11-08：1578/1578，272.20s） | `demos/aiyykf/backend/` → `pytest -q`；数字以 `docs/FACTS.json` 为准 |
 | 确定性测试（前端） | ✅ **166 vitest passed**（20 文件；历史 2026-11-08：117/17） | `demos/aiyykf/frontend/` → `npm test -- --run` |
-| 交付自检（T18） | ✅ **OK 13 / PENDING 4 / MISSING 0**（2026-11-09 实跑；历史 2026-11-08 口径 14/3/0） | `demos/aiyykf/scripts/verify-delivery.ps1`（基线读 `docs/FACTS.json`） |
+| 交付自检（T18） | ✅ **OK 14 / PENDING 0 / MISSING 0**（2026-11-10 实跑；三项人工签核已按本人要求移除门禁，见页首变更说明；历史 2026-11-09 口径 13/4/0、2026-11-08 口径 14/3/0） | `demos/aiyykf/scripts/verify-delivery.ps1`（基线读 `docs/FACTS.json`） |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
 | 阶段验收 D0（治理维度/DM 消费视图） | ✅ | [`reports/d0/acceptance.md`](./d0/acceptance.md) |
 | 阶段验收 M0（可信计算/评测证据） | ✅ | [`reports/m0/acceptance.md`](./m0/acceptance.md) |
 | 阶段验收 M1（语义资产/双 DM 闭环） | ✅ | [`reports/m1/acceptance.md`](./m1/acceptance.md) |
 | 阶段验收 M2（对账/知识运营/Prompt） | ✅ | [`reports/m2/acceptance.md`](./m2/acceptance.md) |
+| 企业能力总览（P0–P6） | ✅ 100 篇/12 类知识包、16 主题 96 指标、统一助手 `/assistant` | [`reports/enterprise/README.md`](./enterprise/README.md) |
+| 企业阶段细节 P0–P3 | ✅ | [`p0`](./enterprise-p0/README.md)·[`p1`](./enterprise-p1/README.md)·[`p2`](./enterprise-p2/README.md)·[`p3`](./enterprise-p3/README.md) |
+| 企业评测（kb / data / combined） | ✅ **60/60、24/24、12/12**（2026-11-10，确定性路径未调用付费模型） | [`reports/eval/enterprise-eval-20261110.md`](./eval/enterprise-eval-20261110.md)；`eval/enterprise-*-20261110.json` |
+| 企业 E2E（probe-assistant） | ✅ 2/2 | [`reports/e2e/e2e-20261110c.md`](./e2e/e2e-20261110c.md) |
 | 独立 oracle 对账 | ✅ | `backend/tests/test_oracle.py`（不 import generator/compiler） |
 | 环境探针 | ✅ 有落盘 | `demos/aiyykf/reports/environment.json` |
 | 真模型 roundtrip | ✅ 有记录 | 同上 `model_probe`；`scripts/probe-model.ps1` |
-| 真模型评测（dev/holdout/rag） | ✅ dev **40/40**、holdout **20/20**、rag **35/36** | `reports/eval/*-real-20261024*.json` |
+| 真模型评测（dev/holdout/rag） | ✅ dev **40/40**、holdout **20/20**、RAG 引用 **36/36**（2026-11-10 实跑，bge-m3；temperature=0 复跑一致）；历史 2026-10-24：dev 40/40、holdout 20/20、E0 36/36、E2 35/36（并列存档） | `reports/eval/*-real-20261110*.json`；历史 `*-real-20261024*.json` |
 | 真模型轨迹包 | ✅ **已归档 6 份** | `demos/aiyykf/reports/trajectories/` |
-| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E：**50 passed / 2 skipped / 0 failed**，9.0m 全量实跑，A17 答案完整性修复后复跑确认）| `backend/tests/test_analysis_*.py`；`frontend/dist/` |
+| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E：**63 passed / 0 failed / 2 skipped**，25 spec / 65 用例，8.9m 全量实跑，2026-11-10 真模型规范栈；历史 2026-11-08：50 passed / 2 skipped / 0 failed）| `backend/tests/test_analysis_*.py`；`frontend/dist/`；`reports/e2e/` |
 | 知识 RAG + 引用 | ✅ | `backend/tests/test_knowledge_ask_api.py`；`assets/reviewed-corpus/` |
 | 检索 E0–E3 + profile 标签 | ✅ | `backend/tests/test_real_retrieval.py` |
 | 检索层评测（T50–T56） | ✅ 6 指标 / 36 条块级标注 / 29 点网格 | `docs/rag-capability-map.md` |
@@ -38,7 +42,7 @@
 | 管理后台 UI（T15） | ✅ 代码+构建 / ✅ 截图已归档 / ⚠️ 代理签核（本人待做） | `frontend/src/features/admin/`；§5.2 |
 | UI 截图 | ✅ **16 张**（2026-10-23 / 2026-10-24 headless 实拍） | `demos/aiyykf/reports/screenshots/` |
 | 人工 UI 验收 | ⚠️ 代理签核 2026-10-23 完成（有条件通过，D-01/D-02 已修、D-03/D-07 未修）；**本人实操待做** | `manual-ui-2026-10-23.md`（已填）；模板 `manual-ui.md` |
-| 本人实操 / 学习 50 单元 / 模拟面试 | ❌ **未做**（AI 不能代签） | `docs/learning/04`；`verify-delivery.ps1` 的 PENDING 三项 |
+| 本人实操 / 学习 50 单元 / 模拟面试 | ❌ **未做**（AI 不能代签）；2026-11-10 按本人要求从 `verify-delivery.ps1` 门禁移除，不再计 PENDING（未做≠已做） | `docs/learning/04`；历史签核模板与记录保留 |
 
 ---
 
@@ -190,7 +194,7 @@ powershell -ExecutionPolicy Bypass -File scripts/verify-delivery.ps1
 |------|------|------|------|
 | dev-v1 | `eval/dev_cases.json` | 40 | **40/40 = 1.000** |
 | holdout-v1 | `eval/holdout_cases.json` | 20 | **20/20 = 1.000**（答案哈希门禁，无明文入库） |
-| rag-dev-v1 | `eval/rag_dev_cases.json` | 36（27 可答 + 9 拒答） | **35/36 = 0.972**（E2+bge-m3）；**E0-bm25 36/36 = 1.000** |
+| rag-dev-v1 | `eval/rag_dev_cases.json` | 36（27 可答 + 9 拒答） | **36/36（2026-11-10 修复 rag-dev-017/009 后复跑，bge-m3）**；历史 35/36 = 0.972（E2+bge-m3，2026-10-24）；E0-bm25 36/36 = 1.000（2026-10-24） |
 | 标题路径探针 | `eval/rag_heading_path_cases.json` | 10 | 切片策略探针（T52） |
 
 约束（`evaluation_runner.py`）：skip≠pass；全拒答不高分；`CasePrompt` judge 隔离；报告绑定 `candidate_hash`+`suite_hash`；
@@ -398,7 +402,7 @@ REFUSAL_REASON_TEXT: 召回到了候选但相关性不足 —— 这是召回/�
 3. **不宣称** 全量 S01–S10 业务场景质量验收 —— 当前为 fixture 层；S10 无事件 fixture。
 4. **不宣称** 「参数扫描证明 E2 一定比 E0 好」 —— 本仓库实测结论恰恰相反，且已记录原因（dense 腿噪声 + 小语料）。
 5. 演示数据为**虚构**制度与合成业务数据；不构成法律/财务意见。
-6. **本人实操签核 / 学习 50 单元 / 模拟面试三项未做** —— AI 不能代签，`verify-delivery.ps1` 永久标 PENDING。
+6. **本人实操签核 / 学习 50 单元 / 模拟面试三项未做** —— AI 不能代签；2026-11-10 起已按本人要求从 `verify-delivery.ps1` 门禁移除（不再标 PENDING），历史模板保留。
 7. 截图已归档；人工验收以 2026-10-23 代理签核为过渡记录，本人实操签字前仍不得宣称「验收全部通过」。
 8. 前端 `vite build` 成功只证明可构建，**不**等于 UI/交互验收通过。
 9. 检索网格是 **29 个可区分配置**（去重后），不是「32 个」也不是「31 个」—— 报告里的数字以 `rag-retrieval-tuning.md` §1 为准。
@@ -434,8 +438,8 @@ eval/
   rag_holdout_hashes.json    ✅ 52 条题面哈希（冻结后不许改）
   retrieval_protocol.yaml    ✅ 检索协议（冻结默认 + 对照白名单 + 门槛）
   retrieval_default_frozen.json ✅ 冻结记录（默认指纹 + 开发集哈希 + 29 组）
-backend/tests/              ✅ 124 个测试文件 / 1578 tests passed
-frontend/src/               ✅ 17 个测试文件 / 117 vitest passed
+backend/tests/              ✅ 163 个测试文件 / 1893 collected（1891 passed / 2 条环境性，2026-11-09；以 `docs/FACTS.json` 为准）
+frontend/src/               ✅ 20 个测试文件 / 166 vitest passed（2026-11-09；历史 17/117）
 scripts/
   acceptance-smoke.ps1      ✅ 验收冒烟（T18：pytest + 可选探针）
   verify-core.ps1           ✅ 确定性回归
