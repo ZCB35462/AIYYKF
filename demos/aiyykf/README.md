@@ -413,11 +413,18 @@ curl -X POST http://127.0.0.1:8765/api/auth/login \
 
 | 账号 | 密码 | 能力 |
 |---|---|---|
-| `ops_east` | `demo-ops-east` | 分析、提交反馈、查看历史 |
-| `ops_west` | `demo-ops-west` | 分析、提交反馈、查看历史 |
-| `content_editor` | `demo-content` | 文档与指标编辑 |
-| `technical_reviewer` | `demo-tech` | 技术评审 |
-| `permission_admin` | `demo-admin` | 配置发布、身份与授权管理 |
+| `demo` | `demo` | 统一演示账号：分析/知识/历史/反馈/文档/评测/后台（含只读），CN-ALL + 显式九文档 scope |
+
+> 其余种子账号（`ops_east` / `ops_west` / `content_editor` / `technical_reviewer` /
+> `permission_admin`）**仅测试夹具**（E2E/权限测试依赖，不得删除），**UI 不再展示**。
+
+| 账号 | 密码 | 能力 |
+|---|---|---|
+| `ops_east` | `demo-ops-east` | 分析、提交反馈、查看历史（测试夹具） |
+| `ops_west` | `demo-ops-west` | 分析、提交反馈、查看历史（测试夹具） |
+| `content_editor` | `demo-content` | 文档与指标编辑（测试夹具） |
+| `technical_reviewer` | `demo-tech` | 技术评审（测试夹具） |
+| `permission_admin` | `demo-admin` | 配置发布、身份与授权管理（测试夹具） |
 
 ---
 

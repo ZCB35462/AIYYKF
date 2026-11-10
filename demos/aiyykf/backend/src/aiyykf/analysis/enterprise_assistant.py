@@ -365,6 +365,10 @@ def answer(
     """统一应答：data/knowledge 双块独立执行、独立权限、统一 answer_run_id。
 
     - data_request 是无自然语言映射的显式入口（确定性测试/程序调用）；
+    - database_path 是**企业演示库**路径（ent_* 表）；None 走
+      enterprise_query 默认解析（assets/enterprise-demo/data）——
+      H1-A：零售业务库不是企业库，调用方不得混用；传错库显式失败（SOURCE_MISSING），
+      绝不拿错表出数；
     - 单侧失败 → partial，缺失不补 0、不编造另一侧；
     - 汇总文本是确定性拼接（无模型），数值全部原样来自受控结果。
     """

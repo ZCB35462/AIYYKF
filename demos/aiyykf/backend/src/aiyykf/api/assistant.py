@@ -147,10 +147,11 @@ def build_assistant_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 trace_id=trace_id,
                 budget=policy_budget(),
             )
-            db = getattr(request.app.state, "business_db_path", None)
-            # 未配置数据集时给内存空库：数据侧显式失败（SOURCE_MISSING → partial），
-            # 绝不触发企业库默认落盘路径。
-            database_path = Path(db) if db else ":memory:"
+            # H1-A：企业主题查询必须用**企业演示库**（ent_* 表在
+            # assets/enterprise-demo/data/enterprise-demo.sqlite）——
+            # 不把零售业务库传下去；显式 enterprise_db_path（默认 None）
+            # 供测试注入，None 时由 enterprise_query._resolve_source_db 默认解析。
+            database_path = getattr(request.app.state, "enterprise_db_path", None)
             started = time.perf_counter()
             try:
                 result = run_assistant_answer(

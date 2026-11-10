@@ -57,7 +57,12 @@ FROZEN_READ_SCOPES = frozenset(
 FROZEN_USED_SCOPES = frozenset(
     {"employee", "manager", "hr", "ops", "finance", "warehouse"}
 )
+# H1-A（2026-11-10）冻结记录更新，改写理由：新增统一演示账号 demo ——
+# 九词显式枚举（禁 *，与 P3-A 红线一致）；旧账号保留为测试夹具，映射不变。
 FROZEN_DEMO_DOC_SCOPES = {
+    "demo": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
     "ops_east": frozenset({"employee", "ops"}),
     "ops_west": frozenset({"employee", "ops"}),
     "content_editor": frozenset(

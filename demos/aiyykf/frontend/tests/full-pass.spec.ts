@@ -53,25 +53,19 @@ test("F1 登录页全按钮", async ({ page }) => {
     await page.getByRole("button", { name: "登录", exact: true }).click();
     await expect(page.getByText("用户名或密码不正确")).toBeVisible();
   });
-  const quick = ["运营人员", "内容维护者", "技术维护者"];
-  for (const role of quick) {
-    await step(`快捷登录·${role}`, async () => {
-      await page.goto("/login");
-      await page
-        .locator(".panel", { hasText: "演示账号说明" })
-        .getByRole("button", { name: "使用此账号" })
-        .nth(quick.indexOf(role))
-        .click();
-      await page.waitForURL("**/analysis", { timeout: 15000 });
-    });
-    if (role !== "技术维护者") {
-      await step(`退出登录·${role}`, async () => {
-        await page.getByRole("complementary").getByRole("button", { name: "退出登录" }).click();
-        await page.waitForURL("**/login");
-      });
-    }
-  }
-  await step("技术维护者退出（为下个测试让位）", async () => {
+  // H1-B：演示区改为单个「进入演示」统一入口（demo/demo 一键登录），
+  // 多账号网格已移除 —— 选择器随之最小修正（使用此账号 → 进入演示，
+  // 并去掉按角色 nth() 的多按钮循环，产品面已不存在三张角色卡）；
+  // 断言不变：快捷登录必须落到 /analysis、退出登录必须回到 /login。
+  await step("快捷登录·进入演示", async () => {
+    await page.goto("/login");
+    await page
+      .locator(".panel", { hasText: "演示账号说明" })
+      .getByRole("button", { name: "进入演示" })
+      .click();
+    await page.waitForURL("**/analysis", { timeout: 15000 });
+  });
+  await step("演示账号退出（为下个测试让位）", async () => {
     await page.getByRole("complementary").getByRole("button", { name: "退出登录" }).click();
     await page.waitForURL("**/login");
   });

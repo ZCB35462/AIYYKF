@@ -389,7 +389,19 @@ def load_csv_dir(csv_dir: "Path | str", db_path: "Path | str | None" = None) -> 
 def _resolve_source_db(db_path: "Path | str | None", csv_dir: "Path | str | None") -> Path:
     if db_path is not None:
         return Path(db_path)
-    data_dir = Path(csv_dir) if csv_dir else Path(__file__).resolve().parents[3] / "assets" / "enterprise-demo" / "data"
+    if csv_dir:
+        data_dir = Path(csv_dir)
+    else:
+        # H1-A：默认企业演示库目录按布局探测 —— 容器布局（/app/src + /app/assets，
+        # parents[3]=/app）与源码检出布局（backend/src + demos/aiyykf/assets，
+        # parents[3]=backend、parents[4]=demos/aiyykf）根不同，取存在的那个；
+        # 都不存在时回落原路径，由调用方显式失败（SOURCE_MISSING），不造数据。
+        _here = Path(__file__).resolve()
+        _candidates = [
+            _here.parents[3] / "assets" / "enterprise-demo" / "data",
+            _here.parents[4] / "assets" / "enterprise-demo" / "data",
+        ]
+        data_dir = next((c for c in _candidates if c.is_dir()), _candidates[0])
     db = data_dir / "enterprise-demo.sqlite"
     if not db.is_file():
         db = load_csv_dir(data_dir, db)

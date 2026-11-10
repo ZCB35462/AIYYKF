@@ -64,7 +64,13 @@ def authorize(identity: Identity, capability: str, *, resource: str | None = Non
 #: allowed_documents 等价，因为无 read_scopes 的文档两者都不可读；枚举的
 #: 优势是可审计、且未知 scope 默认拒绝而非随 `*` 放行）。ops_east/ops_west
 #: 保持 employee+ops —— 区域运营无 tech/legal/security 需求，权限分化可见。
+#: H1-A：统一演示账号 demo —— 显式九 scope 全集（禁止 `*`）。
+#: 旧账号（ops_east/ops_west/content_editor/technical_reviewer/permission_admin）
+#: **仅测试夹具**（E2E/权限测试依赖，不得删除），UI 不再展示。
 DEMO_DOC_SCOPES: dict[str, frozenset[str]] = {
+    "demo": frozenset(
+        {"employee", "manager", "hr", "ops", "finance", "warehouse", "tech", "legal", "security"}
+    ),
     "ops_east": frozenset({"employee", "ops"}),
     "ops_west": frozenset({"employee", "ops"}),
     "content_editor": frozenset(
@@ -214,7 +220,10 @@ class AccountStore:
                 self._conn = None
 
     def seed_demo_accounts(self) -> None:
+        # H1-A：演示入口只用 demo/demo；其余账号**仅测试夹具**
+        # （E2E/权限测试依赖，不得删除），UI 不再展示。
         demo = {
+            "demo": ("demo", {"CN-ALL"}),
             "ops_east": ("demo-ops-east", {"CN-EAST"}),
             "ops_west": ("demo-ops-west", {"CN-WEST"}),
             "content_editor": ("demo-content", set()),
@@ -517,6 +526,23 @@ class Session:
 
 def _expand_caps(user_id: str) -> set[str]:
     base = {
+        # H1-A：统一演示账号 —— 覆盖演示所需全部能力（代码实际常量名）：
+        # 分析/历史/反馈/文档/评测/权限/后台（含只读）。旧账号仅测试夹具。
+        "demo": {
+            "run_analysis",
+            "view_history",
+            "submit_feedback",
+            "view_own_feedback",
+            "review_feedback",
+            "edit_documents",
+            "view_documents",
+            "preview_corpus",
+            "view_technical_meta",
+            "run_evaluations",
+            "manage_identities",
+            "manage_grants",
+            "publish_config",
+        },
         "ops_east": {
             "run_analysis",
             "view_history",

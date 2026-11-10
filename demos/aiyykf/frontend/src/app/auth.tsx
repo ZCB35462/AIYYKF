@@ -10,6 +10,10 @@ import { clearStoredConversations } from "./conversations";
 
 import type { MeView } from "./contracts";
 
+// H1-B：统一演示账号（后端提供，具备完整演示权限）。
+// 权限校验仍在服务端 —— 前端一键登录不放宽任何鉴权，服务端逐接口实拦。
+export const DEMO_CREDENTIALS = { username: "demo", password: "demo" } as const;
+
 /**
  * Global session state. Identity survives tab switches and page reloads via
  * GET /api/me (HttpOnly session cookie + per-session csrf_token) — pages no
@@ -70,12 +74,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setMe((await r.json()) as MeView);
   }, []);
 
+  // H1-B：演示/管理入口都指向同一统一演示账号（demo/demo）
   const loginDemo = useCallback(
-    () => loginAs("ops_east", "demo-ops-east"),
+    () => loginAs(DEMO_CREDENTIALS.username, DEMO_CREDENTIALS.password),
     [loginAs]
   );
   const loginAdmin = useCallback(
-    () => loginAs("permission_admin", "demo-admin"),
+    () => loginAs(DEMO_CREDENTIALS.username, DEMO_CREDENTIALS.password),
     [loginAs]
   );
 

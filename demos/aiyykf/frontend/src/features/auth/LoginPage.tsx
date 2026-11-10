@@ -1,32 +1,25 @@
 // Login page per ui-concepts-v2 04-login: calm two-column intro + sign-in
-// card, demo account cards below. No sidebar / role dropdown.
+// card, single unified demo entry below (H1-B). No sidebar / role dropdown.
 
 import React, { useState } from "react";
-import { useAuth } from "../../app/auth";
+import { DEMO_CREDENTIALS, useAuth } from "../../app/auth";
 
-const DEMO_ACCOUNTS = [
-  {
-    label: "运营人员",
-    username: "ops_east",
-    password: "demo-ops-east",
-    desc: "查看经营分析数据",
-  },
-  {
-    label: "内容维护者",
-    username: "content_editor",
-    password: "demo-content",
-    desc: "管理制度内容",
-  },
-  {
-    label: "技术维护者",
-    username: "technical_reviewer",
-    password: "demo-tech",
-    desc: "系统配置与维护",
-  },
-];
+// H1-B：演示区改**单个统一入口**（demo/demo 一键登录）；多账号网格已移除。
+// 演示账号具备完整演示权限（经营分析、制度问答、后台配置）；
+// 权限校验仍在服务端 —— 不是「没有权限控制」，服务端逐接口实拦。
+export const DEMO_ENTRY = {
+  heading: "演示账号说明",
+  button: "进入演示",
+  desc: "统一演示账号：具备完整演示权限（经营分析、制度问答、后台配置）；权限校验仍在服务端。",
+};
+
+/** 单卡片入口（测试挂钩：入口唯一，账号即统一演示账号）。 */
+export function demoEntryCards(): Array<{ username: string; button: string }> {
+  return [{ username: DEMO_CREDENTIALS.username, button: DEMO_ENTRY.button }];
+}
 
 export function LoginPage() {
-  const { loginAs } = useAuth();
+  const { loginAs, loginDemo } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -43,6 +36,19 @@ export function LoginPage() {
       await loginAs(u.trim(), p);
     } catch {
       setError("用户名或密码不正确");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // H1-B：一键进入演示（统一演示账号，走 auth.loginDemo 单一真源）
+  const enterDemo = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      await loginDemo();
+    } catch {
+      setError("演示登录失败，请稍后重试");
     } finally {
       setLoading(false);
     }
@@ -156,48 +162,39 @@ export function LoginPage() {
         </div>
         <div className="login-accounts">
           <div className="panel" style={{ marginBottom: 0 }}>
-            <h3>演示账号说明</h3>
+            <h3>{DEMO_ENTRY.heading}</h3>
+            {/* H1-B：单个统一演示入口（demo/demo）；多账号网格与
+                「使用各自账号登录」文案已移除 */}
             <div
               style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                display: "flex",
+                alignItems: "center",
                 gap: 12,
+                padding: "12px 14px",
+                border: "1px solid var(--border)",
+                borderRadius: 10,
+                background: "#fbfcfa",
               }}
             >
-              {DEMO_ACCOUNTS.map((a) => (
-                <div
-                  key={a.username}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 12,
-                    padding: "12px 14px",
-                    border: "1px solid var(--border)",
-                    borderRadius: 10,
-                    background: "#fbfcfa",
-                  }}
-                >
-                  <span className="avatar" style={{ width: 38, height: 38, fontSize: 15 }}>
-                    {a.label.slice(0, 1)}
-                  </span>
-                  <span style={{ minWidth: 0, flex: 1 }}>
-                    <b style={{ display: "block", fontSize: 14 }}>{a.label}</b>
-                    <small className="muted">{a.desc}</small>
-                  </span>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    disabled={loading}
-                    onClick={() => void submit(a.username, a.password)}
-                  >
-                    使用此账号
-                  </button>
-                </div>
-              ))}
+              <span className="avatar" style={{ width: 38, height: 38, fontSize: 15 }}>
+                演
+              </span>
+              <span style={{ minWidth: 0, flex: 1 }}>
+                <b style={{ display: "block", fontSize: 14 }}>统一演示账号</b>
+                <small className="muted">{DEMO_ENTRY.desc}</small>
+              </span>
+              <button
+                type="button"
+                className="btn-ghost"
+                disabled={loading}
+                onClick={() => void enterDemo()}
+              >
+                {DEMO_ENTRY.button}
+              </button>
             </div>
             <p className="hint" style={{ marginBottom: 0, marginTop: 12 }}>
               <span aria-hidden>ⓘ </span>
-              使用各自账号登录，权限由服务器校验。
+              一键进入演示；权限校验仍在服务端，按账号授权显示功能。
             </p>
           </div>
         </div>

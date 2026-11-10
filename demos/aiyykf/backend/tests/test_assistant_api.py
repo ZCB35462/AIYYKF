@@ -65,7 +65,12 @@ def _client(tmp_path: Path, db: Path | None = None) -> tuple[TestClient, Account
     store.seed_demo_accounts()
     settings = Settings.for_test(tmp_path, dependencies_ready=True)
     app = create_app(settings, account_store=store)
-    app.state.business_db_path = db if db is not None else _fixture_db(tmp_path)
+    fixture_db = db if db is not None else _fixture_db(tmp_path)
+    # H1-A：企业主题查询读 enterprise_db_path（企业库注入点）；
+    # business_db_path 保留给零售链路。断言值（15000 分）验证的正是
+    # 「注入的企业库被使用」，不放宽。
+    app.state.business_db_path = fixture_db
+    app.state.enterprise_db_path = fixture_db
     app.state.dataset_id = "enterprise-test"
     return TestClient(app), store
 
