@@ -40,6 +40,18 @@ def create_app(
         app.state.audit = audit_log
         app.state.runtime_config = runtime_config
         app.state.fewshot_store = fewshot_store
+        # H5：知识索引启动自愈 —— 指纹不一致才重建一次；
+        # 失败不阻断启动（记 last_error），问答门禁继续 fail-loud。
+        try:
+            from .knowledge.pipeline import startup_index_self_heal
+
+            startup_index_self_heal(app, runtime_config)
+        except Exception:  # noqa: BLE001 — 启动不被知识索引阻断
+            import logging
+
+            logging.getLogger("aiyykf.knowledge.index").warning(
+                "knowledge index self-heal aborted", exc_info=True
+            )
         yield
         store.close()
         runtime_config.close()
@@ -144,6 +156,10 @@ def create_app(
     from .api.admin_enterprise import build_admin_enterprise_router
 
     app.include_router(build_admin_enterprise_router(store, audit_log))
+    # H5：知识索引重建/状态（admin + CSRF；与启动自愈同一条全量替换路径）
+    from .api.admin_knowledge import build_admin_knowledge_router
+
+    app.include_router(build_admin_knowledge_router(store, audit_log, runtime_config))
     app.include_router(
         build_feedback_router(store, audit_log, feedback_service, preference_service)
     )

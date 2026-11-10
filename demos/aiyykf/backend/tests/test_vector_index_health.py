@@ -41,7 +41,8 @@ def test_the_point_id_does_not_use_the_builtin_hash() -> None:
 
 def test_a_dimension_mismatch_is_detected() -> None:
     """**维度不一致必须检出来** —— 旧向量和现向量不在一个空间里。"""
-    store = QdrantVectorStore()
+    # H5 隔离：不连宿主 live Qdrant —— 指向不可达端点，语义不变（None 或 int）
+    store = QdrantVectorStore(host="127.0.0.1", port=1)
     # 读不到就返回 None（测不到不等于 0）
     assert store.collection_dim() is None or isinstance(store.collection_dim(), int)
 

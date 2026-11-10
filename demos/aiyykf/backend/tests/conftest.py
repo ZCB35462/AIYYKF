@@ -20,6 +20,30 @@ from aiyykf.improvement.evaluation_runner import (
 from aiyykf.main import create_app
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_external_services():
+    """测试隔离（H5 退回整改）：测试结果不得依赖宿主机外部状态。
+
+    - AIYYKF_QDRANT_HOST/PORT 指向不可达端点：未注入 app.state.vector_store
+      的测试一律「测不到不等于 0」，**绝不连宿主 live Qdrant**（切包后
+      982 点 vs 测试语料 52 块的误判就是这么来的）；需要真实 Qdrant 的
+      测试自行 setenv 指向真实端点，并用独立 collection + teardown 清理。
+    - AIYYKF_CORPUS_PACK 钉为 reviewed-corpus：宿主 env 切过企业包也不影响
+      测试；需要企业包的测试显式 monkeypatch.setenv 覆盖。
+    """
+    keys = ("AIYYKF_QDRANT_HOST", "AIYYKF_QDRANT_PORT", "AIYYKF_CORPUS_PACK")
+    saved = {k: os.environ.get(k) for k in keys}
+    os.environ["AIYYKF_QDRANT_HOST"] = "127.0.0.1"
+    os.environ["AIYYKF_QDRANT_PORT"] = "1"  # 无服务监听 → available() False
+    os.environ["AIYYKF_CORPUS_PACK"] = "reviewed-corpus"
+    yield
+    for key, value in saved.items():
+        if value is None:
+            os.environ.pop(key, None)
+        else:
+            os.environ[key] = value
+
+
 @pytest.fixture()
 def cli_env() -> dict[str, str]:
     """CLI 子进程环境（F1-A）：继承 os.environ，PYTHONPATH 前插 backend/src。

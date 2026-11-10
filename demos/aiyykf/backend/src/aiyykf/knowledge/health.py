@@ -570,13 +570,24 @@ def _check_index_health(
         )
     )
     if vector_point_count is not None and total and vector_point_count != total:
+        # H5：区分「索引缺失」与「索引陈旧」，并给可操作重建指引。
+        if vector_point_count == 0:
+            case = "索引缺失"
+        elif vector_point_count < total:
+            case = "索引陈旧（点数少于块数）"
+        else:
+            case = "索引陈旧（存在旧包残留点）"
         b.finding(
             HealthFinding(
                 code="KH-INDEX-001",
-                name="向量索引漏建",
+                name=f"向量索引{case}",
                 severity=SEVERITY_BLOCKER,
                 dimension="index",
-                detail=f"向量库 {vector_point_count} 个点，切片产出 {total} 块",
+                detail=(
+                    f"{case}：向量库 {vector_point_count} 个点，切片产出 {total} 块。"
+                    "知识包已切换或索引陈旧，请重建索引："
+                    "POST /api/admin/knowledge/reindex，或重启服务触发启动自愈"
+                ),
                 rationale="索引点数与块数不等 —— dense 检索腿会漏召回，"
                 "而且这种漏是**静默**的：答出来的内容看着正常，只是少了一块。",
             )

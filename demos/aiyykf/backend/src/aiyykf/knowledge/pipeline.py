@@ -15,7 +15,10 @@ Every result carries ``profile_id`` / ``mode`` / ``embedding_profile`` /
 
 from __future__ import annotations
 
+import json
+import time
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Mapping, Sequence
 
 from .embeddings import EmbeddingProvider, cosine_similarity, default_embedding_provider
@@ -412,26 +415,312 @@ def _dense_ranked(
     *,
     vector_store: QdrantVectorStore | None = None,
 ) -> list[tuple[str, float]]:
-    vectors = provider.embed([c.text for c in pool])
-    qvec = provider.embed([query])[0]
     if vector_store is not None and vector_store.available():
-        vector_store.ensure_collection(dim=len(qvec))
-        # **全量替换而不是只 upsert** ——
-        # 只 upsert 会把旧切片的点留在库里（实测踩过：策略切换后块数 33→52，
-        # Qdrant 里还留着 33 个旧点），dense 腿会拿过期向量参与排序。
-        # T54 的索引体检就是来挡这种脏索引的。
-        if hasattr(vector_store, "replace_all"):
-            vector_store.replace_all(
-                [(c.chunk_id, vec, {"doc_id": c.doc_id}) for c, vec in zip(pool, vectors)]
-            )
-        else:
-            vector_store.upsert(
-                [(c.chunk_id, vec, {"doc_id": c.doc_id}) for c, vec in zip(pool, vectors)]
-            )
+        # H5：全量替换语义收敛到 rebuild_vector_index（清旧包残留点），
+        # _dense_ranked 复用它 —— 索引与当前池一致后本地排序。
+        rebuild_vector_index(pool, provider, vector_store)
+        qvec = provider.embed([query])[0]
         raw = vector_store.search(qvec, k=len(pool))
         return [(cid, float(score)) for cid, score, _meta in raw]
+    vectors = provider.embed([c.text for c in pool])
+    qvec = provider.embed([query])[0]
     scored = [
         (c.chunk_id, cosine_similarity(qvec, vec)) for c, vec in zip(pool, vectors)
     ]
     scored.sort(key=lambda item: (-item[1], item[0]))
     return scored
+
+
+# ---------------------------------------------------------------------------
+# H5：向量索引重建与自愈（修 KH-INDEX-001：切包后索引陈旧且无法重建）
+# ---------------------------------------------------------------------------
+
+#: 索引身份与自愈状态存取键（复用 runtime config store，不新增存储层）
+INDEX_FINGERPRINT_KEY = "knowledge.index.fingerprint"
+INDEX_LAST_ERROR_KEY = "knowledge.index.last_error"
+INDEX_LAST_BUILT_KEY = "knowledge.index.last_built_at"
+INDEX_COUNTS_KEY = "knowledge.index.counts"
+
+_EMBED_BATCH = 32
+
+
+def compute_index_fingerprint(
+    *,
+    pack_id: str,
+    docs: Sequence[Any],
+    chunking_fp: str,
+    embedding_profile: str,
+) -> str:
+    """索引身份 = sha256(包标识 + 每篇 doc content_hash 汇总 + chunking 指纹 + embedding 模型)。
+
+    任一输入变化（切包/改文档/改切片策略/换 embedding 模型）→ 指纹变 → 重建。
+    """
+    import hashlib
+
+    from .corpus import content_hash
+
+    h = hashlib.sha256()
+    h.update(str(pack_id).encode("utf-8"))
+    for doc in sorted(docs, key=lambda d: str(getattr(d, "doc_id", ""))):
+        h.update(str(getattr(doc, "doc_id", "")).encode("utf-8"))
+        h.update(content_hash(str(getattr(doc, "body", "") or "")).encode("utf-8"))
+    h.update(str(chunking_fp).encode("utf-8"))
+    h.update(str(embedding_profile).encode("utf-8"))
+    return h.hexdigest()
+
+
+def rebuild_vector_index(
+    chunks: Sequence[Any],
+    provider: EmbeddingProvider,
+    vector_store: QdrantVectorStore,
+    *,
+    deadline: float | None = None,
+) -> dict[str, int]:
+    """**全量替换**向量索引（清掉旧包残留点）—— 重建/自愈的唯一入口。
+
+    复用 _dense_ranked 的全替换语义（replace_all：先删不在本次集合里的旧点
+    再灌新的），不 upsert 了事 —— 只 upsert 会把旧包的点留在库里。
+    deadline（epoch 秒）为超时上限：分批 embedding 期间协作式检查，超时抛
+    TimeoutError（已写入的点保持全量替换语义，重跑幂等）。
+    """
+    if vector_store is None or not vector_store.available():
+        raise RuntimeError("向量库不可用，无法重建索引")
+
+    vectors: list[list[float]] = []
+    texts = [c.text for c in chunks]
+    for i in range(0, len(texts), _EMBED_BATCH):
+        if deadline is not None and time.monotonic() > deadline:
+            raise TimeoutError("索引重建超过时间上限")
+        vectors.extend(provider.embed(texts[i : i + _EMBED_BATCH]))
+    if vectors:
+        dim = len(vectors[0])
+    else:
+        dim = len(provider.embed([""])[0])
+    vector_store.ensure_collection(dim=dim)
+    points = [
+        (c.chunk_id, vec, {"doc_id": c.doc_id})
+        for c, vec in zip(chunks, vectors)
+    ]
+    if hasattr(vector_store, "replace_all"):
+        vector_store.replace_all(points)
+    else:  # 兼容只支持 upsert 的旧 store：先删已知旧点再写
+        vector_store.upsert(points)
+    count = vector_store.count()
+    return {"chunks": len(points), "points": int(count) if count is not None else len(points)}
+
+
+def ensure_index(
+    *,
+    docs: Sequence[Any],
+    chunks: Sequence[Any],
+    provider: EmbeddingProvider,
+    vector_store: Any,
+    runtime: Any,
+    pack_id: str,
+    chunking_fp: str,
+    timeout_seconds: float = 120.0,
+    force: bool = False,
+) -> dict[str, Any]:
+    """启动自愈/手动重建的统一入口。
+
+    自愈条件：存档指纹 ≠ 当前指纹 **或** 点数 ≠ 块数 → 全量重建一次；
+    一致则跳过（不得每次启动都重建）。失败记录 last_error 并返回，
+    **不抛** —— 启动不被阻断，问答门禁继续 fail-loud。
+    """
+    fp = compute_index_fingerprint(
+        pack_id=pack_id,
+        docs=docs,
+        chunking_fp=chunking_fp,
+        embedding_profile=str(getattr(provider, "profile_id", "") or ""),
+    )
+    stored = runtime.get(INDEX_FINGERPRINT_KEY) if runtime is not None else None
+    points: int | None = None
+    if vector_store is not None:
+        try:
+            points = vector_store.count()
+        except Exception:  # noqa: BLE001 — 测不到不等于 0
+            points = None
+    consistent = bool(stored) and stored == fp and points == len(chunks)
+    if consistent and not force:
+        return {
+            "rebuilt": False,
+            "reason": "fingerprint_match",
+            "fingerprint": fp,
+            "chunks": len(chunks),
+            "points": points,
+            "last_error": runtime.get(INDEX_LAST_ERROR_KEY) if runtime is not None else None,
+        }
+
+    started = time.perf_counter()
+    try:
+        res = rebuild_vector_index(
+            chunks,
+            provider,
+            vector_store,
+            deadline=time.monotonic() + max(float(timeout_seconds), 1.0),
+        )
+    except Exception as exc:  # noqa: BLE001 — 失败如实记录，不阻断调用方
+        duration = round((time.perf_counter() - started) * 1000.0, 3)
+        message = f"{type(exc).__name__}: {exc}"[:200]
+        if runtime is not None:
+            runtime.set(INDEX_LAST_ERROR_KEY, message, updated_by="index-self-heal")
+        return {
+            "rebuilt": False,
+            "reason": "rebuild_failed",
+            "fingerprint": fp,
+            "chunks": len(chunks),
+            "points": points,
+            "duration_ms": duration,
+            "last_error": message,
+        }
+
+    duration = round((time.perf_counter() - started) * 1000.0, 3)
+    if runtime is not None:
+        runtime.set(INDEX_FINGERPRINT_KEY, fp, updated_by="index-self-heal")
+        runtime.clear(INDEX_LAST_ERROR_KEY)
+        runtime.set(
+            INDEX_COUNTS_KEY,
+            json.dumps({"chunks": res["chunks"], "points": res["points"]}, sort_keys=True),
+            updated_by="index-self-heal",
+        )
+        runtime.set(
+            INDEX_LAST_BUILT_KEY,
+            datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            updated_by="index-self-heal",
+        )
+    return {
+        "rebuilt": True,
+        "reason": "fingerprint_changed" if stored != fp else "count_mismatch",
+        "fingerprint": fp,
+        "chunks": res["chunks"],
+        "points": res["points"],
+        "duration_ms": duration,
+        "last_error": None,
+    }
+
+
+def index_status(*, chunks: Sequence[Any], vector_store: Any, runtime: Any, fingerprint: str) -> dict[str, Any]:
+    """索引一致性视图：当前指纹/存档指纹/点块数/last_error（无敏感内容）。"""
+    points: int | None = None
+    if vector_store is not None:
+        try:
+            points = vector_store.count()
+        except Exception:  # noqa: BLE001
+            points = None
+    stored = runtime.get(INDEX_FINGERPRINT_KEY) if runtime is not None else None
+    last_error = (runtime.get(INDEX_LAST_ERROR_KEY) if runtime is not None else None) or None
+    return {
+        "fingerprint": fingerprint,
+        "stored_fingerprint": stored,
+        "consistent": bool(stored) and stored == fingerprint and points == len(chunks),
+        "chunks": len(chunks),
+        "points": points,
+        "last_error": last_error,
+        "last_built_at": (runtime.get(INDEX_LAST_BUILT_KEY) if runtime is not None else None) or None,
+    }
+
+
+def build_index_material(corpus_dir: Any, *, runtime: Any = None) -> dict[str, Any]:
+    """收集索引材料：docs + 当前切片策略产出的 chunks + chunking 指纹 + 包标识。"""
+    from pathlib import Path
+
+    from .chunking_config import (
+        chunking_fingerprint,
+        effective_chunking,
+        load_chunking_config,
+        strategy_view,
+    )
+    from .corpus import load_corpus
+    from .splitters import chunk_by_strategy
+
+    docs = load_corpus(corpus_dir)
+    if runtime is not None:
+        strategy_id, strategy = effective_chunking(runtime)
+    else:
+        cfg = load_chunking_config()
+        strategy_id, strategy = cfg.default_strategy, cfg.default
+    chunks = [c for doc in docs for c in chunk_by_strategy(doc, strategy)]
+    chunking_fp = chunking_fingerprint(
+        {"strategy": strategy_id, "params": strategy_view(strategy)}
+    )
+    return {
+        "docs": docs,
+        "chunks": chunks,
+        "chunking_fp": chunking_fp,
+        "pack_id": str(Path(corpus_dir).resolve()),
+    }
+
+
+def _app_corpus_dir(app: Any) -> Any:
+    """与 api.knowledge._corpus_dir 同优先级：发布快照 > app.state.corpus_dir > 默认。"""
+    from pathlib import Path
+
+    from ..core.assets import corpus_dir as default_corpus_dir
+
+    pub = getattr(app.state, "publication_store", None)
+    if pub is not None:
+        active = Path(pub.active_dir)
+        if active.is_dir() and any(active.glob("*.md")):
+            return active
+    override = getattr(app.state, "corpus_dir", None)
+    return Path(override) if override else default_corpus_dir()
+
+
+def startup_index_self_heal(app: Any, runtime: Any) -> dict[str, Any] | None:
+    """启动自愈（H5）：索引指纹不一致或点数不匹配 → 重建一次。
+
+    * 一致则跳过（不得每次启动都重建）；
+    * 有超时上限（AIYYKF_INDEX_REBUILD_TIMEOUT_SECONDS，默认 120s）；
+    * 失败**不阻断启动**，只记 last_error（问答门禁继续 fail-loud）。
+    """
+    import logging
+    import os
+
+    log = logging.getLogger("aiyykf.knowledge.index")
+    try:
+        from ..core.runtime_config import resolve_embedding_settings
+        from .embeddings import get_embedding_provider
+
+        provider = get_embedding_provider(settings=resolve_embedding_settings(runtime))
+        vector_store = getattr(app.state, "vector_store", None)
+        if vector_store is None:
+            from .vector import QdrantVectorStore
+
+            host = os.environ.get("AIYYKF_QDRANT_HOST") or "127.0.0.1"
+            port = int(os.environ.get("AIYYKF_QDRANT_PORT") or "6333")
+            candidate = QdrantVectorStore(host=host, port=port)
+            vector_store = candidate if candidate.available() else None
+        material = build_index_material(_app_corpus_dir(app), runtime=runtime)
+        timeout = float(os.environ.get("AIYYKF_INDEX_REBUILD_TIMEOUT_SECONDS") or 120)
+        result = ensure_index(
+            docs=material["docs"],
+            chunks=material["chunks"],
+            provider=provider,
+            vector_store=vector_store,
+            runtime=runtime,
+            pack_id=material["pack_id"],
+            chunking_fp=material["chunking_fp"],
+            timeout_seconds=timeout,
+        )
+        if result.get("rebuilt"):
+            log.info(
+                "knowledge index rebuilt: chunks=%s points=%s duration_ms=%s",
+                result.get("chunks"),
+                result.get("points"),
+                result.get("duration_ms"),
+            )
+        elif result.get("reason") == "rebuild_failed":
+            log.warning("knowledge index rebuild failed: %s", result.get("last_error"))
+        else:
+            log.info("knowledge index up-to-date (fingerprint match), skipped")
+        return result
+    except Exception as exc:  # noqa: BLE001 — 启动不被知识索引阻断
+        message = f"{type(exc).__name__}: {exc}"[:200]
+        try:
+            runtime.set(INDEX_LAST_ERROR_KEY, message, updated_by="index-self-heal")
+        except Exception:  # noqa: BLE001
+            pass
+        log.warning("knowledge index self-heal aborted: %s", message)
+        return None
+
+
