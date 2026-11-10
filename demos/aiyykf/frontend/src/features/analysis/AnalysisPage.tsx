@@ -7,6 +7,7 @@ import { parseToolSummary, extractSqlFrom } from "./toolSummary";
 import { buildPolicyLink, policyHref } from "./policyLink";
 import type { DomainIndex } from "./domainNav";
 import { ChartCard, ChartKindSwitch, type ChartViewKind } from "../../app/ChartCard";
+import { pieAvailability } from "../../app/chartSpec";
 import { useAuth } from "../../app/auth";
 import {
   appendChat,
@@ -1958,6 +1959,13 @@ export function AnalysisPage() {
                         onChange={(k) =>
                           setChartKinds((m) => ({ ...m, [c.title]: k }))
                         }
+                        pie={pieAvailability({
+                          unit: c.chart.unit,
+                          series: c.chart.series.map((s) => ({
+                            unit: (s as { unit?: string }).unit,
+                            data: s.data,
+                          })),
+                        })}
                       />
                     </h5>
                     <ChartCard

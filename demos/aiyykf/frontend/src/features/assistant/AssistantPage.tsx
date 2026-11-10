@@ -10,7 +10,8 @@ import React, { useCallback, useState } from "react";
 import { api, ApiError } from "../../app/api";
 import { Badge, type BadgeTone } from "../../app/Badge";
 import { useAuth } from "../../app/auth";
-import { ChartCard } from "../../app/ChartCard";
+import { ChartCard, ChartKindSwitch, type ChartViewKind } from "../../app/ChartCard";
+import { pieAvailability } from "../../app/chartSpec";
 import {
   buildAssistantView,
   buildErrorView,
@@ -44,6 +45,8 @@ export function AssistantPage() {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [view, setView] = useState<AssistantView | null>(null);
+  // G1-C：图表类型（null = 跟随 chart_hint 三态映射的默认）
+  const [chartKind, setChartKind] = useState<ChartViewKind | null>(null);
 
   const onAsk = useCallback(
     async () => {
@@ -57,6 +60,7 @@ export function AssistantPage() {
           csrf,
         });
         setView(buildAssistantView(resp));
+      setChartKind(null); // 新结果回到 chart_hint 默认选图
       } catch (e) {
         const err = e as ApiError;
         setView(buildErrorView(err?.code || "ERROR", err?.message || "请求失败"));
@@ -161,7 +165,31 @@ export function AssistantPage() {
                 </p>
               )}
               {data.chart ? (
-                <ChartCard chart={data.chart} />
+                <>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    marginBottom: 4,
+                  }}
+                >
+                  <ChartKindSwitch
+                    kind={chartKind ?? (data.chartKind === "line" ? "line" : "bar")}
+                    onChange={setChartKind}
+                    pie={pieAvailability({
+                      unit: data.chart.unit,
+                      series: data.chart.series.map((s) => ({
+                        unit: (s as { unit?: string }).unit,
+                        data: s.data,
+                      })),
+                    })}
+                  />
+                </div>
+                <ChartCard
+                  chart={data.chart}
+                  kindOverride={chartKind ?? (data.chartKind === "line" ? "line" : "bar")}
+                />
+                </>
               ) : data.hasRows ? (
                 <table className="six-table">
                   <thead>

@@ -3,10 +3,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildAssistantView,
   buildErrorView,
+  chartKindForHint,
   displayValue,
   rowsToChart,
   sanitizeText,
 } from "./assistantView";
+import { resolveChartKind } from "../../app/chartSpec";
+import { CHART_TYPE_WHITELIST } from "../personal/PreferencesPage";
 
 const DATA_BLOCK = {
   status: "completed",
@@ -246,5 +249,104 @@ describe("P5-C 中文标签（label 优先，回落 id）", () => {
       { ...labels, avg_duration_minutes: "平均执行耗时" }
     );
     expect(chart!.categories).toEqual(["实收金额", "平均执行耗时"]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// G1-C：chart_hint 三态映射 / 无 hint 回退 / 负值不出饼 / 偏好一致
+// ---------------------------------------------------------------------------
+
+function hintedBody(hint: unknown, rows?: unknown) {
+  return {
+    answer_run_id: "ans-hint",
+    status: "completed",
+    blocks: {
+      data: {
+        status: "completed",
+        facts: {
+          totals: { received_amount: 15000 },
+          unit: { received_amount: "cent" },
+          period: { start: "2026-02-01", end: "2026-03-01" },
+          rows: rows ?? [
+            { label: "华东", value: 12000 },
+            { label: "华南", value: 3000 },
+          ],
+          chart_hint: hint,
+        },
+        limitations: [],
+      },
+      knowledge: null,
+    },
+    limitations: [],
+  };
+}
+
+describe("chart_hint 三态映射", () => {
+  it("kpi→KPI 卡（不出图）、trend→折线、category→柱", () => {
+    expect(chartKindForHint({ kind: "kpi", grain: "single" })).toBe("kpi");
+    expect(chartKindForHint({ kind: "trend", grain: "month" })).toBe("line");
+    expect(chartKindForHint({ kind: "category", grain: "channel" })).toBe("bar");
+  });
+
+  it("无 hint / 未知 kind → null（保持现状，不按标签猜）", () => {
+    expect(chartKindForHint(null)).toBeNull();
+    expect(chartKindForHint(undefined)).toBeNull();
+    expect(chartKindForHint({})).toBeNull();
+    expect(chartKindForHint({ kind: "pie" })).toBeNull();
+    expect(chartKindForHint("trend")).toBeNull();
+  });
+
+  it("kpi hint → 只出 KPI 卡，chart 为 null", () => {
+    const view = buildAssistantView(hintedBody({ kind: "kpi", grain: "single" }));
+    expect(view.data!.chartKind).toBe("kpi");
+    expect(view.data!.chart).toBeNull();
+    expect(view.data!.metrics).toHaveLength(1);
+  });
+
+  it("trend hint → chartKind=line 且图保留（kindOverride 渲染折线）", () => {
+    const view = buildAssistantView(hintedBody({ kind: "trend", grain: "month" }));
+    expect(view.data!.chartKind).toBe("line");
+    expect(view.data!.chart).toBeTruthy();
+  });
+
+  it("无 hint → chartKind null 且保持现状（rows 成柱）", () => {
+    const view = buildAssistantView(hintedBody(null));
+    expect(view.data!.chartKind).toBeNull();
+    expect(view.data!.chart!.type).toBe("bar");
+  });
+});
+
+describe("负值不出饼 + 偏好一致", () => {
+  it("负值图不出饼：请求 pie 回退柱图，hint 永不产出 pie", () => {
+    const view = buildAssistantView(
+      hintedBody({ kind: "category", grain: "channel" }, [
+        { label: "华东", value: 300 },
+        { label: "华南", value: -50 },
+      ])
+    );
+    const chart = view.data!.chart!;
+    const resolved = resolveChartKind("pie", {
+      unit: chart.unit,
+      series: chart.series.map((s) => ({
+        unit: (s as { unit?: string }).unit,
+        data: s.data,
+      })),
+    });
+    expect(resolved.kind).toBe("bar");
+    expect(resolved.fallback).toBe(true);
+    for (const k of ["kpi", "trend", "category", "pie", "weird"]) {
+      expect(chartKindForHint({ kind: k })).not.toBe("pie");
+    }
+  });
+
+  it("hint 映射的图表类型都在偏好白名单内（偏好一致）", () => {
+    const mapped = ["kpi", "trend", "category"].map((k) =>
+      chartKindForHint({ kind: k })
+    );
+    // kpi 不出图；其余映射到的类型都必须是可偏好的图表类型
+    for (const k of mapped) {
+      if (k === "kpi" || k === null) continue;
+      expect([...CHART_TYPE_WHITELIST]).toContain(k);
+    }
   });
 });

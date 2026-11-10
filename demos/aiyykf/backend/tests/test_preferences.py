@@ -71,6 +71,15 @@ def test_value_type_checked(prefs: PreferenceService) -> None:
         prefs.set_preference(_ops(), "chart_type", "pie-3d", expected_revision=0)
 
 
+def test_chart_type_accepts_pie_and_still_rejects_unknown(prefs: PreferenceService) -> None:
+    """G1-A/G1-C：图表偏好白名单扩到 {bar, line, pie, table}；非法值仍拒绝。"""
+    view = prefs.set_preference(_ops(), "chart_type", "pie", expected_revision=0)
+    assert view.value == "pie"
+    assert view.shared_formula is None
+    with pytest.raises(PreferenceValueTypeError):
+        prefs.set_preference(_ops(), "chart_type", "scatter", expected_revision=1)
+
+
 # --- expected_revision optimistic concurrency -------------------------------
 
 

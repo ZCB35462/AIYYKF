@@ -30,7 +30,8 @@ ALLOWED_PREFERENCE_KEYS = frozenset(
 _ALLOWED_VALUES: dict[str, frozenset[str]] = {
     # yuan=元, wan=万元（仅显示换算，不改整数分事实）, cent=分
     "amount_display_unit": frozenset({"yuan", "wan", "cent"}),
-    "chart_type": frozenset({"bar", "line", "table"}),
+    # G1-A/G1-C：饼图上线后白名单扩到含 pie（渲染侧对不适用数据自动回退）
+    "chart_type": frozenset({"bar", "line", "pie", "table"}),
     "deduction_enabled": frozenset({"on", "off"}),
     # default_filter_scope: any authorized scope string; empty clears
 }

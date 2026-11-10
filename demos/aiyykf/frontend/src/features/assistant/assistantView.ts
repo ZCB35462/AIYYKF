@@ -95,6 +95,8 @@ export interface DataBlockView {
   metrics: MetricView[];
   period: string;
   chart: ChartSpec | null;
+  /** G1-C：chart_hint 三态映射结果；null = 无 hint（保持现状出图） */
+  chartKind: HintChartKind | null;
   rows: Array<Record<string, string>>;
   hasRows: boolean;
   limitations: string[];
@@ -118,6 +120,25 @@ export interface AssistantView {
   limitations: string[];
   error: { code: string; message: string } | null;
   clarificationNote: string;
+}
+
+// --- G1-C：按后端 chart_hint 选图（只认显式 hint，不按标签猜） -----------
+
+export type HintChartKind = "kpi" | "line" | "bar";
+
+/**
+ * chart_hint 三态映射：kpi → 不出图（KPI 卡）、trend → 折线、category → 柱。
+ * 无 hint / 未知 kind → null（保持现状：rows 成柱、形状不符落表格）；
+ * **不按标签猜**（"月份"字样的行标签不构成折线依据）。
+ * 饼图可用性不在这里决定 —— 交给 ChartCard 的 decideChartType("pie")。
+ */
+export function chartKindForHint(hint: unknown): HintChartKind | null {
+  if (!hint || typeof hint !== "object") return null;
+  const kind = (hint as Record<string, unknown>).kind;
+  if (kind === "kpi") return "kpi";
+  if (kind === "trend") return "line";
+  if (kind === "category") return "bar";
+  return null;
 }
 
 /** rows(label/value) → 柱状图；形状不符退回 null（页面落表格）。
@@ -210,12 +231,15 @@ function buildDataBlock(raw: unknown): DataBlockView | null {
     : [];
   const rowsRaw = facts.rows ?? b.rows;
   const firstUnit = Object.values(unitMap)[0];
+  // G1-C：显式 chart_hint 选图；kpi → 不出图（KPI 卡）；无 hint → 现状
+  const hintKind = chartKindForHint(facts.chart_hint ?? b.chart_hint);
   return {
     available: ok,
     status: blockStatus(raw),
     metrics,
     period: periodText(facts.period ?? b.period),
-    chart: ok ? rowsToChart(rowsRaw, firstUnit, labels) : null,
+    chart: ok && hintKind !== "kpi" ? rowsToChart(rowsRaw, firstUnit, labels) : null,
+    chartKind: hintKind,
     rows: rowsToTable(rowsRaw, labels),
     hasRows: Array.isArray(rowsRaw) && (rowsRaw as unknown[]).length > 0,
     limitations: strList(b.limitations),
