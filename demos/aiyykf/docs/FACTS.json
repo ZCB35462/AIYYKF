@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 2101,
+        "collected": 2107,
         "failed": 0,
-        "passed": 2101,
+        "passed": 2107,
         "skipped": 0
       },
       "critical": [],
@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2101 collected / 2101 passed / 0 failed（745.31s，2026-11-10 全量：索引自愈、测试隔离、统一演示账号、自然语言期间解析）",
-      "run_at": "2026-11-10",
+      "notes": "2107 collected / 2107 passed / 0 failed（870.01s，2026-11-11 全量：C05 run_id 收敛后）",
+      "run_at": "2026-11-11",
       "score": 1.0,
-      "score_denominator": 2101,
-      "score_numerator": 2101,
+      "score_denominator": 2107,
+      "score_numerator": 2107,
       "source_path": "direct",
       "status": "pass",
       "suite": ""
@@ -689,8 +689,8 @@
       },
       "item_id": "UI-E2E",
       "label": "Playwright 同 run_id / 撤权旧会话（probe-ask.spec.ts）",
-      "notes": "已执行：全量 26 spec / 67 用例 → 64 passed / 1 failed / 2 skipped（10.6m，exit 1，真模型栈）；full-pass F1–F14 整轮全绿、0 did-not-run；知识族 4/4 恢复（KH-INDEX-001 索引自愈后）；唯一失败 probe-ask run_id 间歇（复跑 3/3 绿，历史已知 C05 收敛点）；产品 bug 0；证据 reports/e2e/e2e-20261110j.md",
-      "run_at": "2026-11-10",
+      "notes": "已执行：全量 26 spec / 67 用例 → 65 passed / 0 failed / 2 skipped（11.9m，exit 0，真模型栈）；probe-ask run_id 稳定绿（C05 收敛修复后）；知识族 4/4、full-pass F1–F14 连续两轮整轮全绿；产品 bug 0；证据 reports/e2e/e2e-20261111a.md",
+      "run_at": "2026-11-11",
       "score": null,
       "score_denominator": null,
       "score_numerator": null,
