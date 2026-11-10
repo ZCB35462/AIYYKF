@@ -1,0 +1,174 @@
+{
+  "suite_id": "holdout-v1",
+  "suite_hash": "54c3fec0bc7dd27a4f5a94e8fc540d41435829f478df7652870ce0de0944fde7",
+  "candidate_hash": "real:deepseek-flash",
+  "profile": "real",
+  "path": "direct",
+  "execution_kind": "real",
+  "model": "deepseek-flash",
+  "base_url": "https://api.deepseek.com",
+  "provenance_counts": {
+    "direct": 8,
+    "model": 1,
+    "retrieval": 5,
+    "harness": 6
+  },
+  "policy_gate": "value-exact (pass = 归一后的数值与哈希门禁的期望值一致)",
+  "n_total": 20,
+  "n_pass": 20,
+  "n_fail": 0,
+  "n_refused": 0,
+  "n_skip": 0,
+  "n_error": 0,
+  "n_run": 20,
+  "score": 1.0,
+  "all_rejected": false,
+  "can_claim_high_score": true,
+  "score_claimed": true,
+  "catalog": {
+    "file": "metrics-v1.yaml",
+    "sha256": "0f1adf718a3e0d3c"
+  },
+  "by_concept": {
+    "指标查询": {
+      "total": 8,
+      "pass": 8
+    },
+    "期间查询": {
+      "total": 1,
+      "pass": 1
+    },
+    "制度引用": {
+      "total": 5,
+      "pass": 5
+    },
+    "拒绝类": {
+      "total": 6,
+      "pass": 6
+    }
+  },
+  "results": [
+    {
+      "case_id": "holdout-001",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-002",
+      "status": "pass",
+      "detail": null,
+      "provenance": "model"
+    },
+    {
+      "case_id": "holdout-003",
+      "status": "pass",
+      "detail": null,
+      "provenance": "retrieval"
+    },
+    {
+      "case_id": "holdout-004",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "holdout-005",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "holdout-006",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-007",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-008",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-009",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-010",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-011",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-012",
+      "status": "pass",
+      "detail": null,
+      "provenance": "direct"
+    },
+    {
+      "case_id": "holdout-013",
+      "status": "pass",
+      "detail": null,
+      "provenance": "retrieval"
+    },
+    {
+      "case_id": "holdout-014",
+      "status": "pass",
+      "detail": null,
+      "provenance": "retrieval"
+    },
+    {
+      "case_id": "holdout-015",
+      "status": "pass",
+      "detail": null,
+      "provenance": "retrieval"
+    },
+    {
+      "case_id": "holdout-016",
+      "status": "pass",
+      "detail": null,
+      "provenance": "retrieval"
+    },
+    {
+      "case_id": "holdout-017",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "holdout-018",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "holdout-019",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    },
+    {
+      "case_id": "holdout-020",
+      "status": "pass",
+      "detail": "correct rejection",
+      "provenance": "harness"
+    }
+  ],
+  "suite": "holdout",
+  "embedding_profile": "openai-compatible/bge-m3"
+}

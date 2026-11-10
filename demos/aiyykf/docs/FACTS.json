@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 1893,
+        "collected": 2029,
         "failed": 2,
-        "passed": 1891,
+        "passed": 2027,
         "skipped": 0
       },
       "critical": [],
@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2013 collected / 2011 passed / 2 failed（551.43s，2026-11-10 全量复跑，含企业助手/知识包/后台新增用例）；2 条失败均为 tests/test_data_worker.py 已知环境性（子进程 ModuleNotFoundError: No module named aiyykf，master 同样失败），非产品回归",
+      "notes": "2029 collected / 2027 passed / 2 failed（623.54s，2026-11-10 终版全量，含企业助手/知识包/后台/失败归因新增用例）；2 条失败均为 tests/test_data_worker.py 已知环境性（子进程 ModuleNotFoundError: No module named aiyykf，master 同样失败），非产品回归",
       "run_at": "2026-11-10",
       "score": null,
-      "score_denominator": 2013,
-      "score_numerator": 2011,
+      "score_denominator": 2029,
+      "score_numerator": 2027,
       "source_path": "direct",
       "status": "fail",
       "suite": ""
