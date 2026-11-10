@@ -99,10 +99,10 @@ const DIM_VALUE_LABEL: Record<string, string> = {
   "CN-NORTH": "华北",
 };
 
-// P6-D：模型空应答（MODEL_EMPTY_ANSWER）的明确提示 —— 不显示空白气泡。
-export const EMPTY_ANSWER_NOTICE =
-  "模型返回了空内容（MODEL_EMPTY_ANSWER）：已自动重试仍为空，本次未能生成回答。" +
-  "可点「重试」再问一次，或换个问法。";
+// P6-D/P7-E：空应答/失败的明确提示 —— 单一真源在 analysisNotice.ts（fail-loud 映射）。
+import { EMPTY_ANSWER_NOTICE, answerNotice } from "./analysisNotice";
+
+export { EMPTY_ANSWER_NOTICE };
 
 /** 归因意图检测："为什么下降/上升/什么原因/主要是哪个渠道/地区"等。 */
 export function isAttributionQuestion(q: string): boolean {
@@ -1178,18 +1178,18 @@ export function AnalysisPage() {
         throw new Error(body?.error?.message || "提问失败");
       }
       const result = body as AskResultView;
-      // P6-D：模型空应答（empty_answer / MODEL_EMPTY_ANSWER）—— 明确提示 +
-      // 重试入口；不显示空白气泡，也不回落非六段卡片。
-      const emptyAnswer =
-        result.state === "empty_answer" ||
-        (result.error || "").includes("MODEL_EMPTY_ANSWER");
-      setRetryableQ(emptyAnswer ? qq : null);
+      // P7-E fail-loud：任何最终答案为空都给明确提示 + 重试入口 ——
+      // 带错误码用错误码提示；failed 无码也给通用失败提示；
+      // 任何分支都禁止再渲染「（无回答）」空白。
+      const fail = answerNotice(result);
+      const emptyAnswer = !(result.answer || "").trim();
+      setRetryableQ(fail.showRetry && emptyAnswer ? qq : null);
       updateActive((c) =>
         appendChat(
           renameFromQuestion(c, qq),
           {
             question: qq,
-            answer: emptyAnswer ? EMPTY_ANSWER_NOTICE : result.answer || "（无回答）",
+            answer: emptyAnswer ? fail.notice : result.answer || fail.notice,
             state: result.state || "",
             stub: !!result.used_stub_model,
             tools: result.tool_summaries || [],

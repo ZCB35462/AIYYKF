@@ -132,6 +132,8 @@ CREATE TABLE IF NOT EXISTS threads (
     state TEXT NOT NULL DEFAULT '',
     dataset_id TEXT NOT NULL DEFAULT '',
     access_json TEXT NOT NULL DEFAULT '',
+    error_code TEXT,
+    retryable INTEGER,
     created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime'))
 );
 CREATE INDEX IF NOT EXISTS idx_threads_user ON threads(user_id, id DESC);
@@ -193,6 +195,11 @@ class AccountStore:
                 self._conn.execute(
                     "ALTER TABLE threads ADD COLUMN access_json TEXT NOT NULL DEFAULT ''"
                 )
+            # P7-E 幂等迁移：补失败归因列（可空、向后兼容，旧数据保持 NULL）。
+            if "error_code" not in cols:
+                self._conn.execute("ALTER TABLE threads ADD COLUMN error_code TEXT")
+            if "retryable" not in cols:
+                self._conn.execute("ALTER TABLE threads ADD COLUMN retryable INTEGER")
             self._conn.commit()
 
     def _require_conn(self) -> sqlite3.Connection:
@@ -359,6 +366,8 @@ class AccountStore:
         state: str,
         dataset_id: str = "",
         access: "ThreadAccess | None" = None,
+        error_code: str | None = None,
+        retryable: bool | None = None,
     ) -> None:
         """access：本次记录的访问依赖（C04/K02 提供）；缺省时按 _derive_thread_access
         合成或落空串（空串=旧不可核验数据，读取时失败关闭）。"""
@@ -369,11 +378,11 @@ class AccountStore:
             conn = self._require_conn()
             conn.execute(
                 """
-                INSERT INTO threads(thread_id, user_id, workspace, title, question, answer, state, dataset_id, access_json)
-                VALUES (?,?,?,?,?,?,?,?,?)
+                INSERT INTO threads(thread_id, user_id, workspace, title, question, answer, state, dataset_id, access_json, error_code, retryable)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
                 ON CONFLICT(thread_id) DO UPDATE SET
                     answer=excluded.answer, state=excluded.state, dataset_id=excluded.dataset_id,
-                    access_json=excluded.access_json
+                    access_json=excluded.access_json, error_code=excluded.error_code, retryable=excluded.retryable
                 """,
                 (
                     thread_id,
@@ -385,6 +394,8 @@ class AccountStore:
                     state,
                     dataset_id,
                     access_json,
+                    error_code,
+                    None if retryable is None else int(bool(retryable)),
                 ),
             )
             conn.commit()
@@ -394,7 +405,8 @@ class AccountStore:
             conn = self._require_conn()
             rows = conn.execute(
                 """
-                SELECT thread_id, user_id, workspace, title, question, state, dataset_id, access_json, created_at
+                SELECT thread_id, user_id, workspace, title, question, state, dataset_id, access_json,
+                       error_code, retryable, created_at
                 FROM threads WHERE user_id=? ORDER BY id DESC LIMIT ?
                 """,
                 (user_id, int(limit)),
@@ -406,7 +418,8 @@ class AccountStore:
             conn = self._require_conn()
             row = conn.execute(
                 """
-                SELECT thread_id, user_id, workspace, title, question, answer, state, dataset_id, access_json, created_at
+                SELECT thread_id, user_id, workspace, title, question, answer, state, dataset_id, access_json,
+                       error_code, retryable, created_at
                 FROM threads WHERE thread_id=? AND user_id=?
                 """,
                 (thread_id, user_id),

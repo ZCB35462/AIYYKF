@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import time
 from pathlib import Path
@@ -245,6 +246,19 @@ def _ensure_json_summary(raw: Any) -> str:
     if not salvaged:
         return text
     return json.dumps(salvaged, ensure_ascii=False)
+
+
+def _scrub_error(text: Any) -> str:
+    """错误文案只留受控信息：文件路径与堆栈一律占位（不泄漏内部细节）。"""
+    out = str(text or "")
+    out = re.sub(r"[A-Za-z]:[\\/][^\s\"'，。；：）)]*", "[路径已省略]", out)
+    out = re.sub(
+        r"(?<![\w/])/(?:home|Users|var|tmp|opt|mnt|data|srv|proc|app)/[^\s\"'，。；：）)]*",
+        "[路径已省略]",
+        out,
+    )
+    out = re.sub(r"Traceback \(most recent call last\)[\s\S]*", "[堆栈已省略]", out)
+    return out
 
 
 def _tool_summaries(final: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1006,10 +1020,28 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 if answer_fact_ids and answer_fact_ids[-1] in result_store
                 else next(reversed(result_store.values()), None)
             )
+            # P7-E fail-loud：任何最终答案为空都必须有稳定错误码 + 可重试，
+            # 顶层暴露 error_code/retryable（无论 graph 返回何状态）。
+            body_state = final.get("status") or final.get("state") or "completed"
+            error_text = _scrub_error(final.get("error"))
+            error_code = final.get("error_code")
+            retryable = bool(final.get("retryable"))
+            if not answer.strip():
+                error_code = error_code or (
+                    "MODEL_EMPTY_ANSWER"
+                    if body_state in ("completed", "running", "empty_answer")
+                    else "MODEL_NO_ANSWER"
+                )
+                retryable = True
+                error_text = _scrub_error(error_text) or (
+                    f"{error_code}：本次未产出答案；可重试，或换个问法"
+                )
             body = {
-                "state": final.get("status") or final.get("state") or "completed",
+                "state": body_state,
                 "answer": answer,
-                "error": final.get("error"),
+                "error": error_text,
+                "error_code": error_code,
+                "retryable": retryable,
                 "facts": final.get("facts") or {},
                 "tool_summaries": _tool_summaries(final),
                 "contains_sql": False,
@@ -1069,6 +1101,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     dataset_id=str(
                         getattr(request.app.state, "dataset_id", "")
                     ),
+                    # P7-E：失败归因落线程记录（可空、向后兼容；不记敏感内容）
+                    error_code=error_code or None,
+                    retryable=(retryable if error_code else None),
                 )
             except Exception:
                 pass

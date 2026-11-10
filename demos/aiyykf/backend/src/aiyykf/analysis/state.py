@@ -47,6 +47,9 @@ class AnalysisState:
     status: str = "running"  # running|completed|needs_clarification|denied|budget_exceeded|failed
     content: str | None = None
     error: str | None = None
+    # P7-E fail-loud 归因（可空、向后兼容）：稳定错误码 + 是否可重试
+    error_code: str | None = None
+    retryable: bool = False
     model_requests: int = 0
     step: int = 0
     ground_retries: int = 0

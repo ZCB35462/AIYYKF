@@ -233,6 +233,8 @@ MAX_GROUND_RETRIES = 2
 MAX_EMPTY_REPLY_RETRIES = 1
 # 空应答的稳定错误码：error 文本以此为前缀，事件 summary 携带结构化字段。
 EMPTY_ANSWER_CODE = "MODEL_EMPTY_ANSWER"
+# P7-E：失败/无产出路径的稳定错误码（fail-loud，不静默）
+NO_ANSWER_CODE = "MODEL_NO_ANSWER"
 
 DECLINE_CLAIMS = (
     "下降已确认",
@@ -588,7 +590,10 @@ def build_analysis_graph(
                     "observations": observations,
                     "model_requests": model_requests,
                     "status": "failed",
-                    "error": reply.error,
+                    # P7-E：失败也必须 fail-loud —— error 兜底文案 + 稳定错误码
+                    "error": reply.error or "模型请求失败（未返回任何内容）",
+                    "error_code": NO_ANSWER_CODE,
+                    "retryable": True,
                 }
 
             if reply.tool_calls:
@@ -645,6 +650,8 @@ def build_analysis_graph(
                         f"{max(empty_replies - 1, 0)} 次仍为空）；"
                         "可重试，或换个问法"
                     ),
+                    "error_code": EMPTY_ANSWER_CODE,
+                    "retryable": True,
                 }
 
         # A15: the provider stopped at the token cap, so the answer is
@@ -805,6 +812,25 @@ def build_analysis_graph(
                 }
             else:
                 status = "completed"
+        # P7-E fail-loud 兜底：任何最终答案为空都必须给稳定错误码 + 可重试，
+        # 不再让 failed/无产出路径静默出「（无回答）」。
+        if not (state.content or "").strip():
+            if status in ("completed", "running"):
+                return {
+                    "status": "empty_answer",
+                    "error": (
+                        f"{EMPTY_ANSWER_CODE}：模型未产出答案内容；"
+                        "可重试，或换个问法"
+                    ),
+                    "error_code": EMPTY_ANSWER_CODE,
+                    "retryable": True,
+                }
+            return {
+                "status": status,
+                "error": state.error or f"{NO_ANSWER_CODE}：本次未产出答案；可重试",
+                "error_code": state.error_code or NO_ANSWER_CODE,
+                "retryable": True,
+            }
         return {"status": status}
 
     def route_after_select(state: AnalysisState) -> str:
