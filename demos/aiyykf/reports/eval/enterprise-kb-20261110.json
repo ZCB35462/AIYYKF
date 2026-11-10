@@ -1,7 +1,7 @@
 {
  "suite": "kb",
  "suite_id": "enterprise-kb-v1",
- "generated_at": "2026-11-10T16:52:19",
+ "generated_at": "2026-11-10T17:29:05",
  "bank_file": "enterprise_kb_cases.json",
  "bank_generated_at": "2026-11-10",
  "environment": {
@@ -11,11 +11,11 @@
  },
  "counts": {
   "total": 60,
-  "pass": 59,
-  "fail": 1
+  "pass": 60,
+  "fail": 0
  },
- "score": 0.983333,
- "duration_s": 9.613,
+ "score": 1.0,
+ "duration_s": 14.276,
  "results": [
   {
    "case_id": "kb-adm-035-clause",
@@ -475,11 +475,11 @@
   },
   {
    "case_id": "kb-noanswer-004",
-   "status": "fail",
+   "status": "pass",
    "category": "无答案",
    "type": "无答案",
    "expected_doc_id": "",
-   "detail": "拒绝失败：mode=answered cited=['ZSK-ADM-038', 'ZSK-HR-004', 'ZSK-ONB-097', 'ZSK-ONB-098', 'ZSK-SAL-080']"
+   "detail": "正确拒答"
   },
   {
    "case_id": "kb-noanswer-005",

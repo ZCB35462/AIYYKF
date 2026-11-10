@@ -92,16 +92,45 @@ def test_weak_words_do_not_count_as_evidence(enterprise, question: str) -> None:
     assert out["citations"] == []
 
 
-def test_parking_question_is_known_lexical_collision(enterprise) -> None:
-    """B 已知限制（钉住现状，改动时会亮）：kb-noanswer-004「停车位怎么分配」。
+def test_parking_question_refused_by_action_coverage(enterprise) -> None:
+    """B 已知限制已由 P6-E 解决（原断言按新语义改写，理由留档）：
 
-    访客登记制度正文实际出现「停车/车位」两词（词面实义证据真实存在），
-    内容词门禁无法区分「顺带提及」与「制度覆盖」，仍会顶答 ADM-038 ——
-    需要问句动作语义（「怎么分配」未被覆盖）才能判，留待语义层。
+    kb-noanswer-004「停车位怎么分配」此前顶答 ADM-038（词面命中「停车/车位」）
+    —— 钉的是当时的词面缺口。P6-E 增加**动作词覆盖判定**后：问句动作
+    「分配」在打包块中无任何覆盖（含近义子串）→ 明确 no_answer，话题命中
+    ≠ 动作覆盖。原「顶答也算现状」断言随缺口修复语义失效，改写为拒答断言。
     """
     out = answer_policy_question("停车位怎么分配？", enterprise, _ctx({"employee"}))
+    assert out["mode"] == "no_answer"
+    assert out["refusal_reason"] == "action_not_covered"
+    assert out["citations"] == []
+    assert "未检索到覆盖该办理动作的规定" in out["answer"]
+
+
+def test_action_covered_question_still_answers(enterprise) -> None:
+    """P6-E 不误伤：所问动作在打包块中有依据 → 正常作答。"""
+    out = answer_policy_question(
+        "补卡申请须填写哪些内容？", enterprise, _ctx({"employee", "hr"})
+    )
     assert out["mode"] == "answered"
-    assert any(c.get("doc_id") == "ZSK-ADM-038" for c in out["citations"] or [])
+    assert any(c.get("doc_id") == "ZSK-HR-002" for c in out["citations"] or [])
+
+
+def test_multi_action_question_passes_when_one_covered(enterprise) -> None:
+    """P6-E 防误拒：多动作问句只要任一动作有依据即不拦。"""
+    out = answer_policy_question(
+        "报销申请怎么提交审批？", enterprise, _ctx({"employee", "finance"})
+    )
+    # 报销/申请/审批 三个动作在费用报销制度里均有覆盖 → 不得拒答
+    assert out["mode"] != "no_answer" or out.get("refusal_reason") != "action_not_covered"
+
+
+def test_question_without_action_word_unaffected(enterprise) -> None:
+    """P6-E 不误伤：无动作词问句行为不变（仍走 D-03 语义）。"""
+    out = answer_policy_question(
+        "印章使用管理细则适用哪些场景？", enterprise, _ctx({"ops", "manager"})
+    )
+    assert out.get("refusal_reason") != "action_not_covered"
 
 
 def test_colloquial_content_word_still_in_domain(monkeypatch: pytest.MonkeyPatch) -> None:

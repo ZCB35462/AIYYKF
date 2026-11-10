@@ -112,6 +112,61 @@ _GATE_WEAK_WORDS = frozenset(
 )
 
 
+#: P6-E（2026-11-10）：动作词覆盖判定 —— **话题命中 ≠ 动作覆盖**。
+#: kb-noanswer-004「停车位怎么分配？」词面命中访客登记的「停车/车位」，
+#: 但所问办理动作「分配」在打包块中无任何覆盖 —— 顶答即给出错误依据。
+_ACTION_WORDS = frozenset(
+    {
+        "申请", "报销", "审批", "请假", "分配", "安排", "预订", "借用", "维修",
+        "离职", "入职", "培训", "采购", "申领", "用印", "借阅", "回收",
+    }
+)
+#: 动作词的近义子串：打包块用同义表达覆盖该动作也算覆盖（只放宽覆盖
+#: 侧、不放宽门禁侧 —— 未覆盖仍拒答）。
+_ACTION_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "申请": ("申请", "申报"),
+    "报销": ("报销", "报账"),
+    "审批": ("审批", "核准", "批核", "审核", "会签"),
+    "请假": ("请假", "休假申请", "请假单"),
+    "分配": ("分配", "分派", "划分"),
+    "安排": ("安排", "排班", "排期"),
+    "预订": ("预订", "预约"),
+    "借用": ("借用", "租借"),
+    "维修": ("维修", "报修", "修理"),
+    "离职": ("离职", "辞职", "解除劳动"),
+    "入职": ("入职", "报到", "录用"),
+    "培训": ("培训", "训练"),
+    "采购": ("采购", "购买", "订购"),
+    "申领": ("申领", "领用", "领取"),
+    "用印": ("用印", "盖章", "印章"),
+    "借阅": ("借阅", "借出", "借还"),
+    "回收": ("回收", "收回", "注销"),
+}
+
+
+def _uncovered_actions(question: str, packed_texts: list[str]) -> list[str]:
+    """问句里被问到、但**话题块内**无一覆盖的办理动作（含近义子串）。
+
+    动作覆盖必须与话题共现于同一打包块：别的文档顺带出现该动作词
+    （如薪酬制度里的「分配」）不算覆盖「停车位怎么分配」的办理动作 ——
+    话题命中 ≠ 动作覆盖。此判定比「窗口任意块出现动作词」更严，不放宽门禁。
+    """
+    asked = [w for w in sorted(_ACTION_WORDS) if w in question]
+    if not asked:
+        return []
+    topic = _gate_bigrams(question)
+    out: list[str] = []
+    for w in asked:
+        syns = _ACTION_SYNONYMS.get(w, (w,))
+        covered = any(
+            any(g in text for g in topic) and any(s in text for s in syns)
+            for text in packed_texts
+        )
+        if not covered:
+            out.append(w)
+    return out
+
+
 def _gate_bigrams(question: str) -> set[str]:
     """D-03 证据词：问句**去掉弱词后**的大段。
 
@@ -807,6 +862,36 @@ def answer_policy_question(
                     "coverage_floor": _RELEVANCE_FLOOR,
                     "min_matched_grams": _MIN_MATCHED_GRAMS,
                     "hint": "召回到了候选但相关性不足 —— 这通常是召回或排序的问题，不是措辞问题",
+                },
+                "version_context": version_context,
+            }
+
+    # P6-E：动作词覆盖判定 —— 话题命中 ≠ 动作覆盖。
+    # 问句带办理动作而打包块**无一**覆盖该动作（含近义子串）时，用相近
+    # 话题文档作答 = 给出错误依据 —— 明确判 no_answer。问句带多个动作词
+    # 时只要任一动作有依据即不拦（防多动作问句误拒）。不放宽任何既有门禁。
+    # 点名制度的问句走「就该制度作答」语义（含如实回答该制度未规定什么），
+    # 不做动作覆盖拦截 —— 拦截只针对未点名的开放话题（停车位/健身房类）。
+    asked_actions = [w for w in sorted(_ACTION_WORDS) if w in q]
+    if asked_actions and not named:
+        packed_texts = [str(m.get("text") or "") for m in context_manifest]
+        uncovered = _uncovered_actions(q, packed_texts)
+        if len(uncovered) == len(asked_actions):
+            return {
+                "answer": (
+                    "未检索到覆盖该办理动作的规定，无法在不编造的前提下作答。"
+                    "请确认制度库是否已收录该流程，或改问具体条款。"
+                ),
+                "citations": [],
+                "retrieved": retrieved,
+                "context_manifest": context_manifest,
+                "dependencies": [],
+                "mode": "no_answer",
+                "refusal_reason": "action_not_covered",
+                "refusal_detail": {
+                    "asked_actions": asked_actions,
+                    "uncovered_actions": uncovered,
+                    "hint": "话题命中但打包块不含所问办理动作 —— 话题命中 ≠ 动作覆盖",
                 },
                 "version_context": version_context,
             }
