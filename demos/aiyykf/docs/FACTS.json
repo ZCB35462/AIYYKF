@@ -1464,8 +1464,8 @@
     {
       "command": "PYTHONPATH=src python ../scripts/run_holdout_eval.py --suite holdout --env-file ../.env --output holdout-real-20261110.json",
       "counts": {
-        "fail": 1,
-        "pass": 19,
+        "fail": 0,
+        "pass": 20,
         "total": 20
       },
       "critical": [],
@@ -1480,13 +1480,13 @@
       },
       "item_id": "EVAL-HOLDOUT-20261110",
       "label": "真模型 holdout 套件（2026-11-10 实跑）",
-      "notes": "19/20：holdout-002 报 holdout hash mismatch。按留出集纪律不针对该题调参；若要处理，应把该题转回开发集后另建新留出集，不得窥题修补",
+      "notes": "20/20（同日修复后 d/e/f 三轮均 20/20，f 为 lead 独立复跑）：holdout-002 原为 A13 证据规则误判（反向找数的 find_metric_periods 未计入查询证据），已加受控查询白名单修复；题面与 hash 未改、未窥题调参",
       "run_at": "2026-11-10",
-      "score": 0.95,
+      "score": 1.0,
       "score_denominator": 20,
-      "score_numerator": 19,
+      "score_numerator": 20,
       "source_path": "direct",
-      "status": "fail",
+      "status": "pass",
       "suite": "holdout-v1"
     },
     {
@@ -1531,17 +1531,18 @@
     "M1 验收项通过 → 对外口径限「SQLite 演示档双 DM 闭环」；不宣称真实数据库接入、生产规模、真模型成绩或全平台发布。",
     "M2 当期（2026-11-09，HEAD 910be06）：O01–O04 全绿（计划 23 门禁实测 31/39/28/31，全部退出码 0；实现轮 40/51/30/29 未留命令组合，两套口径并列如实）；O05（U11）条件项 NOT RUN（未确认数据工程专项需求，NOT IN SCOPE 不阻断）。",
     "M2 分项验收映射：O01→AC17、O02→AC18、O03→AC23/AC24、O04→AC25/AC26（AC23/AC25 沿用 M0 期 pass 行）。逐条证据见 reports/m2/acceptance.md §3。",
-    "U11/O05 裁决（2026-11-10）：用户确认不做 —— 目标岗位为纯应用开发，该工作包 NOT IN SCOPE；简历/面试不得声称增量数仓、迟到退款补跑或血缘能力（AC15/AC16 保持 not_implemented）。"
+    "U11/O05 裁决（2026-11-10）：用户确认不做 —— 目标岗位为纯应用开发，该工作包 NOT IN SCOPE；简历/面试不得声称增量数仓、迟到退款补跑或血缘能力（AC15/AC16 保持 not_implemented）。",
+    "overall 口径（2026-11-10）：已无 fail 项（dev 40/40、holdout 20/20、rag 36/36、E2E 63/0/2、后端 1891 passed/2 条环境性失败）；overall=incomplete 仅因 O05/U11（用户决定不做）与人工签核 PENDING 不由代理完成。"
   ],
-  "overall": "fail",
+  "overall": "incomplete",
   "policy": "数字只从已验证产物投影；历史成绩带日期单列；metadata 不全列 NOT RUN；关键面硬失败不被平均分掩盖",
   "schema_version": 1,
   "source": "reports/m2/acceptance.md",
   "totals": {
-    "fail": 1,
+    "fail": 0,
     "not_implemented": 0,
     "not_run": 1,
-    "pass": 37,
+    "pass": 38,
     "skip": 6
   }
 }

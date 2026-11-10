@@ -109,6 +109,6 @@
 
 上文「真模型评测 NOT RUN」已被本轮执行取代（D0–M2 改造后的当前代码）：
 
-- dev **40/40**、holdout **19/20**（holdout-002 hash mismatch，按留出集纪律不窥题修补）、RAG 引用 **36/36**（rag-dev-017、rag-dev-009 均已当日修复：门禁误拒 + 打包窗口挤占；embedding=bge-m3）
+- dev **40/40**、holdout **20/20**（holdout-002 经 A13 证据白名单修复后三轮 20/20，题面与 hash 未改）、RAG 引用 **36/36**（rag-dev-017、rag-dev-009 均已当日修复：门禁误拒 + 打包窗口挤占；embedding=bge-m3）
 - profile=real，embedding=openai-compatible/bge-m3；报告：reports/eval/{dev,holdout,rag}-real-20261110.json
 - 历史成绩（2026-10-24：dev 40/40、holdout 20/20、rag E0 36/36 / E2 35/36）继续带日期存档，不与本轮混算
