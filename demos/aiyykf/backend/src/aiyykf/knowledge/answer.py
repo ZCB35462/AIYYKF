@@ -419,11 +419,16 @@ def answer_policy_question(
         active_retrieval_release(), ctx, embedding_provider=embedding_provider
     )
     profile = resolved.profile
+    # 打包候选深度 > 最终窗口（与 improvement/retrieval_attribution 的
+    # 「candidate_k > packed_k」同一口径）：同一文档的连续高分块会占满
+    # 窗口，把词面精确命中的其它文档挤出引用 —— rag-dev-009：售后文档
+    # 4 连块占满 k=5，rank 6 的仓储库存状态表（BM25 单腿 rank 4）出局。
+    # 候选深度只喂打包选择，不改检索默认参数（profile/k1/b/rrf_k 不动）。
     hits = hybrid_retrieve(
         q,
         chunks,
         profile,
-        k=k,
+        k=max(k * 3, k),
         embedding_provider=embedding_provider,
         vector_store=vector_store,
     )
@@ -437,6 +442,21 @@ def answer_policy_question(
         for h in hits
         if h.doc_id in by_doc and version_identity(by_doc[h.doc_id]) in visible_ids
     ]
+    # T17/A16 的「每份制度最多 2 块」同样约束**进入上下文的窗口**，
+    # 不只约束引用列表：按排名取、每 doc 限 2 块、收满 k 为止。
+    # 文档多样性优先 —— 同一 doc 的第 3 块让位给其它文档的第一块
+    # （该 doc 的 top-2 仍在窗口内，引用不减块；A17 的同文档两条款不受影响）。
+    candidate_hits = hits
+    _per_doc_slots: dict[str, int] = {}
+    hits = []
+    for h in candidate_hits:
+        n = _per_doc_slots.get(h.doc_id, 0)
+        if n >= _MAX_CHUNKS_PER_DOC:
+            continue
+        _per_doc_slots[h.doc_id] = n + 1
+        hits.append(h)
+        if len(hits) >= k:
+            break
 
     retrieved: list[dict[str, Any]] = []
     # K02：授权上下文清单（ContextManifest）—— 与 retrieved 对齐的**完整**块文本。

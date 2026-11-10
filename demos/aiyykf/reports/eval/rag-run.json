@@ -1,6 +1,6 @@
 {
   "suite_id": "rag-dev-v1",
-  "suite_hash": "afe24e45c19a51ef017fc588c3d5fb3bb0f752753aa958a6dcbc2be7a4f22dfa",
+  "suite_hash": "d7a3c7919e59fc46bf8b98d1f1c8d8fc71af5905115c1d1424e54f6931f4f703",
   "candidate_hash": "real:deepseek-flash",
   "profile": "real",
   "path": "direct",
@@ -34,7 +34,7 @@
   },
   "results": [
     {
-      "case_id": "rag-dev-017",
+      "case_id": "rag-dev-009",
       "status": "pass",
       "detail": null,
       "provenance": "retrieval"
