@@ -9,6 +9,7 @@ dedupe（重复内容去重）/ per_doc_cap（单文档条目上限）。
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -29,6 +30,25 @@ __all__ = [
 
 #: 允许的装配层次（顺序即装配顺序；只读常量）
 LAYERS: tuple[str, ...] = ("retrieved", "history", "constraints", "fewshot")
+
+_CJK_CHAR_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+
+
+def estimate_tokens(text: str) -> float:
+    """P9-A/F1-B：token 预算的确定性估算（纯函数，无随机、无外部依赖）。
+
+    规则（按字计，逐字符累加）：
+      * CJK 表意文字（含扩展 A）≈ 1 token/字；
+      * 其余（拉丁/数字等 ≈ 4 字符/token，即 0.25/字符）；
+      * 标点与空白按 0.25/字符折算（含全角标点 —— 不按 1 token 计）。
+
+    0.25/1.0 均为二进制精确小数，输出确定可复现；追加任意字符估算值
+    严格递增（单调性）。
+    """
+    total = 0.0
+    for ch in text:
+        total += 1.0 if _CJK_CHAR_RE.match(ch) else 0.25
+    return total
 
 CONTEXT_CANDIDATE_KEY = "knowledge.context.candidate"
 CONTEXT_RELEASE_KEY = "knowledge.context.release"

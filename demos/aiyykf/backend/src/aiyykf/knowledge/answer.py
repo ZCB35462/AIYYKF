@@ -21,6 +21,7 @@ from .context_policy import (
     active_context_release,
     context_fingerprint,
     effective_context,
+    estimate_tokens,
 )
 from .corpus import DocumentMeta, allowed_documents, load_corpus
 from .embeddings import EmbeddingProvider
@@ -698,12 +699,15 @@ def answer_policy_question(
         if len(hits) >= k:
             break
     # token_budget（策略截断）：从窗口末尾（低排名）丢块直到进预算，
-    # 丢弃块数与原因写入 limitations（可观察）。估算口径：UTF-8 字符数//2。
+    # 丢弃块数与原因写入 limitations（可观察）。
+    # F1-B：估算用 context_policy.estimate_tokens（CJK 1 token/字、
+    # 其余 0.25/字符、标点空白 0.25/字符）——替代原「字符//2」粗估。
+    # 默认 3800 预算下现有语料窗口最大约 1413 tokens，不触发截断（零回归）。
     if policy.token_budget and policy.token_budget > 0:
         _kept = []
-        _spent = 0
+        _spent = 0.0
         for h in hits:
-            cost = max(1, (len(h.text) + 1) // 2)
+            cost = estimate_tokens(h.text)
             if _kept and _spent + cost > policy.token_budget:
                 break
             _kept.append(h)

@@ -133,7 +133,7 @@ def test_orphaned_job_with_a_live_owner_is_not_reclaimed(job_db) -> None:
     assert reclaim_orphaned_jobs(job_db) == []
 
 
-def test_cli_entry_point_exists_and_runs(job_db, tmp_path) -> None:
+def test_cli_entry_point_exists_and_runs(job_db, tmp_path, cli_env) -> None:
     """计划点名的命令必须真的能跑。"""
     job = _submit(job_db)
     result = subprocess.run(
@@ -151,12 +151,13 @@ def test_cli_entry_point_exists_and_runs(job_db, tmp_path) -> None:
         capture_output=True,
         text=True,
         timeout=180,
+        env=cli_env,
     )
     assert result.returncode == 0, result.stderr
     assert "succeeded" in result.stdout
 
 
-def test_cli_reports_a_missing_job_without_a_traceback(job_db, tmp_path) -> None:
+def test_cli_reports_a_missing_job_without_a_traceback(job_db, tmp_path, cli_env) -> None:
     """不存在的 job_id 必须是干净的错误退出，不是堆栈。"""
     result = subprocess.run(
         [
@@ -173,6 +174,7 @@ def test_cli_reports_a_missing_job_without_a_traceback(job_db, tmp_path) -> None
         capture_output=True,
         text=True,
         timeout=180,
+        env=cli_env,
     )
     assert result.returncode == 2
     assert "WORKER_ERROR" in result.stderr

@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -15,6 +18,20 @@ from aiyykf.improvement.evaluation_runner import (
     suite_hash,
 )
 from aiyykf.main import create_app
+
+
+@pytest.fixture()
+def cli_env() -> dict[str, str]:
+    """CLI 子进程环境（F1-A）：继承 os.environ，PYTHONPATH 前插 backend/src。
+
+    测试用 `python -m aiyykf.*` 起子进程时必须带上源码路径 —— 否则
+    ModuleNotFoundError（测试 harness 缺口，非产品 bug）。既有 PYTHONPATH 保留。
+    """
+    env = dict(os.environ)
+    src = str(Path(__file__).resolve().parents[1] / "src")
+    existing = env.get("PYTHONPATH", "")
+    env["PYTHONPATH"] = src + (os.pathsep + existing if existing else "")
+    return env
 
 
 @pytest.fixture
