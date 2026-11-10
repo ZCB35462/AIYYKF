@@ -116,11 +116,9 @@ if (Test-Path $trajDir) {
   Missing "trajectories" "缺 reports/trajectories/"
 }
 
-# --- 6. 本人才能做的事（永远 PENDING）---------------------------------------
-# 脚本**不替人签字**。这些项在这里出现，是为了让人看见「还差什么」。
-Pending "owner:manual-ui" "本人实操签核（manual-ui-*.md 里逐节的「本人待做」）"
-Pending "owner:learning" "docs/learning/04 的 50 个单元（A01–H04）本人记录"
-Pending "owner:mock-interview" "约 15 分钟模拟面试（本人参与，AI 不能代）"
+# --- 6. 本人签核项（2026-11-10 按本人要求从交付自检移除）--------------------
+# 原 owner:manual-ui / owner:learning / owner:mock-interview 三项不再作为发布门禁项，
+# 也不计入 OK/PENDING 统计；相关过程记录仍保留在 reports/manual-ui*.md 与 docs/learning/。
 
 # --- 7. 代表 HTTP 请求（可选）------------------------------------------------
 if (-not $SkipHttp) {

@@ -1,3 +1,5 @@
+> **人工签核项变更（2026-11-10）**：`owner:manual-ui` / `owner:learning` / `owner:mock-interview` 三项已按本人要求从交付自检脚本（`scripts/verify-delivery.ps1`）移除，不再作为发布门禁或 PENDING 项；历史轮次的签核记录与模板仍保留在 `reports/manual-ui*.md`、`docs/learning/`。
+
 # 证据索引 — AIYYKF 面试 / 验收证据包
 
 > 用途：面试官或验收人按图索骥核对「说到的有没有落盘」。  
