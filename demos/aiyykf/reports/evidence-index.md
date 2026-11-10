@@ -16,7 +16,7 @@
 |----------|------|------|
 | 确定性测试（后端） | ✅ **1893 collected / 1891 passed / 2 failed**（2026-11-09 实跑，581.31s；2 条 test_data_worker 环境性；历史 2026-11-08：1578/1578，272.20s） | `demos/aiyykf/backend/` → `pytest -q`；数字以 `docs/FACTS.json` 为准 |
 | 确定性测试（前端） | ✅ **166 vitest passed**（20 文件；历史 2026-11-08：117/17） | `demos/aiyykf/frontend/` → `npm test -- --run` |
-| 交付自检（T18） | ✅ **OK 14 / PENDING 0 / MISSING 0**（2026-11-10 实跑；三项人工签核已按本人要求移除门禁，见页首变更说明；历史 2026-11-09 口径 13/4/0、2026-11-08 口径 14/3/0） | `demos/aiyykf/scripts/verify-delivery.ps1`（基线读 `docs/FACTS.json`） |
+| 交付自检（T18） | ✅ **OK 14 / PENDING 0 / MISSING 0**（2026-11-10 18:5x 复跑：VERIFY-DELIVERY OK、exit 0；三项人工签核已按本人要求移除门禁，见页首变更说明；历史 2026-11-09 口径 13/4/0、2026-11-08 口径 14/3/0） | `demos/aiyykf/scripts/verify-delivery.ps1`（基线读 `docs/FACTS.json`） |
 | 验收矩阵（T18） | ✅ | `demos/aiyykf/reports/acceptance-matrix.md` |
 | 阶段验收 D0（治理维度/DM 消费视图） | ✅ | [`reports/d0/acceptance.md`](./d0/acceptance.md) |
 | 阶段验收 M0（可信计算/评测证据） | ✅ | [`reports/m0/acceptance.md`](./m0/acceptance.md) |
@@ -31,7 +31,7 @@
 | 真模型 roundtrip | ✅ 有记录 | 同上 `model_probe`；`scripts/probe-model.ps1` |
 | 真模型评测（dev/holdout/rag） | ✅ dev **40/40**、holdout **20/20**、RAG 引用 **36/36**（2026-11-10 实跑，bge-m3；temperature=0 复跑一致）；历史 2026-10-24：dev 40/40、holdout 20/20、E0 36/36、E2 35/36（并列存档） | `reports/eval/*-real-20261110*.json`；历史 `*-real-20261024*.json` |
 | 真模型轨迹包 | ✅ **已归档 6 份** | `demos/aiyykf/reports/trajectories/` |
-| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E：**63 passed / 0 failed / 2 skipped**，25 spec / 65 用例，8.9m 全量实跑，2026-11-10 真模型规范栈；历史 2026-11-08：50 passed / 2 skipped / 0 failed）| `backend/tests/test_analysis_*.py`；`frontend/dist/`；`reports/e2e/` |
+| ChatBI / ChangeHint / 前端 E2E | ✅ 测试+构建记录（E2E 终版 **61 passed / 4 failed / 2 skipped**，26 spec / 67 用例，15.0m，2026-11-10e 全量 + **复验 4/4 绿**：产品 bug 0 / 测试过期 1（已最小修正）/ 模型环境抖动 3；**probe-sixcard 首次稳定通过**、**「（无回答）」0 次**；历史 2026-11-10c：63/0/2（25 spec/65 用例）；2026-11-08：50 passed / 2 skipped / 0 failed）| [`reports/e2e/e2e-20261110e.md`](./e2e/e2e-20261110e.md)；`reports/e2e/`；`backend/tests/test_analysis_*.py` |
 | 知识 RAG + 引用 | ✅ | `backend/tests/test_knowledge_ask_api.py`；`assets/reviewed-corpus/` |
 | 检索 E0–E3 + profile 标签 | ✅ | `backend/tests/test_real_retrieval.py` |
 | 检索层评测（T50–T56） | ✅ 6 指标 / 36 条块级标注 / 29 点网格 | `docs/rag-capability-map.md` |
