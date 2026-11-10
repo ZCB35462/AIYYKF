@@ -39,5 +39,6 @@
 - 12 张表不可作权威对账来源，已在查询 `limitations` 与后台页面标注
 - 未接外部数据库（U05）、未做增量补跑与血缘（U11/O05），均为用户明确不做
 - **上下文策略已接线（P9-A，2026-11-10）**：打包（packing）消费 `effective_context()`，生效点为 ①每文档块上限 `per_doc_cap`（打包窗口 + 引用装配两处，替代原硬编码常量，默认 2 = 原常量）②`token_budget` 截断打包上下文并写 `limitations`（原因+丢弃块数）③`dedupe` 按内容哈希去重（默认关 = 现状不去重）④`layers` 控制 history/fewshot 层注入（关即不注入）。默认策略**描述现行行为**：无发布 = 与接线前逐字一致（`test_context_policy_packing` 六问零变化快照钉住）。可观察性：应答结果带 `limitations` 与 `context_policy.fingerprint`（运行记录可追溯策略指纹）；发布→生效→回滚全链路由 `test_admin_knowledge_settings` + 打包测试覆盖
+- **可视化形态**：当前图表是柱状 + 表格（前端 `chartSpec` 单形态：行 → 柱图，形状不符退回表格）；**未做地理地图渲染**（仓库无 geojson 资产），地区维度以「区域排行柱图」呈现，不冒充地图
 - **E2E 真模型抖动**：全量 61 passed / 4 failed / 2 skipped（4 条复验 4/4 绿），已用 fail-loud（MODEL_NO_ANSWER / MODEL_EMPTY_ANSWER + retryable）替代静默「（无回答）」，但模型偶发空输出仍会让单次运行抖动
 - **后端 2 条环境性失败**：`tests/test_data_worker.py` 两条（子进程缺 `aiyykf` 模块，master 同样失败），未删除未跳过，照实计入 `FACTS.overall=fail`
