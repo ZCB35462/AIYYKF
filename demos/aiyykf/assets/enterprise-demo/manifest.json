@@ -1,0 +1,1984 @@
+{
+ "build": "P1-A 企业知识库（云栖零售口径）",
+ "date": "2026-11-10",
+ "source_root": "zsk（只读，见各文档文末溯源）",
+ "counts": {
+  "documents": 100
+ },
+ "docs": [
+  {
+   "doc_id": "ZSK-HR-001",
+   "source_path": "人力资源/001_招聘管理办法.md",
+   "sha256": "a653c5f20e4f953b781da194d71229eebede1c377f075687db4395da63b4b307",
+   "source_version": "v3.2",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-001.md"
+  },
+  {
+   "doc_id": "ZSK-HR-002",
+   "source_path": "人力资源/002_员工考勤与休假制度.md",
+   "sha256": "30ec4019a37f610596f4b0aae0092c346e3b144d9ecef3a5ed21f39d82fa45e0",
+   "source_version": "v3.2",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-002.md"
+  },
+  {
+   "doc_id": "ZSK-HR-003",
+   "source_path": "人力资源/003_绩效考核实施细则.md",
+   "sha256": "44197e05e10e5e10f4f062be04e5ce9686279522153c36b8f50faf0224eb1166",
+   "source_version": "v2.9",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-003.md"
+  },
+  {
+   "doc_id": "ZSK-HR-004",
+   "source_path": "人力资源/004_薪酬福利管理规定.md",
+   "sha256": "94f6b7705d0014990f25d7440092025a371be772e7367b47d1921bb1920d6f55",
+   "source_version": "v3.5",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-004.md"
+  },
+  {
+   "doc_id": "ZSK-HR-005",
+   "source_path": "人力资源/005_试用期管理指引.md",
+   "sha256": "e54c8dc2cfaec350b553d745516822f6f12a8ced6fa3cee0218c497c97bbc281",
+   "source_version": "v1.1",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-005.md"
+  },
+  {
+   "doc_id": "ZSK-HR-006",
+   "source_path": "人力资源/006_员工晋升通道设计.md",
+   "sha256": "8706cd6e4a1f5a7b89a2ff552c584e59a8d35338f5a4a7f98c2e8cd84a959e6d",
+   "source_version": "v3.0",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-006.md"
+  },
+  {
+   "doc_id": "ZSK-HR-007",
+   "source_path": "人力资源/007_培训与发展体系.md",
+   "sha256": "e7f4ec182426bfb88f99527949158ad98f5625ca57a12556d465c2e627ef4bdd",
+   "source_version": "v3.9",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-007.md"
+  },
+  {
+   "doc_id": "ZSK-HR-008",
+   "source_path": "人力资源/008_员工关系管理规范.md",
+   "sha256": "f6aa74c454bfafabaf982cc3ae336135c57b3b43bad2b011b0b04b1e2e06c8e5",
+   "source_version": "v3.2",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-008.md"
+  },
+  {
+   "doc_id": "ZSK-HR-009",
+   "source_path": "人力资源/009_离职办理流程.md",
+   "sha256": "69eb009f6049fbaaefcd44ca7e23ef03e551413f20ef1185b90293c41779ac51",
+   "source_version": "v2.3",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-009.md"
+  },
+  {
+   "doc_id": "ZSK-HR-010",
+   "source_path": "人力资源/010_异地派驻管理办法.md",
+   "sha256": "538cd4c159ff762126cee9d9ea5fbdf1c73c55f63b527f5d614cdeb9479ec393",
+   "source_version": "v1.3",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-010.md"
+  },
+  {
+   "doc_id": "ZSK-HR-011",
+   "source_path": "人力资源/011_股权激励方案.md",
+   "sha256": "f4adcec2f5dafaff6c8cd4c7187b7068f0cea847658ae22dc90d938edaeee4a4",
+   "source_version": "v2.6",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-011.md"
+  },
+  {
+   "doc_id": "ZSK-HR-012",
+   "source_path": "人力资源/012_组织架构调整预案.md",
+   "sha256": "14ad157d71b887be7273303c05fed9a36e7ebf8ecbf855c6f8b23cf8e173a694",
+   "source_version": "v2.0",
+   "category": "人力资源",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-HR-012.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-013",
+   "source_path": "财务报销/013_费用报销审批流程.md",
+   "sha256": "1a6fa4312ca65a99710fa1687dd50ba6e9a86d6ed92aa134834fff231bc09ca6",
+   "source_version": "v1.4",
+   "category": "财务报销",
+   "read_scopes": [
+    "employee",
+    "finance",
+    "manager"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-013.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-014",
+   "source_path": "财务报销/014_差旅费开支标准.md",
+   "sha256": "93e41b5b0a75f46102d98be29ed043b19a51c493040686da572df2e46a483d45",
+   "source_version": "v3.6",
+   "category": "财务报销",
+   "read_scopes": [
+    "employee",
+    "finance",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-014.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-015",
+   "source_path": "财务报销/015_预算编制与管理规则.md",
+   "sha256": "5d7fbee79424a29381096f77771e97ca4d8f292c336e6598bd87bc2175bc20eb",
+   "source_version": "v3.7",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-015.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-016",
+   "source_path": "财务报销/016_发票与票据管理规范.md",
+   "sha256": "3615e0efbd4996574cfd78d72f7d972845087d735def1df93bd8352519a34e66",
+   "source_version": "v1.6",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-016.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-017",
+   "source_path": "财务报销/017_备用金管理办法.md",
+   "sha256": "f7e9bb0fc1527b229c42f3b5b9f2dc57e740b94598d1ad515be4baa44619978b",
+   "source_version": "v1.3",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-017.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-018",
+   "source_path": "财务报销/018_采购付款流程.md",
+   "sha256": "85ed369d445b779d0e4df5f467507f41d2aaff9ff16d43583ae18baf4db80024",
+   "source_version": "v2.2",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance",
+    "manager"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-018.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-019",
+   "source_path": "财务报销/019_固定资产折旧政策.md",
+   "sha256": "51e52006fbec57623e0a89eb1b8735779f7cc0281c2e20d2faba1bb939c2ce53",
+   "source_version": "v2.7",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-019.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-020",
+   "source_path": "财务报销/020_税务申报指引.md",
+   "sha256": "a83af952cbe2c37c2a546e4d99c1f89c157d63f6699a18f3eb375049919d06a7",
+   "source_version": "v2.9",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-020.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-021",
+   "source_path": "财务报销/021_费用分摊核算口径.md",
+   "sha256": "c5f3a941a87b5b36a375508d525a537ecc328ed8a5c33d109f4d2087aaf8c2b7",
+   "source_version": "v1.6",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-021.md"
+  },
+  {
+   "doc_id": "ZSK-FIN-022",
+   "source_path": "财务报销/022_财务对账操作规程.md",
+   "sha256": "15864946b2fe7737f1cbaeec3ffa91bcb916d949d106ca5c5455e57b5445e092",
+   "source_version": "v3.4",
+   "category": "财务报销",
+   "read_scopes": [
+    "finance",
+    "manager"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F02",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-FIN-022.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-023",
+   "source_path": "信息安全/023_密码安全管理规范.md",
+   "sha256": "f2896800dbd10ec8f0dc26b16c4452730d9ce55ba4901fb59883adb6f20b9d58",
+   "source_version": "v2.2",
+   "category": "信息安全",
+   "read_scopes": [
+    "employee",
+    "security"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F09",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-023.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-024",
+   "source_path": "信息安全/024_VPN远程接入指引.md",
+   "sha256": "cadb9ad4676a200f7beabe8cdac7cac93ae0e650a5b0bbbd9f915170e1a97dda",
+   "source_version": "v1.4",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "ops"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F09",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-024.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-025",
+   "source_path": "信息安全/025_数据分类分级标准.md",
+   "sha256": "e02eec5118f665eac32ae23c918d15bcdd4f3a4c7235c2f23b38c242d3c8d65e",
+   "source_version": "v1.6",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "ops"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F09",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-025.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-026",
+   "source_path": "信息安全/026_安全事件应急响应预案.md",
+   "sha256": "1521c4fcbc96e1f1a58b0b5a6bcbf4e35c3763252867dc2d72259c7338e8b344",
+   "source_version": "v2.6",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F04",
+    "ADJ-F09",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-026.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-027",
+   "source_path": "信息安全/027_终端安全防护要求.md",
+   "sha256": "a7ad381460589707f368ed74b2d6740a52719ea97250575d234ae6ce72f90856",
+   "source_version": "v1.8",
+   "category": "信息安全",
+   "read_scopes": [
+    "employee",
+    "security"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-027.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-028",
+   "source_path": "信息安全/028_第三方人员安全管控.md",
+   "sha256": "77216bf63344f8f2754e8adf7471ea610a389ec3321cb0f2a4c334467ae15f8f",
+   "source_version": "v3.9",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "ops"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-028.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-029",
+   "source_path": "信息安全/029_邮件安全使用规范.md",
+   "sha256": "ed26c4538100aa823337a43b8d636894df226ada0a4bce8b7347914e9b6d2974",
+   "source_version": "v2.4",
+   "category": "信息安全",
+   "read_scopes": [
+    "employee",
+    "security"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-029.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-030",
+   "source_path": "信息安全/030_漏洞管理流程.md",
+   "sha256": "1be83dece34ce4f8c1ccabb332bf71047e65c8846cfcb5bdcccf4ae31399159c",
+   "source_version": "v3.0",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "manager"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-030.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-031",
+   "source_path": "信息安全/031_权限申请与回收机制.md",
+   "sha256": "ab448f49cba0e8e1f23df8e3e9f303e2c45ccc2ad188f3406ea4494a4aa7f2fc",
+   "source_version": "v1.2",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-031.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-032",
+   "source_path": "信息安全/032_日志审计管理办法.md",
+   "sha256": "50e88af231afd97e8231401b10d19cc071f0d990820c1f0776bf632b8099137b",
+   "source_version": "v3.7",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-032.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-033",
+   "source_path": "信息安全/033_钓鱼攻击防范措施.md",
+   "sha256": "10266dfae20ffc698f39565d45d6f09dbd42474a547a44dacec4a3127d350704",
+   "source_version": "v2.7",
+   "category": "信息安全",
+   "read_scopes": [
+    "employee",
+    "security"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-033.md"
+  },
+  {
+   "doc_id": "ZSK-SEC-034",
+   "source_path": "信息安全/034_数据备份与恢复策略.md",
+   "sha256": "3bb42784fa02eb1bf7e8a89beb44895385efa7624555ff530971a66df968e1f2",
+   "source_version": "v1.2",
+   "category": "信息安全",
+   "read_scopes": [
+    "security",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F03",
+    "ADJ-F04",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SEC-034.md"
+  },
+  {
+   "doc_id": "ZSK-ADM-035",
+   "source_path": "行政办公/035_会议室预订与使用规定.md",
+   "sha256": "3c8fa74dcac0a4d04f7f0372db6de4a807c60ff9e29498c6f5fb212dd638353d",
+   "source_version": "v3.8",
+   "category": "行政办公",
+   "read_scopes": [
+    "employee",
+    "ops"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-035.md"
+  },
+  {
+   "doc_id": "ZSK-ADM-036",
+   "source_path": "行政办公/036_办公用品申领流程.md",
+   "sha256": "16333725e832a28e9cb51f6ac2913aee29fd53d846a72d05b9ee3174400c5b78",
+   "source_version": "v1.4",
+   "category": "行政办公",
+   "read_scopes": [
+    "employee",
+    "ops"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-036.md"
+  },
+  {
+   "doc_id": "ZSK-ADM-037",
+   "source_path": "行政办公/037_印章使用管理细则.md",
+   "sha256": "99b2a689124387e338ffbba0446578cbc70f9ffbbf208fbc1159cd0e41d2bc44",
+   "source_version": "v1.6",
+   "category": "行政办公",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-037.md"
+  },
+  {
+   "doc_id": "ZSK-ADM-038",
+   "source_path": "行政办公/038_访客登记管理办法.md",
+   "sha256": "ef345c8a447607ce913c858c715b5bdbfe093ca3778da51f202d2d04ed95ce0e",
+   "source_version": "v1.6",
+   "category": "行政办公",
+   "read_scopes": [
+    "employee",
+    "ops"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-038.md"
+  },
+  {
+   "doc_id": "ZSK-ADM-039",
+   "source_path": "行政办公/039_快递收发管理规范.md",
+   "sha256": "7a0bbb30116c64a4b184e098b21ec595198003ecca5b06ed7b54963fce0313a8",
+   "source_version": "v3.5",
+   "category": "行政办公",
+   "read_scopes": [
+    "employee",
+    "ops"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-039.md"
+  },
+  {
+   "doc_id": "ZSK-ADM-040",
+   "source_path": "行政办公/040_档案借阅管理规定.md",
+   "sha256": "0e05c629f3733664e20c312d5d44ff81d42f3a356ddb6dfa0369541fb55d743a",
+   "source_version": "v1.8",
+   "category": "行政办公",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ADM-040.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-041",
+   "source_path": "产品技术/041_产品需求文档编写规范.md",
+   "sha256": "e2e112ecd72dd8f50b56e690053b2289d66bf059415efc2f29af09c67d1beac7",
+   "source_version": "v2.7",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-041.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-042",
+   "source_path": "产品技术/042_API接口设计规范.md",
+   "sha256": "8ea1812a0e405e2a6d4cd810666134ed16da8eff04c3c7afd0143570b6f38c8f",
+   "source_version": "v3.0",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-042.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-043",
+   "source_path": "产品技术/043_前端代码审查清单.md",
+   "sha256": "03a362096fa4aafa073b52cc961ca8acc6ff9d257617a928684303a92f1a2427",
+   "source_version": "v3.4",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-043.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-044",
+   "source_path": "产品技术/044_微服务架构设计原则.md",
+   "sha256": "c10c22a5b682c18143f0378c77f1518ef0f2401c048b1f36577d6e82b992a934",
+   "source_version": "v1.2",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-044.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-045",
+   "source_path": "产品技术/045_数据库变更管理流程.md",
+   "sha256": "f31a83126b2584853b170ec6ded3491855d250c6f6513a26e048ca54e15f91a2",
+   "source_version": "v1.5",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-045.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-046",
+   "source_path": "产品技术/046_灰度发布操作手册.md",
+   "sha256": "decd7fe455a261cce95ba26103995d7fb4741d65b53b819624fc05f72717fff2",
+   "source_version": "v3.7",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-046.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-047",
+   "source_path": "产品技术/047_监控告警配置标准.md",
+   "sha256": "5a0ee0a5a1ae17492dd230f5836edb3ab8171f14e30e81169aa6c03008c9a36c",
+   "source_version": "v2.6",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-047.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-048",
+   "source_path": "产品技术/048_技术选型评估流程.md",
+   "sha256": "658c55d5c8cc3b374228c89cc5856731a690819013378397e971907c135a5aaa",
+   "source_version": "v3.7",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F09",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-048.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-049",
+   "source_path": "产品技术/049_埋点与数据采集规范.md",
+   "sha256": "d577e01feb3c8e79b64fac2e713eac646c0849743fca42291c737da91a77e4a8",
+   "source_version": "v3.3",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech",
+    "security"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-049.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-050",
+   "source_path": "产品技术/050_性能压测实施指引.md",
+   "sha256": "3b67570c682a416dbd8ec116da8c48e8446dbe5cf59b4a91256c880b9a2112f6",
+   "source_version": "v1.7",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-050.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-051",
+   "source_path": "产品技术/051_灾备切换演练方案.md",
+   "sha256": "270e158c24b16f6ec22c9de7f814c4aebe462a7dc5573b4ac2587db44d82888f",
+   "source_version": "v3.0",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-051.md"
+  },
+  {
+   "doc_id": "ZSK-PRD-052",
+   "source_path": "产品技术/052_容器化部署标准.md",
+   "sha256": "bb332d95047c50323d48ef24d1df4e561f22ed2db8af2368c1db385cb2fe69b2",
+   "source_version": "v2.5",
+   "category": "产品技术",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-PRD-052.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-053",
+   "source_path": "合规法务/053_合同审批权限矩阵.md",
+   "sha256": "60f5da7e6222dd74d7d4f7e6e3a565fa2d95d3de5a45b7acb76391fecbe432d3",
+   "source_version": "v1.9",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "manager",
+    "finance"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-053.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-054",
+   "source_path": "合规法务/054_商业秘密保护规定.md",
+   "sha256": "35193b63def81cd056991158cc652dbc69ee34e318f05b02ab9b168946a07e01",
+   "source_version": "v2.7",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "security",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-054.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-055",
+   "source_path": "合规法务/055_个人信息处理合规指引.md",
+   "sha256": "2768b57e30fcfa48dade672efa4201e0f57dd840b21a50cffbffd2e1e2451223",
+   "source_version": "v2.5",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "security",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-055.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-056",
+   "source_path": "合规法务/056_供应商尽职调查流程.md",
+   "sha256": "a5e236b31f76e9c633ad9543829b653e2fb7ee0a9198bce069e9b535b6a9f8e7",
+   "source_version": "v3.2",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "manager"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-056.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-057",
+   "source_path": "合规法务/057_知识产权归属约定.md",
+   "sha256": "7cea7b39f12286ffddd4a846dd0c19a8b98b1d6a926565acc1f183e7afe3923a",
+   "source_version": "v3.4",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-057.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-058",
+   "source_path": "合规法务/058_诉讼案件应对预案.md",
+   "sha256": "2e2b60261554e6fcd923082ca542522e48d7d7bb058e93705f25713cb08629ea",
+   "source_version": "v2.2",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-058.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-059",
+   "source_path": "合规法务/059_反商业贿赂政策.md",
+   "sha256": "9040c0790f2f1003f04ee5d3003523a72615c8a0da3cff19ddf523b111d62ad8",
+   "source_version": "v3.4",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-059.md"
+  },
+  {
+   "doc_id": "ZSK-LEG-060",
+   "source_path": "合规法务/060_数据跨境传输评估.md",
+   "sha256": "96618e247ad9ed5fd56d7e377a04432cb2ff2432990d4b89a939ceb8b7bbd966",
+   "source_version": "v2.9",
+   "category": "合规法务",
+   "read_scopes": [
+    "legal",
+    "security",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-LEG-060.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-061",
+   "source_path": "会议纪要与决策/061_产品双周例会纪要.md",
+   "sha256": "8d615ac6c6c9b27797b0bf994c846e77cd317465657078073684a09ab319ac7d",
+   "source_version": "v3.3",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager",
+    "tech"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-061.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-062",
+   "source_path": "会议纪要与决策/062_季度经营分析会纪要.md",
+   "sha256": "1ec86013483c15f4aea09ed89463ede5308115ac1e0faab6152909d3123d068f",
+   "source_version": "v3.2",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager",
+    "finance"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [
+    "ADJ-F07",
+    "ADJ-F08"
+   ],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-062.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-063",
+   "source_path": "会议纪要与决策/063_项目里程碑评审纪要.md",
+   "sha256": "27c091ccc66d8f5a39068b8d355b0dd2ac0f3b63b4b7f34be4ce3071cd492a99",
+   "source_version": "v3.6",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [
+    "ADJ-F07",
+    "ADJ-F08"
+   ],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-063.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-064",
+   "source_path": "会议纪要与决策/064_安全专项会议纪要.md",
+   "sha256": "23e00658fb099560b085c20e22412d571d9f74eb4e5813eb8d710e7b12ebcb90",
+   "source_version": "v1.6",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager",
+    "security"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-064.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-065",
+   "source_path": "会议纪要与决策/065_技术架构评审纪要.md",
+   "sha256": "42925a72574c1338d43f0acfb72fb45de052cc8061587b08fe2ad8724da252e3",
+   "source_version": "v2.9",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager",
+    "tech"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-065.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-066",
+   "source_path": "会议纪要与决策/066_客户成功复盘纪要.md",
+   "sha256": "2edc1b50aafee95f1e0fde904dc7d2a014088f101afb7898a3316f33ca871b45",
+   "source_version": "v1.6",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager",
+    "ops"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-066.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-067",
+   "source_path": "会议纪要与决策/067_年度规划务虚会纪要.md",
+   "sha256": "91d3213eb8e2aba4ef4228988a9204c6e78d4b9a376baf156bce7b5096d7f991",
+   "source_version": "v1.0",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-067.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-068",
+   "source_path": "会议纪要与决策/068_跨部门协同沟通纪要.md",
+   "sha256": "7ff69564c07de9c2ad5d06b7f7d08b4d9b700740290a2dc7b8d72dc64184f647",
+   "source_version": "v1.3",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-068.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-069",
+   "source_path": "会议纪要与决策/069_版本发布总结会纪要.md",
+   "sha256": "0b368e192cf526f7bdc7de6e4faffeee8b58a39c6fc8aac8d71b523878c60318",
+   "source_version": "v3.8",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager",
+    "tech"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-069.md"
+  },
+  {
+   "doc_id": "ZSK-MTG-070",
+   "source_path": "会议纪要与决策/070_风险排查专题纪要.md",
+   "sha256": "e99211f400ff5f85ffc5be553cb18ab33ece937fbdabc5fb0c8af0ada225a554",
+   "source_version": "v2.1",
+   "category": "会议纪要与决策",
+   "read_scopes": [
+    "manager",
+    "finance"
+   ],
+   "doc_type": "会议纪要",
+   "adjudications": [
+    "ADJ-F07",
+    "ADJ-F08"
+   ],
+   "status": "candidate",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-MTG-070.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-071",
+   "source_path": "培训材料/071_新员工入职培训手册.md",
+   "sha256": "302b6ceb60f9401c2346246b06667260ca291c9067866445697c2eaa435b8cf0",
+   "source_version": "v2.1",
+   "category": "培训材料",
+   "read_scopes": [
+    "employee"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-071.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-072",
+   "source_path": "培训材料/072_信息安全意识培训.md",
+   "sha256": "1844915e963e6718b5522493786ddaf1375d83ecbfb4763551d4b203658f36a6",
+   "source_version": "v3.4",
+   "category": "培训材料",
+   "read_scopes": [
+    "employee",
+    "security"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-072.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-073",
+   "source_path": "培训材料/073_管理者领导力发展.md",
+   "sha256": "c06b7de17d19e04b041acc5e6ef37e5a72fdd18d6634f8be3abdf072addbef7c",
+   "source_version": "v3.9",
+   "category": "培训材料",
+   "read_scopes": [
+    "manager"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-073.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-074",
+   "source_path": "培训材料/074_代码规范专项培训.md",
+   "sha256": "a1240ce1eb4747adda22df68ed24864c2b90776b2e959871ddd0ed3e3388a844",
+   "source_version": "v2.8",
+   "category": "培训材料",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-074.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-075",
+   "source_path": "培训材料/075_客户服务话术培训.md",
+   "sha256": "1a8d26842e3d31248d492f41ded3dad254a0e7c8446248b28d6d7187284959ad",
+   "source_version": "v2.6",
+   "category": "培训材料",
+   "read_scopes": [
+    "employee"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-075.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-076",
+   "source_path": "培训材料/076_数据合规通识培训.md",
+   "sha256": "cb81fb6399bc3fc5b1ed4826ba52f79f7f197b22cb6a79e4e5586f74666f34da",
+   "source_version": "v3.5",
+   "category": "培训材料",
+   "read_scopes": [
+    "employee"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-076.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-077",
+   "source_path": "培训材料/077_项目管理基础培训.md",
+   "sha256": "ee29a6a28f9f60b739bf5f86448d215d5e681b4824dab2b1774a03ce851c503c",
+   "source_version": "v1.2",
+   "category": "培训材料",
+   "read_scopes": [
+    "employee"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-077.md"
+  },
+  {
+   "doc_id": "ZSK-TRN-078",
+   "source_path": "培训材料/078_产品思维训练营.md",
+   "sha256": "ea95e2b25b7b5610e7751db6ae9a925c1b0f5f068492734b7932c0e2e5369322",
+   "source_version": "v1.8",
+   "category": "培训材料",
+   "read_scopes": [
+    "employee"
+   ],
+   "doc_type": "培训",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-TRN-078.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-079",
+   "source_path": "销售客户/079_客户拜访标准动作.md",
+   "sha256": "1cac90df149712bb2e3d624a21484094c883a3d7385fbb8edd6de10f258398ba",
+   "source_version": "v2.2",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-079.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-080",
+   "source_path": "销售客户/080_销售线索分级规则.md",
+   "sha256": "ef6f1d418d19fddb216e25caf32a5edae358dc48ece297f6431ce5f184912c61",
+   "source_version": "v2.0",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F06",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-080.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-081",
+   "source_path": "销售客户/081_报价与折扣审批权限.md",
+   "sha256": "229dafd1ae1af27b767fe5e6aea3de6e3cc82e3adfc7b4fd32b17bb96cea6710",
+   "source_version": "v3.9",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager",
+    "finance"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-081.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-082",
+   "source_path": "销售客户/082_客户关系维护规范.md",
+   "sha256": "b4be826ab3183cff141fc60d0389e599364187add9020818486acd5477144cd7",
+   "source_version": "v1.4",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F06",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-082.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-083",
+   "source_path": "销售客户/083_商机跟进SOP.md",
+   "sha256": "5b9df848b4da2bf8f6a880c36c324dd08fde63c1544cf60f170e4980d710879f",
+   "source_version": "v1.7",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F05",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-083.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-084",
+   "source_path": "销售客户/084_合同回款管理流程.md",
+   "sha256": "5c7ff741c98dd249d8550620cdfecc23b8567426b1bb1adaf675abbba9a66076",
+   "source_version": "v2.7",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager",
+    "finance"
+   ],
+   "doc_type": "流程",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-084.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-085",
+   "source_path": "销售客户/085_渠道伙伴管理规则.md",
+   "sha256": "0d71edfbcf574329e837bdacf8397b7d91924655212a5c76e27148852e941f57",
+   "source_version": "v1.3",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F06",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-085.md"
+  },
+  {
+   "doc_id": "ZSK-SAL-086",
+   "source_path": "销售客户/086_售前支持协作机制.md",
+   "sha256": "fec85e0531526450c37ca280f50d956606e8213a9758d8654847c23f58507a50",
+   "source_version": "v2.3",
+   "category": "销售客户",
+   "read_scopes": [
+    "ops",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-SAL-086.md"
+  },
+  {
+   "doc_id": "ZSK-RND-087",
+   "source_path": "研发流程/087_需求评审准入标准.md",
+   "sha256": "961283efc29583dee2de70412c06713d0feea30b99e442e9f77fd98120baea0f",
+   "source_version": "v1.2",
+   "category": "研发流程",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-RND-087.md"
+  },
+  {
+   "doc_id": "ZSK-RND-088",
+   "source_path": "研发流程/088_迭代规划与估算方法.md",
+   "sha256": "a857fd2ef025fa29569a9ffd1f9479265a5b4df883df58c855f1ea4c1677d235",
+   "source_version": "v1.4",
+   "category": "研发流程",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-RND-088.md"
+  },
+  {
+   "doc_id": "ZSK-RND-089",
+   "source_path": "研发流程/089_结对编程实践指引.md",
+   "sha256": "d582a5c673e42aa0e240754fdb717593a0fc2dc86103e5eb8cf77c0e56ec3f5a",
+   "source_version": "v2.6",
+   "category": "研发流程",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-RND-089.md"
+  },
+  {
+   "doc_id": "ZSK-RND-090",
+   "source_path": "研发流程/090_技术债务管理规范.md",
+   "sha256": "8bc56da96dd2da9590fb506742dab180b4878179268c6d2d3428b7cfc8bab026",
+   "source_version": "v3.4",
+   "category": "研发流程",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-RND-090.md"
+  },
+  {
+   "doc_id": "ZSK-RND-091",
+   "source_path": "研发流程/091_研发度量指标体系.md",
+   "sha256": "bf4430168b407bec0c2911b7a34ce03d708c5489248c4eeb962f74045cbe7b56",
+   "source_version": "v3.1",
+   "category": "研发流程",
+   "read_scopes": [
+    "tech",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-RND-091.md"
+  },
+  {
+   "doc_id": "ZSK-QA-092",
+   "source_path": "质量测试/092_测试用例设计指南.md",
+   "sha256": "849f381249204d2138340da6b57ea79a8a3cfa12b3430db6a66c8320f028a65e",
+   "source_version": "v3.8",
+   "category": "质量测试",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-QA-092.md"
+  },
+  {
+   "doc_id": "ZSK-QA-093",
+   "source_path": "质量测试/093_缺陷等级与优先级定义.md",
+   "sha256": "53ec73a43a6042844ea1be3052cb22e257d3b930c824adee41097991ec27b812",
+   "source_version": "v1.7",
+   "category": "质量测试",
+   "read_scopes": [
+    "tech",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-QA-093.md"
+  },
+  {
+   "doc_id": "ZSK-QA-094",
+   "source_path": "质量测试/094_自动化测试覆盖率目标.md",
+   "sha256": "07797f3660d2d5301c5c0afe14d78f8f3e96ce1d2607a43bb10d5583b12bd345",
+   "source_version": "v1.9",
+   "category": "质量测试",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-QA-094.md"
+  },
+  {
+   "doc_id": "ZSK-QA-095",
+   "source_path": "质量测试/095_回归测试执行策略.md",
+   "sha256": "63f0b23c9f9882bbfd3c726d3350c2146f00d75041136cda58c88201fabe5156",
+   "source_version": "v1.3",
+   "category": "质量测试",
+   "read_scopes": [
+    "tech"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-QA-095.md"
+  },
+  {
+   "doc_id": "ZSK-QA-096",
+   "source_path": "质量测试/096_质量门禁设置规范.md",
+   "sha256": "ea480dd84b273685b37183e06f24eb20df6d8b2392cf1b806d43a1974155231f",
+   "source_version": "v2.6",
+   "category": "质量测试",
+   "read_scopes": [
+    "tech",
+    "manager"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-QA-096.md"
+  },
+  {
+   "doc_id": "ZSK-ONB-097",
+   "source_path": "入职与赋能/097_新人首周融入计划.md",
+   "sha256": "3758a53f78c5af323df8b323eefb03b70747e9b8972e1d323264b45812361a5e",
+   "source_version": "v3.0",
+   "category": "入职与赋能",
+   "read_scopes": [
+    "employee",
+    "hr"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ONB-097.md"
+  },
+  {
+   "doc_id": "ZSK-ONB-098",
+   "source_path": "入职与赋能/098_导师带教制度.md",
+   "sha256": "53d4914f4180487b5f10d002bfa0e5045a6a6e2296632d989cec390235c50781",
+   "source_version": "v1.7",
+   "category": "入职与赋能",
+   "read_scopes": [
+    "manager",
+    "hr"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F12",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ONB-098.md"
+  },
+  {
+   "doc_id": "ZSK-ONB-099",
+   "source_path": "入职与赋能/099_知识库使用指南.md",
+   "sha256": "3e2396357d897578ed0e47772b85b3e7109375a71baf3bd92653ee3bef9e1fb1",
+   "source_version": "v2.1",
+   "category": "入职与赋能",
+   "read_scopes": [
+    "employee",
+    "hr"
+   ],
+   "doc_type": "制度",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ONB-099.md"
+  },
+  {
+   "doc_id": "ZSK-ONB-100",
+   "source_path": "入职与赋能/100_试用期目标设定模板.md",
+   "sha256": "c7be32787c25f81688f78736a2a13e3b10da342b0ca2f4704c18d93dbee0eca8",
+   "source_version": "v3.1",
+   "category": "入职与赋能",
+   "read_scopes": [
+    "hr",
+    "manager"
+   ],
+   "doc_type": "模板",
+   "adjudications": [
+    "ADJ-F01",
+    "ADJ-F10",
+    "ADJ-F11",
+    "ADJ-F13"
+   ],
+   "status": "active",
+   "generated_path": "assets/enterprise-demo/docs/ZSK-ONB-100.md"
+  }
+ ]
+}

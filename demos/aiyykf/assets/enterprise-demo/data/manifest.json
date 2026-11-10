@@ -1,0 +1,511 @@
+{
+ "generated_at": "2026-11-10T15:18:20",
+ "source": "D:/Program Files/AI/ZSK/zsk/enterprise_csv_dataset/data（只读）",
+ "command": "PYTHONPATH=src python -m aiyykf.data.enterprise_import --source <旧CSV> --out ../assets/enterprise-demo/data/enterprise-demo.sqlite --export-csvs --today 2026-11-10",
+ "amount_note": "金额列 = 元(float)×100 → 整数分（CSV/SQLite 一致）；隔离表 *_quarantine 保留原始值",
+ "totals": {
+  "tables": 58,
+  "rows_total": 10946,
+  "imported": 10761,
+  "quarantined": 185
+ },
+ "conservation_ok": true,
+ "tables": [
+  {
+   "table": "产品信息表",
+   "ent_table": "ent_product",
+   "rows_total": 40,
+   "imported": 40,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "代码提交表",
+   "ent_table": "ent_code_commit",
+   "rows_total": 501,
+   "imported": 501,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "会议室预订表",
+   "ent_table": "ent_room_booking",
+   "rows_total": 200,
+   "imported": 200,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "会议纪要表",
+   "ent_table": "ent_meeting",
+   "rows_total": 100,
+   "imported": 100,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "供应商信息表",
+   "ent_table": "ent_supplier",
+   "rows_total": 61,
+   "imported": 61,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "供应商评分表",
+   "ent_table": "ent_supplier_score",
+   "rows_total": 80,
+   "imported": 80,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "信息资产表",
+   "ent_table": "ent_info_asset",
+   "rows_total": 150,
+   "imported": 150,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "入职赋能表",
+   "ent_table": "ent_onboarding",
+   "rows_total": 3,
+   "imported": 3,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "决策事项表",
+   "ent_table": "ent_decision",
+   "rows_total": 150,
+   "imported": 150,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "办公用品表",
+   "ent_table": "ent_office_supply",
+   "rows_total": 150,
+   "imported": 150,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "区域维度表",
+   "ent_table": "ent_region_dim",
+   "rows_total": 10,
+   "imported": 10,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "发票台账表",
+   "ent_table": "ent_invoice",
+   "rows_total": 306,
+   "imported": 302,
+   "quarantined": 4,
+   "reasons": {
+    "amount_negative": 2,
+    "orphan_fk:报销编号": 2
+   }
+  },
+  {
+   "table": "合规检查表",
+   "ent_table": "ent_compliance_check",
+   "rows_total": 80,
+   "imported": 80,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "员工信息表",
+   "ent_table": "ent_employee",
+   "rows_total": 214,
+   "imported": 210,
+   "quarantined": 4,
+   "reasons": {
+    "orphan_fk:部门编号": 1,
+    "amount_negative": 1,
+    "future_date": 1,
+    "pk_duplicate": 1
+   }
+  },
+  {
+   "table": "商机表",
+   "ent_table": "ent_opportunity",
+   "rows_total": 181,
+   "imported": 181,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "回归测试表",
+   "ent_table": "ent_regression",
+   "rows_total": 60,
+   "imported": 60,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "回款记录表",
+   "ent_table": "ent_payment_received",
+   "rows_total": 118,
+   "imported": 72,
+   "quarantined": 46,
+   "reasons": {
+    "orphan_fk:合同编号": 15,
+    "future_date": 31
+   }
+  },
+  {
+   "table": "固定资产表",
+   "ent_table": "ent_fixed_asset",
+   "rows_total": 200,
+   "imported": 200,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "培训记录表",
+   "ent_table": "ent_training_record",
+   "rows_total": 351,
+   "imported": 351,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "培训课程表",
+   "ent_table": "ent_training_course",
+   "rows_total": 20,
+   "imported": 20,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "备用金表",
+   "ent_table": "ent_petty_cash",
+   "rows_total": 60,
+   "imported": 60,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "安全事件表",
+   "ent_table": "ent_security_incident",
+   "rows_total": 40,
+   "imported": 25,
+   "quarantined": 15,
+   "reasons": {
+    "date_order": 15
+   }
+  },
+  {
+   "table": "审计日志表",
+   "ent_table": "ent_audit_log",
+   "rows_total": 600,
+   "imported": 600,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "客户信息表",
+   "ent_table": "ent_customer",
+   "rows_total": 154,
+   "imported": 152,
+   "quarantined": 2,
+   "reasons": {
+    "amount_negative": 1,
+    "date_order": 1
+   }
+  },
+  {
+   "table": "客户成功表",
+   "ent_table": "ent_customer_success",
+   "rows_total": 120,
+   "imported": 120,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "客户拜访表",
+   "ent_table": "ent_customer_visit",
+   "rows_total": 250,
+   "imported": 250,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "快递收发表",
+   "ent_table": "ent_courier",
+   "rows_total": 150,
+   "imported": 150,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "技术债务表",
+   "ent_table": "ent_tech_debt",
+   "rows_total": 80,
+   "imported": 80,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "报价单表",
+   "ent_table": "ent_quotation",
+   "rows_total": 151,
+   "imported": 151,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "报销明细表",
+   "ent_table": "ent_expense_line",
+   "rows_total": 771,
+   "imported": 766,
+   "quarantined": 5,
+   "reasons": {
+    "orphan_fk:报销编号": 5
+   }
+  },
+  {
+   "table": "招聘需求表",
+   "ent_table": "ent_requisition",
+   "rows_total": 80,
+   "imported": 80,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "权限记录表",
+   "ent_table": "ent_access_grant",
+   "rows_total": 301,
+   "imported": 301,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "测试执行表",
+   "ent_table": "ent_test_execution",
+   "rows_total": 500,
+   "imported": 500,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "测试用例表",
+   "ent_table": "ent_test_case",
+   "rows_total": 300,
+   "imported": 300,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "渠道伙伴表",
+   "ent_table": "ent_channel_partner",
+   "rows_total": 30,
+   "imported": 30,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "漏洞表",
+   "ent_table": "ent_vulnerability",
+   "rows_total": 120,
+   "imported": 105,
+   "quarantined": 15,
+   "reasons": {
+    "date_order": 15
+   }
+  },
+  {
+   "table": "用印记录表",
+   "ent_table": "ent_seal_use",
+   "rows_total": 100,
+   "imported": 100,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "知识产权表",
+   "ent_table": "ent_ip_asset",
+   "rows_total": 50,
+   "imported": 50,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "研发项目表",
+   "ent_table": "ent_rd_project",
+   "rows_total": 30,
+   "imported": 30,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "绩效考核表",
+   "ent_table": "ent_performance",
+   "rows_total": 414,
+   "imported": 414,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "缺陷表",
+   "ent_table": "ent_defect",
+   "rows_total": 200,
+   "imported": 156,
+   "quarantined": 44,
+   "reasons": {
+    "date_order": 44
+   }
+  },
+  {
+   "table": "考勤记录表",
+   "ent_table": "ent_attendance",
+   "rows_total": 392,
+   "imported": 392,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "职级体系表",
+   "ent_table": "ent_job_level",
+   "rows_total": 8,
+   "imported": 8,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "薪酬发放表",
+   "ent_table": "ent_payroll",
+   "rows_total": 1243,
+   "imported": 1236,
+   "quarantined": 7,
+   "reasons": {
+    "pk_duplicate": 6,
+    "amount_negative": 1
+   }
+  },
+  {
+   "table": "访客登记表",
+   "ent_table": "ent_visitor",
+   "rows_total": 120,
+   "imported": 120,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "请假记录表",
+   "ent_table": "ent_leave",
+   "rows_total": 120,
+   "imported": 120,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "财务对账表",
+   "ent_table": "ent_fin_recon",
+   "rows_total": 60,
+   "imported": 60,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "费用报销表",
+   "ent_table": "ent_expense_claim",
+   "rows_total": 304,
+   "imported": 302,
+   "quarantined": 2,
+   "reasons": {
+    "amount_negative": 1,
+    "future_date": 1
+   }
+  },
+  {
+   "table": "费用类别表",
+   "ent_table": "ent_expense_category",
+   "rows_total": 8,
+   "imported": 8,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "迭代计划表",
+   "ent_table": "ent_sprint",
+   "rows_total": 112,
+   "imported": 112,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "部门维度表",
+   "ent_table": "ent_dept_dim",
+   "rows_total": 14,
+   "imported": 14,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "部门预算表",
+   "ent_table": "ent_dept_budget",
+   "rows_total": 57,
+   "imported": 48,
+   "quarantined": 9,
+   "reasons": {
+    "amount_negative": 9
+   }
+  },
+  {
+   "table": "采购付款表",
+   "ent_table": "ent_procurement_payment",
+   "rows_total": 121,
+   "imported": 121,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "销售合同表",
+   "ent_table": "ent_sales_contract",
+   "rows_total": 181,
+   "imported": 149,
+   "quarantined": 32,
+   "reasons": {
+    "date_order": 32
+   }
+  },
+  {
+   "table": "销售线索表",
+   "ent_table": "ent_lead",
+   "rows_total": 250,
+   "imported": 250,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "销售订单表",
+   "ent_table": "ent_sales_order",
+   "rows_total": 220,
+   "imported": 220,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "需求表",
+   "ent_table": "ent_requirement",
+   "rows_total": 200,
+   "imported": 200,
+   "quarantined": 0,
+   "reasons": {}
+  },
+  {
+   "table": "风险事件表",
+   "ent_table": "ent_risk_event",
+   "rows_total": 60,
+   "imported": 60,
+   "quarantined": 0,
+   "reasons": {}
+  }
+ ]
+}
