@@ -257,4 +257,93 @@ export async function fetchEnterpriseSubjectSample(
     csrf
   );
 }
+// --- P7-B：检索/切片/上下文配置（/api/admin/settings/knowledge） --------
+
+export type KnowledgeRetrievalSettings = {
+  active_profile: string;
+  fingerprint: string;
+  candidate_k?: number;
+  packed_k?: number;
+  rerank?: boolean;
+  candidate?: Record<string, unknown> | null;
+  [key: string]: unknown;
+};
+
+export type ChunkingSettings = {
+  active?: Record<string, unknown> | null;
+  candidate?: Record<string, unknown> | null;
+  strategies_available?: string[];
+  metrics?: Record<string, unknown> | null;
+};
+
+export type ContextSettings = {
+  active?: Record<string, unknown> | null;
+  candidate?: Record<string, unknown> | null;
+  layers?: unknown[];
+  token_budget?: number;
+  dedupe?: boolean;
+  per_doc_cap?: number;
+};
+
+export type KnowledgeSettings = {
+  chunking?: ChunkingSettings;
+  context?: ContextSettings;
+  retrieval?: KnowledgeRetrievalSettings;
+};
+
+export type ConfigSaveResult = {
+  warnings?: string[];
+  [key: string]: unknown;
+};
+
+export async function fetchKnowledgeSettings(csrf: string): Promise<KnowledgeSettings> {
+  return apiGet("/api/admin/settings/knowledge", csrf);
+}
+
+export async function saveChunkingCandidate(
+  csrf: string,
+  payload: Record<string, unknown>
+): Promise<ConfigSaveResult> {
+  return apiPut("/api/admin/settings/knowledge/chunking", csrf, payload);
+}
+
+export async function publishChunking(csrf: string): Promise<ConfigSaveResult> {
+  return apiPost("/api/admin/settings/knowledge/chunking/publish", csrf, {});
+}
+
+export async function rollbackChunking(csrf: string): Promise<ConfigSaveResult> {
+  return apiPost("/api/admin/settings/knowledge/chunking/rollback", csrf, {});
+}
+
+export async function saveContextCandidate(
+  csrf: string,
+  payload: Record<string, unknown>
+): Promise<ConfigSaveResult> {
+  return apiPut("/api/admin/settings/knowledge/context", csrf, payload);
+}
+
+export async function publishContext(csrf: string): Promise<ConfigSaveResult> {
+  return apiPost("/api/admin/settings/knowledge/context/publish", csrf, {});
+}
+
+export async function rollbackContext(csrf: string): Promise<ConfigSaveResult> {
+  return apiPost("/api/admin/settings/knowledge/context/rollback", csrf, {});
+}
+
+// 保存候选 = 切换 profile/参数（进入候选态，需发布才生效）
+export async function switchRetrievalProfile(
+  csrf: string,
+  payload: Record<string, unknown>
+): Promise<ConfigSaveResult> {
+  return apiPost("/api/admin/settings/retrieval/switch", csrf, payload);
+}
+
+export async function publishRetrieval(csrf: string): Promise<ConfigSaveResult> {
+  return apiPost("/api/admin/settings/retrieval/publish", csrf, {});
+}
+
+export async function rollbackRetrieval(csrf: string): Promise<ConfigSaveResult> {
+  return apiPost("/api/admin/settings/retrieval/rollback", csrf, {});
+}
+
 

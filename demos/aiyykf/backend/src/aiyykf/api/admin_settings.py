@@ -861,4 +861,250 @@ def build_admin_settings_router(
             },
         )
 
+
+    # -----------------------------------------------------------------------
+    # P7-A：切片 / 上下文配置（候选→验证→发布；K03 语义）
+    # -----------------------------------------------------------------------
+    from ..core.retrieval_settings import (
+        active_retrieval_release,
+        previous_retrieval_release,
+    )
+    from ..knowledge.chunking_config import (
+        active_chunking_release,
+        chunking_fingerprint,
+        chunking_metrics,
+        effective_chunking,
+        load_chunking_candidate,
+        previous_chunking_release,
+        publish_chunking_release,
+        rollback_chunking_release,
+        save_chunking_candidate,
+        strategies_available,
+    )
+    from ..knowledge.context_policy import (
+        active_context_release,
+        context_fingerprint,
+        effective_context,
+        load_context_candidate,
+        previous_context_release,
+        publish_context_release,
+        rollback_context_release,
+        save_context_candidate,
+    )
+
+    def _chunking_view() -> dict:
+        strategy_id, strategy = effective_chunking(runtime)
+        active = active_chunking_release(runtime)
+        cfg = {"strategy": strategy_id, "params": {}}
+        if active and active.get("config"):
+            cfg = dict(active["config"])
+        return {
+            "active": {
+                "config": cfg,
+                "fingerprint": active["fingerprint"] if active else chunking_fingerprint(cfg),
+                "release_id": active["release_id"] if active else None,
+                "source": "release" if active else "baseline",
+            },
+            "candidate": load_chunking_candidate(runtime),
+            "strategies_available": strategies_available(),
+            "metrics": chunking_metrics(strategy),
+        }
+
+    def _context_view() -> dict:
+        policy = effective_context(runtime)
+        active = active_context_release(runtime)
+        cfg = policy.as_dict()
+        return {
+            "active": {
+                "config": cfg,
+                "fingerprint": active["fingerprint"] if active else context_fingerprint(policy),
+                "release_id": active["release_id"] if active else None,
+                "source": "release" if active else "baseline",
+            },
+            "candidate": load_context_candidate(runtime),
+            "layers": list(policy.layers),
+            "token_budget": policy.token_budget,
+            "dedupe": policy.dedupe,
+            "per_doc_cap": policy.per_doc_cap,
+        }
+
+    def _retrieval_view() -> dict:
+        active = active_retrieval_release()
+        return {
+            "active_profile": dict(active.config) if active else None,
+            "fingerprint": active.fingerprint if active else None,
+            "capabilities": {
+                "switch": True,
+                "publish": True,
+                "rollback": previous_retrieval_release(runtime) is not None,
+            },
+        }
+
+    @router.get("/knowledge")
+    def get_knowledge_settings(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        return JSONResponse(
+            status_code=200,
+            content={
+                "chunking": _chunking_view(),
+                "context": _context_view(),
+                "retrieval": _retrieval_view(),
+            },
+        )
+
+    def _save_candidate(kind: str, payload: dict, save, identity) -> JSONResponse:
+        try:
+            result = save(runtime, payload, updated_by=identity.user_id)
+        except ValueError as exc:
+            return _err("INVALID_CONFIG", str(exc), 400)
+        audit.record(
+            action=f"knowledge.{kind}.candidate",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={"fingerprint": result["fingerprint"]},
+        )
+        return JSONResponse(status_code=200, content={"saved": True, **result})
+
+    @router.put("/knowledge/chunking")
+    def put_chunking_candidate(
+        payload: dict,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        return _save_candidate("chunking", payload, save_chunking_candidate, identity)
+
+    @router.post("/knowledge/chunking/publish")
+    def publish_chunking(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        candidate = load_chunking_candidate(runtime)
+        if not candidate:
+            return _err("NO_CANDIDATE", "没有待发布的切片候选", 400)
+        try:
+            release = publish_chunking_release(
+                runtime,
+                candidate,
+                release_id=secrets.token_hex(8),
+                released_by=identity.user_id,
+            )
+        except ValueError as exc:
+            # 验证失败不替换活动版本
+            return _err("INVALID_CONFIG", str(exc), 400)
+        audit.record(
+            action="knowledge.chunking.publish",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={"release_id": release["release_id"]},
+        )
+        return JSONResponse(status_code=200, content={"published": True, "release": release})
+
+    @router.post("/knowledge/chunking/rollback")
+    def rollback_chunking(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        if previous_chunking_release(runtime) is None:
+            return _err("NO_PREVIOUS_RELEASE", "没有可回滚的上一版切片配置", 409)
+        active = rollback_chunking_release(runtime)
+        audit.record(
+            action="knowledge.chunking.rollback",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={"release_id": (active or {}).get("release_id")},
+        )
+        return JSONResponse(status_code=200, content={"rolled_back": True, "active": active})
+
+    @router.put("/knowledge/context")
+    def put_context_candidate(
+        payload: dict,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        return _save_candidate("context", payload, save_context_candidate, identity)
+
+    @router.post("/knowledge/context/publish")
+    def publish_context(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        candidate = load_context_candidate(runtime)
+        if not candidate:
+            return _err("NO_CANDIDATE", "没有待发布的上下文候选", 400)
+        try:
+            release = publish_context_release(
+                runtime,
+                candidate,
+                release_id=secrets.token_hex(8),
+                released_by=identity.user_id,
+            )
+        except ValueError as exc:
+            # 验证失败不替换活动版本
+            return _err("INVALID_CONFIG", str(exc), 400)
+        audit.record(
+            action="knowledge.context.publish",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={"release_id": release["release_id"]},
+        )
+        return JSONResponse(status_code=200, content={"published": True, "release": release})
+
+    @router.post("/knowledge/context/rollback")
+    def rollback_context(
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        try:
+            identity = _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+        if previous_context_release(runtime) is None:
+            return _err("NO_PREVIOUS_RELEASE", "没有可回滚的上一版上下文配置", 409)
+        active = rollback_context_release(runtime)
+        audit.record(
+            action="knowledge.context.rollback",
+            user_id=identity.user_id,
+            trace_id=secrets.token_hex(8),
+            outcome="success",
+            safe_details={"release_id": (active or {}).get("release_id")},
+        )
+        return JSONResponse(status_code=200, content={"rolled_back": True, "active": active})
+
     return router

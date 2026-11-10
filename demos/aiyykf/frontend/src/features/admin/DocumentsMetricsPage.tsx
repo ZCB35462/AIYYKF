@@ -1,18 +1,45 @@
 // 后台·资料与口径（效果图 10-documents-metrics）：指标、制度与索引资产按版本核验。
 // 资产管理接口尚未接入，本页为设计示例布局（虚构制度示例），不发起写操作。
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ApiError,
   fetchEnterpriseSubjectSample,
   fetchEnterpriseSubjects,
+  fetchKnowledgeSettings,
   fetchSemanticModel,
   fetchSemanticModels,
+  publishChunking,
+  publishContext,
+  publishRetrieval,
+  rollbackChunking,
+  rollbackContext,
+  rollbackRetrieval,
+  saveChunkingCandidate,
+  saveContextCandidate,
+  switchRetrievalProfile,
   type EnterpriseMetricView,
   type EnterpriseSubjectView,
+  type KnowledgeSettings,
   type ModelDetailView,
   type SemanticModelEntry,
 } from "./api";
+import {
+  buildChunkingView,
+  buildContextView,
+  buildRetrievalView,
+  candidateNotice,
+  diffSummary,
+  publishOutcomeView,
+  saveOutcomeView,
+  validateChunkingDraft,
+  validateContextDraft,
+  validateRetrievalDraft,
+  type ChunkingDraft,
+  type ContextDraft,
+  type OutcomeView,
+  type RetrievalDraft,
+} from "./knowledgeConfigView";
 
 // --- M1 V01：语义模型视图（真实数据；纯函数便于单测） -------------------
 
@@ -256,11 +283,12 @@ export function buildSampleView(rows: unknown): SampleTableView {
   return { kind: "ready", columns, cells };
 }
 
-type TabId = "metrics" | "subjects" | "documents" | "indexing";
+type TabId = "metrics" | "subjects" | "retrieval" | "documents" | "indexing";
 
 const TABS: { id: TabId; label: string }[] = [
   { id: "metrics", label: "指标词典" },
   { id: "subjects", label: "主题与指标" },
+  { id: "retrieval", label: "检索与切片" },
   { id: "documents", label: "制度文档" },
   { id: "indexing", label: "索引与切块" },
 ];
@@ -371,6 +399,612 @@ const CHUNK_PROFILES = [
     note: "按标题与段落边界切块",
   },
 ];
+
+// --- P7-B：检索与切片配置（检索 profile / 切片 / 上下文，候选→发布） -----
+// 纯逻辑在 knowledgeConfigView.ts（单测覆盖）；这里只做取数与接线。
+// 保存=候选（标注「候选 → 需发布才生效」）；发布前显示差异摘要；
+// 保存成功/失败都不清空表单（saveOutcomeView 原样交回草稿）。
+
+function DiffList({ lines }: { lines: string[] }) {
+  if (!lines.length) return null;
+  return (
+    <div style={{ margin: "6px 0" }}>
+      <b style={{ fontSize: 13 }}>发布前差异摘要：</b>
+      <ul style={{ margin: "2px 0", paddingLeft: 18 }}>
+        {lines.map((l, i) => (
+          <li key={i} style={{ fontSize: 13 }}>
+            {l}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function OutcomeBadge({ outcome }: { outcome: OutcomeView | null }) {
+  if (!outcome) return null;
+  return (
+    <span
+      className={"badge " + (outcome.tone === "hit" ? "badge-hit" : "badge-warn")}
+      role="status"
+    >
+      {outcome.message}
+    </span>
+  );
+}
+
+function ErrList({ errs }: { errs: string[] }) {
+  if (!errs.length) return null;
+  return (
+    <ul style={{ margin: "2px 0", paddingLeft: 18 }}>
+      {errs.map((e, i) => (
+        <li key={i} style={{ fontSize: 13, color: "#b33" }}>
+          {e}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function RetrievalConfigTab() {
+  const [cfg, setCfg] = useState<KnowledgeSettings | null>(null);
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState("");
+  // 草稿只在首次加载时初始化：保存成功/失败、重拉配置都不清空表单
+  const initRef = useRef(false);
+  const [rDraft, setRDraft] = useState<RetrievalDraft>({
+    profile: "",
+    candidateK: "",
+    packedK: "",
+    rerank: false,
+  });
+  const [cDraft, setCDraft] = useState<ChunkingDraft>({
+    strategy: "",
+    length: "",
+    overlap: "",
+    headingPath: "",
+  });
+  const [xDraft, setXDraft] = useState<ContextDraft>({
+    layers: [],
+    tokenBudget: "",
+    perDocCap: "",
+    dedupe: false,
+  });
+  const [rErrs, setRErrs] = useState<string[]>([]);
+  const [cErrs, setCErrs] = useState<string[]>([]);
+  const [xErrs, setXErrs] = useState<string[]>([]);
+  const [rOut, setROut] = useState<OutcomeView | null>(null);
+  const [cOut, setCOut] = useState<OutcomeView | null>(null);
+  const [xOut, setXOut] = useState<OutcomeView | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    setErr("");
+    try {
+      const body = await fetchKnowledgeSettings("");
+      setCfg(body);
+      if (!initRef.current) {
+        initRef.current = true;
+        const rv = buildRetrievalView(body?.retrieval);
+        const cv = buildChunkingView(body?.chunking);
+        const xv = buildContextView(body?.context);
+        setRDraft({
+          profile: rv.profile === "—" ? "" : rv.profile,
+          candidateK: rv.candidateK === "—" ? "" : rv.candidateK,
+          packedK: rv.packedK === "—" ? "" : rv.packedK,
+          rerank: rv.rerank,
+        });
+        setCDraft({
+          strategy: cv.strategy === "—" ? "" : cv.strategy,
+          length: cv.length === "—" ? "" : cv.length,
+          overlap: cv.overlap === "—" ? "" : cv.overlap,
+          headingPath: cv.headingPath,
+        });
+        setXDraft({
+          layers: xv.layers.filter((l) => l.enabled).map((l) => l.id),
+          tokenBudget: xv.tokenBudget === "—" ? "" : xv.tokenBudget,
+          perDocCap: xv.perDocCap === "—" ? "" : xv.perDocCap,
+          dedupe: xv.dedupe,
+        });
+      }
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rView = buildRetrievalView(cfg?.retrieval);
+  const cView = buildChunkingView(cfg?.chunking);
+  const xView = buildContextView(cfg?.context);
+
+  // 发布前差异摘要：服务端有候选用候选，否则用当前草稿预览差异
+  const rDiff = diffSummary(
+    {
+      profile: rView.profile,
+      candidate_k: rView.candidateK,
+      packed_k: rView.packedK,
+      rerank: rView.rerank,
+    },
+    {
+      profile: rDraft.profile,
+      candidate_k: rDraft.candidateK,
+      packed_k: rDraft.packedK,
+      rerank: rDraft.rerank,
+    }
+  );
+  const chunkActive = (cfg?.chunking?.active || {}) as Record<string, unknown>;
+  const chunkCandidate = cfg?.chunking?.candidate || {};
+  const chunkPending = (
+    Object.keys(chunkCandidate).length
+      ? chunkCandidate
+      : {
+          strategy: cDraft.strategy,
+          length: cDraft.length,
+          overlap: cDraft.overlap,
+          heading_path: cDraft.headingPath,
+        }
+  ) as Record<string, unknown>;
+  const cDiff = diffSummary(chunkActive, chunkPending);
+  const ctxActive = (cfg?.context?.active || {}) as Record<string, unknown>;
+  const ctxCandidate = cfg?.context?.candidate || {};
+  const ctxPending = (
+    Object.keys(ctxCandidate).length
+      ? ctxCandidate
+      : {
+          layers: xDraft.layers,
+          token_budget: xDraft.tokenBudget,
+          per_doc_cap: xDraft.perDocCap,
+          dedupe: xDraft.dedupe,
+        }
+  ) as Record<string, unknown>;
+  const xDiff = diffSummary(ctxActive, ctxPending);
+
+  const onSaveRetrieval = async () => {
+    const errs = validateRetrievalDraft(rDraft);
+    setRErrs(errs);
+    if (errs.length) return;
+    setBusy("retrieval");
+    try {
+      const res = await switchRetrievalProfile("", {
+        profile: rDraft.profile,
+        candidate_k: Number(rDraft.candidateK),
+        packed_k: Number(rDraft.packedK),
+        rerank: rDraft.rerank,
+      });
+      const saved = saveOutcomeView(rDraft, true, (res.warnings || []).join("；"));
+      setRDraft(saved.draft);
+      setROut(saved.outcome);
+      await load();
+    } catch (e) {
+      const saved = saveOutcomeView(
+        rDraft,
+        false,
+        e instanceof ApiError ? e.message : String(e)
+      );
+      setRDraft(saved.draft);
+      setROut(saved.outcome);
+    } finally {
+      setBusy("");
+    }
+  };
+  const onPublishRetrieval = async () => {
+    setBusy("retrieval-publish");
+    try {
+      await publishRetrieval("");
+      setROut(publishOutcomeView(true, "已发布：检索配置生效"));
+      await load();
+    } catch (e) {
+      setROut(
+        publishOutcomeView(false, e instanceof ApiError ? e.message : String(e))
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+  const onRollbackRetrieval = async () => {
+    setBusy("retrieval-rollback");
+    try {
+      await rollbackRetrieval("");
+      setROut(publishOutcomeView(true, "已回滚：候选已丢弃"));
+      await load();
+    } catch (e) {
+      setROut(
+        publishOutcomeView(false, e instanceof ApiError ? e.message : String(e))
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const onSaveChunking = async () => {
+    const errs = validateChunkingDraft(cDraft, cView.strategies);
+    setCErrs(errs);
+    if (errs.length) return;
+    setBusy("chunking");
+    try {
+      const res = await saveChunkingCandidate("", {
+        strategy: cDraft.strategy,
+        length: Number(cDraft.length),
+        overlap: Number(cDraft.overlap),
+        heading_path: cDraft.headingPath,
+      });
+      const saved = saveOutcomeView(cDraft, true, (res.warnings || []).join("；"));
+      setCDraft(saved.draft);
+      setCOut(saved.outcome);
+      await load();
+    } catch (e) {
+      const saved = saveOutcomeView(
+        cDraft,
+        false,
+        e instanceof ApiError ? e.message : String(e)
+      );
+      setCDraft(saved.draft);
+      setCOut(saved.outcome);
+    } finally {
+      setBusy("");
+    }
+  };
+  const onPublishChunking = async () => {
+    setBusy("chunking-publish");
+    try {
+      await publishChunking("");
+      setCOut(publishOutcomeView(true, "已发布：切片配置生效"));
+      await load();
+    } catch (e) {
+      setCOut(
+        publishOutcomeView(false, e instanceof ApiError ? e.message : String(e))
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+  const onRollbackChunking = async () => {
+    setBusy("chunking-rollback");
+    try {
+      await rollbackChunking("");
+      setCOut(publishOutcomeView(true, "已回滚：候选已丢弃"));
+      await load();
+    } catch (e) {
+      setCOut(
+        publishOutcomeView(false, e instanceof ApiError ? e.message : String(e))
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const onSaveContext = async () => {
+    const errs = validateContextDraft(xDraft);
+    setXErrs(errs);
+    if (errs.length) return;
+    setBusy("context");
+    try {
+      const res = await saveContextCandidate("", {
+        layers: xDraft.layers,
+        token_budget: Number(xDraft.tokenBudget),
+        per_doc_cap: Number(xDraft.perDocCap),
+        dedupe: xDraft.dedupe,
+      });
+      const saved = saveOutcomeView(xDraft, true, (res.warnings || []).join("；"));
+      setXDraft(saved.draft);
+      setXOut(saved.outcome);
+      await load();
+    } catch (e) {
+      const saved = saveOutcomeView(
+        xDraft,
+        false,
+        e instanceof ApiError ? e.message : String(e)
+      );
+      setXDraft(saved.draft);
+      setXOut(saved.outcome);
+    } finally {
+      setBusy("");
+    }
+  };
+  const onPublishContext = async () => {
+    setBusy("context-publish");
+    try {
+      await publishContext("");
+      setXOut(publishOutcomeView(true, "已发布：上下文配置生效"));
+      await load();
+    } catch (e) {
+      setXOut(
+        publishOutcomeView(false, e instanceof ApiError ? e.message : String(e))
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+  const onRollbackContext = async () => {
+    setBusy("context-rollback");
+    try {
+      await rollbackContext("");
+      setXOut(publishOutcomeView(true, "已回滚：候选已丢弃"));
+      await load();
+    } catch (e) {
+      setXOut(
+        publishOutcomeView(false, e instanceof ApiError ? e.message : String(e))
+      );
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div>
+      {loading ? (
+        <div className="state-loading">
+          <span className="dot" />
+          加载检索/切片/上下文配置…
+        </div>
+      ) : null}
+      {err ? (
+        <p className="note" role="alert">
+          {err}
+        </p>
+      ) : null}
+
+      <div className="panel">
+        <h3 style={{ marginTop: 0 }}>检索 profile</h3>
+        {rView.candidatePending ? (
+          <p className="note note-info" role="status">
+            {candidateNotice(true)}
+          </p>
+        ) : null}
+        <div className="form-row">
+          <label>活动 profile</label>
+          <code>{rView.profile}</code>
+          <span className="hint">
+            指纹
+            <code style={{ fontSize: 11 }}>{rView.fingerprint}</code>
+          </span>
+        </div>
+        <div className="form-row">
+          <label>候选参数</label>
+          <input
+            aria-label="profile"
+            value={rDraft.profile}
+            onChange={(ev) => setRDraft({ ...rDraft, profile: ev.target.value })}
+            style={{ width: 130 }}
+          />
+          <input
+            aria-label="candidate_k"
+            value={rDraft.candidateK}
+            onChange={(ev) => setRDraft({ ...rDraft, candidateK: ev.target.value })}
+            placeholder="candidate_k"
+            style={{ width: 90 }}
+          />
+          <input
+            aria-label="packed_k"
+            value={rDraft.packedK}
+            onChange={(ev) => setRDraft({ ...rDraft, packedK: ev.target.value })}
+            placeholder="packed_k"
+            style={{ width: 90 }}
+          />
+          <label
+            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}
+          >
+            <input
+              type="checkbox"
+              checked={rDraft.rerank}
+              onChange={(ev) => setRDraft({ ...rDraft, rerank: ev.target.checked })}
+            />
+            rerank
+          </label>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onSaveRetrieval()}
+            disabled={busy !== ""}
+          >
+            保存候选
+          </button>
+        </div>
+        <ErrList errs={rErrs} />
+        <DiffList lines={rDiff} />
+        <div className="form-row">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onPublishRetrieval()}
+            disabled={busy !== ""}
+          >
+            发布
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onRollbackRetrieval()}
+            disabled={busy !== ""}
+          >
+            回滚
+          </button>
+          <OutcomeBadge outcome={rOut} />
+        </div>
+      </div>
+
+      <div className="panel">
+        <h3 style={{ marginTop: 0 }}>切片</h3>
+        {cView.candidatePending ? (
+          <p className="note note-info" role="status">
+            {candidateNotice(true)}
+          </p>
+        ) : null}
+        <div className="form-row">
+          <label>策略</label>
+          <select
+            aria-label="切片策略"
+            value={cDraft.strategy}
+            onChange={(ev) => setCDraft({ ...cDraft, strategy: ev.target.value })}
+          >
+            {(cView.strategies.length ? cView.strategies : [cDraft.strategy || "fixed"]).map(
+              (s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              )
+            )}
+          </select>
+          <input
+            aria-label="chunk 长度"
+            value={cDraft.length}
+            onChange={(ev) => setCDraft({ ...cDraft, length: ev.target.value })}
+            placeholder="长度"
+            style={{ width: 80 }}
+          />
+          <input
+            aria-label="overlap"
+            value={cDraft.overlap}
+            onChange={(ev) => setCDraft({ ...cDraft, overlap: ev.target.value })}
+            placeholder="overlap"
+            style={{ width: 80 }}
+          />
+          <input
+            aria-label="heading_path"
+            value={cDraft.headingPath}
+            onChange={(ev) => setCDraft({ ...cDraft, headingPath: ev.target.value })}
+            placeholder="heading_path"
+            style={{ width: 140 }}
+          />
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onSaveChunking()}
+            disabled={busy !== ""}
+          >
+            保存候选
+          </button>
+        </div>
+        {cView.metricsText ? (
+          <p className="hint" style={{ margin: "2px 0" }}>
+            预览统计：{cView.metricsText}
+          </p>
+        ) : null}
+        <ErrList errs={cErrs} />
+        <DiffList lines={cDiff} />
+        <div className="form-row">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onPublishChunking()}
+            disabled={busy !== ""}
+          >
+            发布
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onRollbackChunking()}
+            disabled={busy !== ""}
+          >
+            回滚
+          </button>
+          <OutcomeBadge outcome={cOut} />
+        </div>
+      </div>
+
+      <div className="panel">
+        <h3 style={{ marginTop: 0 }}>上下文</h3>
+        {xView.candidatePending ? (
+          <p className="note note-info" role="status">
+            {candidateNotice(true)}
+          </p>
+        ) : null}
+        <div className="form-row">
+          <label>层开关</label>
+          {xView.layers.map((l) => (
+            <label
+              key={l.id}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 4,
+                marginRight: 10,
+                fontSize: 13,
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={xDraft.layers.includes(l.id)}
+                onChange={(ev) =>
+                  setXDraft((d) => ({
+                    ...d,
+                    layers: ev.target.checked
+                      ? [...d.layers, l.id]
+                      : d.layers.filter((x) => x !== l.id),
+                  }))
+                }
+              />
+              {l.label}
+            </label>
+          ))}
+        </div>
+        <div className="form-row">
+          <label>token 预算</label>
+          <input
+            aria-label="token 预算"
+            value={xDraft.tokenBudget}
+            onChange={(ev) => setXDraft({ ...xDraft, tokenBudget: ev.target.value })}
+            style={{ width: 90 }}
+          />
+          <label>每文档块上限</label>
+          <input
+            aria-label="每文档块上限"
+            value={xDraft.perDocCap}
+            onChange={(ev) => setXDraft({ ...xDraft, perDocCap: ev.target.value })}
+            style={{ width: 70 }}
+          />
+          <label
+            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}
+          >
+            <input
+              type="checkbox"
+              checked={xDraft.dedupe}
+              onChange={(ev) => setXDraft({ ...xDraft, dedupe: ev.target.checked })}
+            />
+            去重
+          </label>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onSaveContext()}
+            disabled={busy !== ""}
+          >
+            保存候选
+          </button>
+        </div>
+        <ErrList errs={xErrs} />
+        <DiffList lines={xDiff} />
+        <div className="form-row">
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onPublishContext()}
+            disabled={busy !== ""}
+          >
+            发布
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => void onRollbackContext()}
+            disabled={busy !== ""}
+          >
+            回滚
+          </button>
+          <OutcomeBadge outcome={xOut} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function DocumentsMetricsPage() {
   const [tab, setTab] = useState<TabId>("documents");
@@ -536,6 +1170,8 @@ export function DocumentsMetricsPage() {
           </button>
         ))}
       </div>
+
+      {tab === "retrieval" ? <RetrievalConfigTab /> : null}
 
       {tab === "documents" ? (
         <div
