@@ -1,0 +1,6347 @@
+{
+ "generated_at": "2026-11-10T15:40:00+08:00",
+ "source": "D:/Program Files/AI/ZSK/zsk/enterprise_csv_dataset/data（只读审计，未复制/未改动）",
+ "parser": "python csv + utf-8-sig（BOM 处理），逐行解析非估算",
+ "amount_note": "金额列为元(float 两位)；导出/入库需 ×100 转整数分（unit 字段已标注）",
+ "tables_total": 60,
+ "business_tables": 58,
+ "meta_tables": [
+  {
+   "file": "00_数据清单.csv",
+   "rows": 58,
+   "fields": [
+    "文件名",
+    "业务域",
+    "说明",
+    "主键",
+    "关联表"
+   ]
+  },
+  {
+   "file": "00_质量与异常登记.csv",
+   "rows": 25,
+   "fields": [
+    "文件名",
+    "表名",
+    "记录编号",
+    "问题类型",
+    "严重度",
+    "说明"
+   ]
+  }
+ ],
+ "records_total": 10946,
+ "domains": {
+  "产品": {
+   "tables": 1,
+   "rows": 40
+  },
+  "研发": {
+   "tables": 5,
+   "rows": 923
+  },
+  "行政": {
+   "tables": 5,
+   "rows": 720
+  },
+  "会议": {
+   "tables": 2,
+   "rows": 250
+  },
+  "合规/采购": {
+   "tables": 1,
+   "rows": 61
+  },
+  "采购/合规": {
+   "tables": 1,
+   "rows": 80
+  },
+  "信息安全": {
+   "tables": 5,
+   "rows": 1211
+  },
+  "入职与赋能": {
+   "tables": 1,
+   "rows": 3
+  },
+  "组织": {
+   "tables": 2,
+   "rows": 24
+  },
+  "财务": {
+   "tables": 9,
+   "rows": 1887
+  },
+  "合规": {
+   "tables": 3,
+   "rows": 190
+  },
+  "人力资源": {
+   "tables": 8,
+   "rows": 2822
+  },
+  "销售": {
+   "tables": 9,
+   "rows": 1474
+  },
+  "质量": {
+   "tables": 4,
+   "rows": 1060
+  },
+  "培训": {
+   "tables": 1,
+   "rows": 20
+  },
+  "销售/法务": {
+   "tables": 1,
+   "rows": 181
+  }
+ },
+ "tables": [
+  {
+   "file": "产品信息表.csv",
+   "table": "产品信息表",
+   "domain": "产品",
+   "desc": "产品主数据",
+   "rows": 40,
+   "pk": "产品编号",
+   "related": [
+    "销售订单表",
+    "部门维度表"
+   ],
+   "fields": [
+    {
+     "name": "产品编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "产品名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "产品类别",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "售价",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "成本",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "归属部门",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "上线日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "售价",
+    "成本"
+   ],
+   "time_fields": [
+    "上线日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "997af9e62cee0175b04f09ef1a01589bbed33951ba2da57bde3d2f1a183e985c",
+   "foreign_keys": []
+  },
+  {
+   "file": "代码提交表.csv",
+   "table": "代码提交表",
+   "domain": "研发",
+   "desc": "代码提交记录",
+   "rows": 501,
+   "pk": "提交编号",
+   "related": [
+    "研发项目表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "提交编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "提交时间",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "变更文件数",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "新增行数",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "删除行数",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "提交说明",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "提交时间"
+   ],
+   "sensitive_fields": [],
+   "sha256": "5dccd4988d805a7d818da4dbb255b06f6ea985e8c210a928af540cae89eacb8b",
+   "foreign_keys": [
+    {
+     "column": "项目编号",
+     "target": "研发项目表",
+     "values": 501,
+     "distinct": 30,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 501,
+     "distinct": 41,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "会议室预订表.csv",
+   "table": "会议室预订表",
+   "domain": "行政",
+   "desc": "会议室预订记录",
+   "rows": 200,
+   "pk": "预订编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "预订编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "会议室",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "开始时间",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "结束时间",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "用途",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期",
+    "开始时间",
+    "结束时间"
+   ],
+   "sensitive_fields": [],
+   "sha256": "0860268fcd23154e584749e87e489efc1cb411d3e6b6e59ac15ef3178e29d9fe",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 200,
+     "distinct": 122,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "会议纪要表.csv",
+   "table": "会议纪要表",
+   "domain": "会议",
+   "desc": "会议纪要主表",
+   "rows": 100,
+   "pk": "会议编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "会议编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "会议主题",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "会议类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "组织者编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "参会人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "决议",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "行动项",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "7e1aaae8567fd6470766c6d4b0b08161119bb41bbe3757efdcfde248e1db875d",
+   "foreign_keys": [
+    {
+     "column": "组织者编号",
+     "target": "员工信息表",
+     "values": 100,
+     "distinct": 76,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "供应商信息表.csv",
+   "table": "供应商信息表",
+   "domain": "合规/采购",
+   "desc": "供应商主数据",
+   "rows": 61,
+   "pk": "供应商编号",
+   "related": [
+    "采购付款表",
+    "供应商评分表"
+   ],
+   "fields": [
+    {
+     "name": "供应商编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "供应商名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "供应商类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "风险等级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "联系人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "合同编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [],
+   "sensitive_fields": [
+    "联系人"
+   ],
+   "sha256": "e189b3a94f072baa7f33eda385d4d896617c043618a585a43a1b57da49e619e9",
+   "foreign_keys": []
+  },
+  {
+   "file": "供应商评分表.csv",
+   "table": "供应商评分表",
+   "domain": "采购/合规",
+   "desc": "供应商绩效评分卡",
+   "rows": 80,
+   "pk": "评分编号",
+   "related": [
+    "供应商信息表"
+   ],
+   "fields": [
+    {
+     "name": "评分编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "供应商编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "期间",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "质量评分",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "交付评分",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "价格评分",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "总分",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "排名",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "期间"
+   ],
+   "sensitive_fields": [],
+   "sha256": "eff0845633b6829cfb82212018ca5e2eba351948859560acfd8a0c3210c642e7",
+   "foreign_keys": [
+    {
+     "column": "供应商编号",
+     "target": "供应商信息表",
+     "values": 80,
+     "distinct": 41,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "信息资产表.csv",
+   "table": "信息资产表",
+   "domain": "信息安全",
+   "desc": "信息资产台账(含密级)",
+   "rows": 150,
+   "pk": "资产编号",
+   "related": [
+    "员工信息表",
+    "部门维度表"
+   ],
+   "fields": [
+    {
+     "name": "资产编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "资产名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "资产类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "责任人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "密级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "所在地",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [],
+   "sensitive_fields": [],
+   "sha256": "ef345b9bc2d6cae44cd1c5d38a06d29f3154a97017d1668e11a08fdaa09855c8",
+   "foreign_keys": [
+    {
+     "column": "责任人编号",
+     "target": "员工信息表",
+     "values": 150,
+     "distinct": 24,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 150,
+     "distinct": 13,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "入职赋能表.csv",
+   "table": "入职赋能表",
+   "domain": "入职与赋能",
+   "desc": "新人入职赋能与导师带教",
+   "rows": 3,
+   "pk": "入职编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "入职编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "导师编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "入职日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "培养计划",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "首周状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "试用期目标",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "入职日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "0f720c5ef3f5ba310e50465d0a3066c09de2b3043be2d9a960395356a675745f",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 3,
+     "distinct": 3,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "导师编号",
+     "target": "员工信息表",
+     "values": 3,
+     "distinct": 2,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "决策事项表.csv",
+   "table": "决策事项表",
+   "domain": "会议",
+   "desc": "会议决策跟进事项",
+   "rows": 150,
+   "pk": "决策编号",
+   "related": [
+    "会议纪要表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "决策编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "会议编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "议题",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "决策结论",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "截止日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "截止日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "915c75b1ca6d029c4c62b8e178f1570b81e212e25205a37f4f996e7991124b0b",
+   "foreign_keys": [
+    {
+     "column": "会议编号",
+     "target": "会议纪要表",
+     "values": 150,
+     "distinct": 78,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 150,
+     "distinct": 106,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "办公用品表.csv",
+   "table": "办公用品表",
+   "domain": "行政",
+   "desc": "办公用品申领",
+   "rows": 150,
+   "pk": "申领编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "申领编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "物品",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "数量",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "37831022d8d45664013e91b46691cf3d31463c2f80707caeb2e90ed1a9d366c9",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 150,
+     "distinct": 103,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 150,
+     "distinct": 108,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "区域维度表.csv",
+   "table": "区域维度表",
+   "domain": "组织",
+   "desc": "城市/区域维度",
+   "rows": 10,
+   "pk": "区域编号",
+   "related": [
+    "客户信息表",
+    "部门维度表"
+   ],
+   "fields": [
+    {
+     "name": "区域编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "区域名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "大区",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "城市",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [],
+   "sensitive_fields": [],
+   "sha256": "30956e6208e376483952ea60797e9ac47d5cbc46c2c41838d7c51750f96edea8",
+   "foreign_keys": []
+  },
+  {
+   "file": "发票台账表.csv",
+   "table": "发票台账表",
+   "domain": "财务",
+   "desc": "发票台账",
+   "rows": 306,
+   "pk": "发票编号",
+   "related": [
+    "费用报销表"
+   ],
+   "fields": [
+    {
+     "name": "发票编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发票号码",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "报销编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "税率",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发票类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "开票日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额",
+    "税率"
+   ],
+   "time_fields": [
+    "开票日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "f8000237739dab9f6d6528d4ceeb4d45d5ed8607772dedf5b49511aa5a49ade3",
+   "foreign_keys": [
+    {
+     "column": "报销编号",
+     "target": "费用报销表",
+     "values": 306,
+     "distinct": 304,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "合规检查表.csv",
+   "table": "合规检查表",
+   "domain": "合规",
+   "desc": "合规检查记录",
+   "rows": 80,
+   "pk": "检查编号",
+   "related": [
+    "部门维度表"
+   ],
+   "fields": [
+    {
+     "name": "检查编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "检查类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "检查范围",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "结果",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发现项",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "责任部门",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "940c786be22a9bf17ab32f0df8ab4892d9dae1e950a9ec0b4080f3b8b5227588",
+   "foreign_keys": []
+  },
+  {
+   "file": "员工信息表.csv",
+   "table": "员工信息表",
+   "domain": "人力资源",
+   "desc": "员工主数据(含职级/部门/汇报线)",
+   "rows": 214,
+   "pk": "员工编号",
+   "related": [
+    "部门维度表",
+    "职级体系表"
+   ],
+   "fields": [
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "姓名",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "性别",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "职位",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "职级代码",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "入职日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "在职状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "邮箱",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "电话",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "月薪",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "直属上级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "工作地",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "入职日期"
+   ],
+   "sensitive_fields": [
+    "姓名",
+    "邮箱",
+    "电话",
+    "月薪"
+   ],
+   "sha256": "29c709fea954e7390bd06de61cf4ef779349bcd86e6c3e401efd5977d07acad8",
+   "foreign_keys": [
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 214,
+     "distinct": 15,
+     "orphan_count": 1,
+     "orphan_samples": [
+      "D99"
+     ],
+     "id_like": true
+    },
+    {
+     "column": "职级代码",
+     "target": "职级体系表",
+     "values": 214,
+     "distinct": 8,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": false
+    },
+    {
+     "column": "直属上级",
+     "target": "员工信息表",
+     "values": 214,
+     "distinct": 17,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "商机表.csv",
+   "table": "商机表",
+   "domain": "销售",
+   "desc": "销售商机漏斗",
+   "rows": 181,
+   "pk": "商机编号",
+   "related": [
+    "客户信息表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "商机编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "商机名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "阶段",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "赢单概率",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "预计成交",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "创建日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "预计成交",
+    "创建日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "5a68f2d8c2c567b0af59597633eba4b77830433c0a66459828294d80431628e2",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 181,
+     "distinct": 99,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 181,
+     "distinct": 28,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "回归测试表.csv",
+   "table": "回归测试表",
+   "domain": "质量",
+   "desc": "回归测试报告",
+   "rows": 60,
+   "pk": "回归编号",
+   "related": [
+    "研发项目表"
+   ],
+   "fields": [
+    {
+     "name": "回归编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "版本",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "通过率",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "覆盖率",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "cb1f43b53c6d38c6546ec565b731b226a48f9a627115a0b63762f467355dc180",
+   "foreign_keys": [
+    {
+     "column": "项目编号",
+     "target": "研发项目表",
+     "values": 60,
+     "distinct": 30,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "回款记录表.csv",
+   "table": "回款记录表",
+   "domain": "销售",
+   "desc": "合同回款记录",
+   "rows": 118,
+   "pk": "回款编号",
+   "related": [
+    "销售合同表",
+    "客户信息表"
+   ],
+   "fields": [
+    {
+     "name": "回款编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "合同编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "应收日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "实收日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "逾期天数",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "应收日期",
+    "实收日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "517214cf14b3cf5f5048878b13161c827ebc1b60368aaeba443813117d9c030b",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 118,
+     "distinct": 82,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "固定资产表.csv",
+   "table": "固定资产表",
+   "domain": "财务",
+   "desc": "固定资产台账",
+   "rows": 200,
+   "pk": "资产编号",
+   "related": [
+    "部门维度表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "资产编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "资产名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "资产类别",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "购置日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "购置成本",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "责任人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "折旧方法",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "净值",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "购置成本",
+    "净值"
+   ],
+   "time_fields": [
+    "购置日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "a74b5b564ab405626ea74629517dd207318bd31a6d2b99f1eee5566bfd4e6cbe",
+   "foreign_keys": [
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 200,
+     "distinct": 13,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "责任人编号",
+     "target": "员工信息表",
+     "values": 200,
+     "distinct": 131,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "培训记录表.csv",
+   "table": "培训记录表",
+   "domain": "人力资源",
+   "desc": "员工培训参与记录",
+   "rows": 351,
+   "pk": "培训编号",
+   "related": [
+    "员工信息表",
+    "培训课程表"
+   ],
+   "fields": [
+    {
+     "name": "培训编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "课程编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "学时",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "成绩",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "c2b7e1943420c81cd9f64fd3a1e0713e6d9826adce419ed92439df2062bde530",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 351,
+     "distinct": 168,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "课程编号",
+     "target": "培训课程表",
+     "values": 351,
+     "distinct": 20,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "培训课程表.csv",
+   "table": "培训课程表",
+   "domain": "培训",
+   "desc": "培训课程主数据",
+   "rows": 20,
+   "pk": "课程编号",
+   "related": [
+    "培训记录表"
+   ],
+   "fields": [
+    {
+     "name": "课程编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "课程名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "课程类别",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "课时",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "提供方",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "难度级别",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [],
+   "sensitive_fields": [],
+   "sha256": "9ae7351b1d7a20c2ef93df458d6785633cbb223ed5e63a3bbd27194942c4d9ef",
+   "foreign_keys": []
+  },
+  {
+   "file": "备用金表.csv",
+   "table": "备用金表",
+   "domain": "财务",
+   "desc": "员工备用金借支",
+   "rows": 60,
+   "pk": "备用金编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "备用金编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "用途",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "b4a1814d87d6fb2e4e5a6513a058a3461ce17cd3e4dbace68317fbf3d6e15d97",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 60,
+     "distinct": 52,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 60,
+     "distinct": 14,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "安全事件表.csv",
+   "table": "安全事件表",
+   "domain": "信息安全",
+   "desc": "安全事件响应记录",
+   "rows": 40,
+   "pk": "事件编号",
+   "related": [
+    "信息资产表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "事件编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "事件类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "严重度",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "资产编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发现日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "遏制日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "解决日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "发现日期",
+    "遏制日期",
+    "解决日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "787b60a29b8fd0836458a9ca065c4cb701b92040c49909f62e49561122303e95",
+   "foreign_keys": [
+    {
+     "column": "资产编号",
+     "target": "信息资产表/固定资产表",
+     "values": 40,
+     "distinct": 39,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 40,
+     "distinct": 10,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "审计日志表.csv",
+   "table": "审计日志表",
+   "domain": "信息安全",
+   "desc": "操作审计日志",
+   "rows": 600,
+   "pk": "日志编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "日志编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "操作",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "资源",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "时间戳",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "结果",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "IP地址",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "时间戳"
+   ],
+   "sensitive_fields": [
+    "IP地址"
+   ],
+   "sha256": "dbc2545c23b0ccb2abe70f89a726121628345c92c050960ee58533e3eda83526",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 600,
+     "distinct": 187,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "客户信息表.csv",
+   "table": "客户信息表",
+   "domain": "销售",
+   "desc": "客户主数据(分级/行业/归属)",
+   "rows": 154,
+   "pk": "客户编号",
+   "related": [],
+   "fields": [
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户等级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "行业",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "城市",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "区域",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "联系人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "联系电话",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "邮箱",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "年贡献额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "合同起始",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "合同终止",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "合作状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "年贡献额"
+   ],
+   "time_fields": [
+    "合同起始",
+    "合同终止"
+   ],
+   "sensitive_fields": [
+    "联系人",
+    "联系电话",
+    "邮箱"
+   ],
+   "sha256": "15a65c11fef5ee412f2d32f3ea256994f9828335877d31fdd7a67dfc8f7622ab",
+   "foreign_keys": [
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 154,
+     "distinct": 47,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "客户成功表.csv",
+   "table": "客户成功表",
+   "domain": "销售",
+   "desc": "客户成功健康度指标",
+   "rows": 120,
+   "pk": "客户成功编号",
+   "related": [
+    "客户信息表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "客户成功编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "期间",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "NPS",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "健康度评分",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "续约概率",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "期间"
+   ],
+   "sensitive_fields": [],
+   "sha256": "945d0ecd94602e468deb942b6080f4b5dfc078c09a8b09d726f78f08eb0a935c",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 120,
+     "distinct": 81,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 120,
+     "distinct": 17,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "客户拜访表.csv",
+   "table": "客户拜访表",
+   "domain": "销售",
+   "desc": "客户拜访记录",
+   "rows": 250,
+   "pk": "拜访编号",
+   "related": [
+    "客户信息表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "拜访编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "拜访类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "目的",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "结果",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "下一步",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "eccfac407a4ee24d027894d1ccf30e4cca2434d476e76b8f5913a575de84846a",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 250,
+     "distinct": 122,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 250,
+     "distinct": 45,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "快递收发表.csv",
+   "table": "快递收发表",
+   "domain": "行政",
+   "desc": "快递收发记录",
+   "rows": 150,
+   "pk": "快递编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "快递编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "寄收方",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "收件人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "运单号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [
+    "收件人编号"
+   ],
+   "sha256": "949f320219cca3fb4a90088e5838ca9ea492b9b42adba0c3c3d06dae33c1312d",
+   "foreign_keys": [
+    {
+     "column": "收件人编号",
+     "target": "员工信息表",
+     "values": 150,
+     "distinct": 108,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "技术债务表.csv",
+   "table": "技术债务表",
+   "domain": "研发",
+   "desc": "技术债务台账",
+   "rows": 80,
+   "pk": "债务编号",
+   "related": [
+    "研发项目表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "债务编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "事项",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "严重度",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "工作量人天",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [],
+   "sensitive_fields": [],
+   "sha256": "1f7cce1a003e87372ddb8cb633790b0634d331901b00787454d1fb3cee61fab7",
+   "foreign_keys": [
+    {
+     "column": "项目编号",
+     "target": "研发项目表",
+     "values": 80,
+     "distinct": 28,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 80,
+     "distinct": 32,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "报价单表.csv",
+   "table": "报价单表",
+   "domain": "销售",
+   "desc": "销售报价单",
+   "rows": 151,
+   "pk": "报价编号",
+   "related": [
+    "客户信息表",
+    "商机表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "报价编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "商机编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "折扣率",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "90cfc28da68b1c5bfa03de3ca680a005e06e3b6c0e5aeacc8cac449c17c0df4b",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 151,
+     "distinct": 97,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "商机编号",
+     "target": "商机表",
+     "values": 151,
+     "distinct": 102,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 151,
+     "distinct": 110,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "报销明细表.csv",
+   "table": "报销明细表",
+   "domain": "财务",
+   "desc": "报销单明细行",
+   "rows": 771,
+   "pk": "明细编号",
+   "related": [
+    "费用报销表"
+   ],
+   "fields": [
+    {
+     "name": "明细编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "报销编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "数量",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "单价",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "单价",
+    "金额"
+   ],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "3e7cae1d749d16b860539d84b59b44609232e2323f7e31b0d5ac2c2d36dfb27e",
+   "foreign_keys": [
+    {
+     "column": "报销编号",
+     "target": "费用报销表",
+     "values": 771,
+     "distinct": 304,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "招聘需求表.csv",
+   "table": "招聘需求表",
+   "domain": "人力资源",
+   "desc": "招聘需求与进展",
+   "rows": 80,
+   "pk": "招聘需求编号",
+   "related": [
+    "部门维度表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "招聘需求编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "招聘岗位",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "招聘人数",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "招聘渠道",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发布日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "到岗日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "招聘成本",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "招聘负责人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "招聘成本"
+   ],
+   "time_fields": [
+    "发布日期",
+    "到岗日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "d6bba6a30718d49d19c328edadfe32aafb6323dfa5b60a0d644a4cabd181f20f",
+   "foreign_keys": [
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 80,
+     "distinct": 13,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "招聘负责人",
+     "target": "员工信息表",
+     "values": 80,
+     "distinct": 65,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "权限记录表.csv",
+   "table": "权限记录表",
+   "domain": "信息安全",
+   "desc": "系统权限申请与回收",
+   "rows": 301,
+   "pk": "权限编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "权限编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "系统",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "角色",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "授权日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "回收日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "授权日期",
+    "回收日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "d40179d13f64cb37f593e5667682b7640014467a78f12abaa551f0f978706ac1",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 301,
+     "distinct": 147,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 301,
+     "distinct": 164,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "测试执行表.csv",
+   "table": "测试执行表",
+   "domain": "质量",
+   "desc": "测试用例执行记录",
+   "rows": 500,
+   "pk": "执行编号",
+   "related": [
+    "测试用例表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "执行编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "用例编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "执行日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "结果",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "测试人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "耗时分钟",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "执行日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "57f2cd3c881d163eb975e983a7fec139a1caddb1412a853c923d1a6d3e0afe44",
+   "foreign_keys": [
+    {
+     "column": "用例编号",
+     "target": "测试用例表",
+     "values": 500,
+     "distinct": 240,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "测试人编号",
+     "target": "员工信息表",
+     "values": 500,
+     "distinct": 11,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "测试用例表.csv",
+   "table": "测试用例表",
+   "domain": "质量",
+   "desc": "测试用例库",
+   "rows": 300,
+   "pk": "用例编号",
+   "related": [
+    "研发项目表"
+   ],
+   "fields": [
+    {
+     "name": "用例编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "模块",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "用例标题",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "优先级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "用例类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [],
+   "sensitive_fields": [],
+   "sha256": "709514930e7dc029fe378b2ffe474b85c41d34ea9965a0c8d4d122498c4f9dc6",
+   "foreign_keys": [
+    {
+     "column": "项目编号",
+     "target": "研发项目表",
+     "values": 300,
+     "distinct": 30,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "渠道伙伴表.csv",
+   "table": "渠道伙伴表",
+   "domain": "销售",
+   "desc": "渠道伙伴主数据",
+   "rows": 30,
+   "pk": "渠道编号",
+   "related": [],
+   "fields": [
+    {
+     "name": "渠道编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "渠道名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "渠道类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "区域",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "联系人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "佣金比例",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "佣金比例"
+   ],
+   "time_fields": [],
+   "sensitive_fields": [
+    "联系人"
+   ],
+   "sha256": "0546448a3399532a019437dbe5b6111df98db8d3e8c9d8d1c413e47f24929b95",
+   "foreign_keys": []
+  },
+  {
+   "file": "漏洞表.csv",
+   "table": "漏洞表",
+   "domain": "信息安全",
+   "desc": "漏洞管理台账",
+   "rows": 120,
+   "pk": "漏洞编号",
+   "related": [
+    "信息资产表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "漏洞编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "资产编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "漏洞标题",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "严重度",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "CVSS评分",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发现日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "修复日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "发现日期",
+    "修复日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "8507e2755e8e762d51a141df45b464e2abdf5766f40b9b3ccf4800de6697d546",
+   "foreign_keys": [
+    {
+     "column": "资产编号",
+     "target": "信息资产表/固定资产表",
+     "values": 120,
+     "distinct": 88,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 120,
+     "distinct": 10,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "用印记录表.csv",
+   "table": "用印记录表",
+   "domain": "行政",
+   "desc": "用印(印章)使用记录",
+   "rows": 100,
+   "pk": "用印编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "用印编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "印章类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "用途",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "申请人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "文书编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "7b22f6303b895104f9ae4fd4758bcb53282a5154a7e3aa4d758579637a227097",
+   "foreign_keys": [
+    {
+     "column": "申请人编号",
+     "target": "员工信息表",
+     "values": 100,
+     "distinct": 86,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 100,
+     "distinct": 81,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "知识产权表.csv",
+   "table": "知识产权表",
+   "domain": "合规",
+   "desc": "知识产权资产",
+   "rows": 50,
+   "pk": "知识产权编号",
+   "related": [
+    "部门维度表"
+   ],
+   "fields": [
+    {
+     "name": "知识产权编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "归属部门",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "申请日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "证书编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "申请日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "87cd6212dee6f254d80bd4a162be7caee3ed87c679406d382cd89ffb2095b783",
+   "foreign_keys": []
+  },
+  {
+   "file": "研发项目表.csv",
+   "table": "研发项目表",
+   "domain": "研发",
+   "desc": "研发项目主数据",
+   "rows": 30,
+   "pk": "项目编号",
+   "related": [
+    "部门维度表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目经理编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "开始日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "结束日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目预算",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "项目预算"
+   ],
+   "time_fields": [
+    "开始日期",
+    "结束日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "07a9e0cd055cf9c32b20461fc73916a28dfecb4b726134acdf234a4a5f0051f9",
+   "foreign_keys": [
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 30,
+     "distinct": 4,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "项目经理编号",
+     "target": "员工信息表",
+     "values": 30,
+     "distinct": 20,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "绩效考核表.csv",
+   "table": "绩效考核表",
+   "domain": "人力资源",
+   "desc": "员工绩效考核结果",
+   "rows": 414,
+   "pk": "绩效编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "绩效编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "考核周期",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "得分",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "评级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "小结",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "评价人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "考核周期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "c55ba9a2a7abecda164307e17178a6c901452d1266cc61fa796159098bf258d1",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 414,
+     "distinct": 206,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "评价人",
+     "target": "员工信息表",
+     "values": 414,
+     "distinct": 185,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "缺陷表.csv",
+   "table": "缺陷表",
+   "domain": "质量",
+   "desc": "缺陷(Bug)台账",
+   "rows": 200,
+   "pk": "缺陷编号",
+   "related": [
+    "研发项目表",
+    "测试用例表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "缺陷编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "用例编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "缺陷标题",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "严重度",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "优先级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "报告人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "创建日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "解决日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "创建日期",
+    "解决日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "fee4903e87ef715a82e552d17bb91fa49604421bbfd7627433eb92394df641e5",
+   "foreign_keys": [
+    {
+     "column": "项目编号",
+     "target": "研发项目表",
+     "values": 200,
+     "distinct": 30,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "用例编号",
+     "target": "测试用例表",
+     "values": 200,
+     "distinct": 145,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "报告人编号",
+     "target": "员工信息表",
+     "values": 200,
+     "distinct": 28,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 200,
+     "distinct": 11,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "考勤记录表.csv",
+   "table": "考勤记录表",
+   "domain": "人力资源",
+   "desc": "员工考勤打卡记录",
+   "rows": 392,
+   "pk": "考勤编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "考勤编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "上班打卡",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "下班打卡",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "考勤状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "加班时长",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "7ab39ffcf8ff729e35ad6410c8b436f92af29f2c62863fcc14882cce7d141802",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 392,
+     "distinct": 160,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "职级体系表.csv",
+   "table": "职级体系表",
+   "domain": "人力资源",
+   "desc": "职级与薪酬带宽维度",
+   "rows": 8,
+   "pk": "职级代码",
+   "related": [
+    "员工信息表",
+    "薪酬发放表"
+   ],
+   "fields": [
+    {
+     "name": "职级代码",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "职级名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "职位族",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "薪资下限",
+     "type": "int",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "薪资上限",
+     "type": "int",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    }
+   ],
+   "amount_fields": [
+    "薪资下限",
+    "薪资上限"
+   ],
+   "time_fields": [],
+   "sensitive_fields": [
+    "薪资下限",
+    "薪资上限"
+   ],
+   "sha256": "77e580e4de329376f59de7ba9ed7a19a9883581826414a3276afe60b17d31776",
+   "foreign_keys": []
+  },
+  {
+   "file": "薪酬发放表.csv",
+   "table": "薪酬发放表",
+   "domain": "人力资源",
+   "desc": "员工薪酬发放明细",
+   "rows": 1243,
+   "pk": "薪酬编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "薪酬编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发放周期",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "基本工资",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "奖金",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "加班费",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "扣款",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "个税",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "实发工资",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "基本工资",
+    "奖金",
+    "扣款",
+    "个税",
+    "实发工资"
+   ],
+   "time_fields": [
+    "发放周期"
+   ],
+   "sensitive_fields": [
+    "基本工资",
+    "个税",
+    "实发工资"
+   ],
+   "sha256": "373bf8e56f6a8fce4ad9a4fe19cc75f5a81ef00305ff5a4906204f40a22d4b58",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 1243,
+     "distinct": 207,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "访客登记表.csv",
+   "table": "访客登记表",
+   "domain": "行政",
+   "desc": "访客登记记录",
+   "rows": 120,
+   "pk": "访客编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "访客编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "访客姓名",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    },
+    {
+     "name": "访客单位",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "接待人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "进入时间",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "离开时间",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "证件号码",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": true
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "日期",
+    "进入时间",
+    "离开时间"
+   ],
+   "sensitive_fields": [
+    "访客姓名",
+    "证件号码"
+   ],
+   "sha256": "b4a6cb4792d3eba2bb6ebab429aeaa25a075c3fbc8f582efd5b4a94a905dfe65",
+   "foreign_keys": [
+    {
+     "column": "接待人编号",
+     "target": "员工信息表",
+     "values": 120,
+     "distinct": 91,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "请假记录表.csv",
+   "table": "请假记录表",
+   "domain": "人力资源",
+   "desc": "员工请假申请记录",
+   "rows": 120,
+   "pk": "请假编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "请假编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "请假类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "开始日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "结束日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "天数",
+     "type": "float",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "开始日期",
+    "结束日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "1ea012cc6ae63c901c3b1bab7c3139248230291c0abe1c6165aeb7da07a5aee1",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 120,
+     "distinct": 89,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 120,
+     "distinct": 90,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "财务对账表.csv",
+   "table": "财务对账表",
+   "domain": "财务",
+   "desc": "科目对账记录",
+   "rows": 60,
+   "pk": "对账编号",
+   "related": [],
+   "fields": [
+    {
+     "name": "对账编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "会计科目",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "期间",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "借方",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "贷方",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "余额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "差异",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "借方",
+    "贷方",
+    "余额",
+    "差异"
+   ],
+   "time_fields": [
+    "期间"
+   ],
+   "sensitive_fields": [],
+   "sha256": "295787b3a2f840ef4de7e27495dc001c55c83bbf9b27f5dd46c5770a88368950",
+   "foreign_keys": []
+  },
+  {
+   "file": "费用报销表.csv",
+   "table": "费用报销表",
+   "domain": "财务",
+   "desc": "费用报销单主表",
+   "rows": 304,
+   "pk": "报销编号",
+   "related": [
+    "员工信息表",
+    "费用类别表",
+    "发票台账表"
+   ],
+   "fields": [
+    {
+     "name": "报销编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "员工编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "费用类别编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "申请日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "付款日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发票号码",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "申请日期",
+    "付款日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "4237b2d2f71bb108492bc0f1d7e92524381c10ae56851125d39ea91b0eb1ec0f",
+   "foreign_keys": [
+    {
+     "column": "员工编号",
+     "target": "员工信息表",
+     "values": 304,
+     "distinct": 161,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 304,
+     "distinct": 14,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "费用类别编号",
+     "target": "费用类别表",
+     "values": 304,
+     "distinct": 8,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 304,
+     "distinct": 162,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "费用类别表.csv",
+   "table": "费用类别表",
+   "domain": "财务",
+   "desc": "费用类别与报销口径维度",
+   "rows": 8,
+   "pk": "费用类别编号",
+   "related": [
+    "费用报销表"
+   ],
+   "fields": [
+    {
+     "name": "费用类别编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "费用类别名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "预算科目",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "是否需事前审批",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "单日上限",
+     "type": "int",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "单日上限"
+   ],
+   "time_fields": [],
+   "sensitive_fields": [],
+   "sha256": "2ae4cb129dd919cc6f3f0c4a4c3dbeedeec329cba34e7bd908b6731d2920cdb8",
+   "foreign_keys": []
+  },
+  {
+   "file": "迭代计划表.csv",
+   "table": "迭代计划表",
+   "domain": "研发",
+   "desc": "迭代(Sprint)计划",
+   "rows": 112,
+   "pk": "迭代编号",
+   "related": [
+    "研发项目表"
+   ],
+   "fields": [
+    {
+     "name": "迭代编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "迭代名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "开始日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "结束日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "速率",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "开始日期",
+    "结束日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "0dae1a74f63dcac536d36fa1fe8e99841802c3ab13db725d155883ad42895504",
+   "foreign_keys": [
+    {
+     "column": "项目编号",
+     "target": "研发项目表",
+     "values": 112,
+     "distinct": 30,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "部门维度表.csv",
+   "table": "部门维度表",
+   "domain": "组织",
+   "desc": "部门维度表(组织树/成本中心/负责人)",
+   "rows": 14,
+   "pk": "部门编号",
+   "related": [
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门名称",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "上级部门",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "成本中心",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "所在地",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "编制人数",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "年度预算",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "年度预算"
+   ],
+   "time_fields": [],
+   "sensitive_fields": [],
+   "sha256": "aff17c7facd5ca6d995c782365e262d887b2ea39335ce20b193697f547d23293",
+   "foreign_keys": [
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 14,
+     "distinct": 14,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "部门预算表.csv",
+   "table": "部门预算表",
+   "domain": "财务",
+   "desc": "部门季度预算与执行",
+   "rows": 57,
+   "pk": "预算编号",
+   "related": [
+    "部门维度表",
+    "费用类别表"
+   ],
+   "fields": [
+    {
+     "name": "预算编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "年份",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "季度",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "费用类别编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "预算金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "已用金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "剩余金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "预算金额",
+    "已用金额",
+    "剩余金额"
+   ],
+   "time_fields": [
+    "年份"
+   ],
+   "sensitive_fields": [],
+   "sha256": "b78d0eaaa996fce53a49f324ed2754673a168abb0bfeaa848a53a63e10b57cba",
+   "foreign_keys": [
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 57,
+     "distinct": 14,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "费用类别编号",
+     "target": "费用类别表",
+     "values": 57,
+     "distinct": 8,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "采购付款表.csv",
+   "table": "采购付款表",
+   "domain": "财务",
+   "desc": "采购付款记录",
+   "rows": 121,
+   "pk": "付款编号",
+   "related": [
+    "供应商信息表",
+    "部门维度表"
+   ],
+   "fields": [
+    {
+     "name": "付款编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "供应商编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "部门编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "采购单号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "付款日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "付款日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "8876482fb5b5b9c2af9da1c7fcd8fd155fb1fd694daded2e12b17b60cb053713",
+   "foreign_keys": [
+    {
+     "column": "供应商编号",
+     "target": "供应商信息表",
+     "values": 121,
+     "distinct": 44,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "部门编号",
+     "target": "部门维度表",
+     "values": 121,
+     "distinct": 13,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 121,
+     "distinct": 93,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "销售合同表.csv",
+   "table": "销售合同表",
+   "domain": "销售/法务",
+   "desc": "销售合同台账",
+   "rows": 181,
+   "pk": "合同编号",
+   "related": [
+    "客户信息表",
+    "销售订单表"
+   ],
+   "fields": [
+    {
+     "name": "合同编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "订单编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "签署日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "开始日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "结束日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": true,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "审批人",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "付款条件",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "签署日期",
+    "开始日期",
+    "结束日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "c1599e58a109d8831494134659c6c40009edc26c6176fc9012845768fdc45f3e",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 181,
+     "distinct": 101,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "订单编号",
+     "target": "销售订单表",
+     "values": 181,
+     "distinct": 114,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "审批人",
+     "target": "员工信息表",
+     "values": 181,
+     "distinct": 127,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "销售线索表.csv",
+   "table": "销售线索表",
+   "domain": "销售",
+   "desc": "销售线索登记",
+   "rows": 250,
+   "pk": "线索编号",
+   "related": [
+    "客户信息表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "线索编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "线索来源",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "线索等级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "创建日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "评分",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "创建日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "a2d96be3ee84fd9f21c1b8d1207c9f5fea1d1a5c92427174de2daacb8e7b44a6",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 250,
+     "distinct": 116,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 250,
+     "distinct": 28,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "销售订单表.csv",
+   "table": "销售订单表",
+   "domain": "销售",
+   "desc": "销售订单",
+   "rows": 220,
+   "pk": "订单编号",
+   "related": [
+    "客户信息表",
+    "产品信息表",
+    "商机表"
+   ],
+   "fields": [
+    {
+     "name": "订单编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "客户编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "商机编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "产品编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "金额",
+     "type": "float",
+     "unit": "元(float 两位)→整数分需×100",
+     "amount": true,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "数量",
+     "type": "int",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "下单日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "签约日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [
+    "金额"
+   ],
+   "time_fields": [
+    "下单日期",
+    "签约日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "464351ad489981cab6c1453768aebb86e09840a0513c0b1faa423b1c16ac0595",
+   "foreign_keys": [
+    {
+     "column": "客户编号",
+     "target": "客户信息表",
+     "values": 220,
+     "distinct": 118,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "商机编号",
+     "target": "商机表",
+     "values": 220,
+     "distinct": 127,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "产品编号",
+     "target": "产品信息表",
+     "values": 220,
+     "distinct": 40,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "需求表.csv",
+   "table": "需求表",
+   "domain": "研发",
+   "desc": "产品/研发需求",
+   "rows": 200,
+   "pk": "需求编号",
+   "related": [
+    "研发项目表",
+    "员工信息表"
+   ],
+   "fields": [
+    {
+     "name": "需求编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "项目编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "需求标题",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "需求类型",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "优先级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "负责人编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "创建日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "关闭日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "创建日期",
+    "关闭日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "05a5127d1a0f3e3d27a79a0eb570d99749491e8dedd2cb64c16ee0b01cbf6066",
+   "foreign_keys": [
+    {
+     "column": "项目编号",
+     "target": "研发项目表",
+     "values": 200,
+     "distinct": 30,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    },
+    {
+     "column": "负责人编号",
+     "target": "员工信息表",
+     "values": 200,
+     "distinct": 39,
+     "orphan_count": 0,
+     "orphan_samples": [],
+     "id_like": true
+    }
+   ]
+  },
+  {
+   "file": "风险事件表.csv",
+   "table": "风险事件表",
+   "domain": "合规",
+   "desc": "企业风险事件台账",
+   "rows": 60,
+   "pk": "风险编号",
+   "related": [
+    "部门维度表"
+   ],
+   "fields": [
+    {
+     "name": "风险编号",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "风险类别",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "风险等级",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "风险描述",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "责任部门",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "发现日期",
+     "type": "date",
+     "unit": "",
+     "amount": false,
+     "time": true,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "状态",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    },
+    {
+     "name": "缓释措施",
+     "type": "text",
+     "unit": "",
+     "amount": false,
+     "time": false,
+     "planned_time": false,
+     "sensitive": false
+    }
+   ],
+   "amount_fields": [],
+   "time_fields": [
+    "发现日期"
+   ],
+   "sensitive_fields": [],
+   "sha256": "2451f5fa50be01ad6593e191a6a840d1b43f50ba80abb8d44a888bf76964125f",
+   "foreign_keys": []
+  }
+ ]
+}
