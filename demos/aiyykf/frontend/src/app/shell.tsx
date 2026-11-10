@@ -89,6 +89,8 @@ export function Topbar({ role }: { role: string }) {
 }
 
 const BUSINESS_NAV: { to: string; label: string; icon: string }[] = [
+  // P5-A：企业助手置首（统一提问入口）
+  { to: "/assistant", label: "企业助手", icon: "chat" },
   { to: "/analysis", label: "经营分析", icon: "chart" },
   { to: "/knowledge", label: "制度办理", icon: "doc" },
 ];

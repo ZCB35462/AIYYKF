@@ -13,6 +13,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
+import { AssistantPage } from "./features/assistant/AssistantPage";
 import { KnowledgePage } from "./features/knowledge/KnowledgePage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { HistoryPage } from "./features/personal/HistoryPage";
@@ -119,6 +120,7 @@ function AppRoutes() {
           </RequireAuth>
         }
       >
+        <Route path="/assistant" element={<AssistantPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/knowledge" element={<KnowledgePage />} />
         <Route path="/history" element={<HistoryPage />} />

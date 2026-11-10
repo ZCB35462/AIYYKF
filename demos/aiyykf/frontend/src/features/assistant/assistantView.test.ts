@@ -1,0 +1,195 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  buildAssistantView,
+  buildErrorView,
+  displayValue,
+  rowsToChart,
+  sanitizeText,
+} from "./assistantView";
+
+const DATA_BLOCK = {
+  status: "completed",
+  run_id: "entq-1",
+  answer_run_id: "ans-1",
+  facts: {
+    totals: { received_amount: 15000, avg_duration_minutes: null },
+    unit: { received_amount: "cent", avg_duration_minutes: "minute" },
+    period: { start: "2026-02-01", end: "2026-03-01" },
+    rows: [
+      { label: "华东", value: 12000 },
+      { label: "华南", value: null },
+    ],
+  },
+  limitations: ["ent_* 数据无口径版本链"],
+};
+
+const KNOWLEDGE_BLOCK = {
+  status: "answered",
+  run_id: "kn-1",
+  answer_run_id: "ans-1",
+  answer: "差旅报销需提供合规发票。",
+  citations: [
+    { doc_id: "POL-EXPENSE-004", title: "云栖零售费用与差旅报销制度", version: "2.1" },
+  ],
+  limitations: [],
+};
+
+const BODY = {
+  answer_run_id: "ans-1",
+  status: "completed",
+  blocks: { data: DATA_BLOCK, knowledge: KNOWLEDGE_BLOCK },
+  limitations: [],
+  subtask_runs: [
+    { side: "data", run_id: "entq-1", status: "completed" },
+    { side: "knowledge", run_id: "kn-1", status: "answered" },
+  ],
+};
+
+function allText(view: ReturnType<typeof buildAssistantView>): string {
+  const parts: string[] = [];
+  const walk = (v: unknown): void => {
+    if (typeof v === "string") parts.push(v);
+    else if (Array.isArray(v)) v.forEach(walk);
+    else if (v && typeof v === "object") Object.values(v).forEach(walk);
+  };
+  walk(view);
+  return parts.join("\n");
+}
+
+describe("buildAssistantView", () => {
+  it("渲染 data+knowledge 双块：指标/期间/答案/引用齐全", () => {
+    const view = buildAssistantView(BODY);
+    expect(view.kind).toBe("answer");
+    expect(view.status).toBe("completed");
+    expect(view.answerRunId).toBe("ans-1");
+    expect(view.data).toBeTruthy();
+    expect(view.data!.period).toBe("2026-02-01 ~ 2026-03-01");
+    expect(view.data!.metrics.map((m) => m.display)).toEqual(["150.00 元", "—"]);
+    expect(view.knowledge).toBeTruthy();
+    expect(view.knowledge!.answer).toContain("合规发票");
+    expect(view.knowledge!.citations[0].title).toBe("云栖零售费用与差旅报销制度");
+    expect(view.knowledge!.citations[0].version).toBe("2.1");
+    expect(view.warnings).toEqual([]);
+  });
+
+  it("partial 明确标注数据侧不可用，且缺失不显示 0", () => {
+    const view = buildAssistantView({
+      answer_run_id: "ans-2",
+      status: "partial",
+      blocks: {
+        data: { status: "failed", error_code: "SOURCE_MISSING", facts: null, limitations: ["数据侧失败"] },
+        knowledge: KNOWLEDGE_BLOCK,
+      },
+      limitations: [],
+    });
+    expect(view.status).toBe("partial");
+    expect(view.warnings.some((w) => w.includes("数据侧不可用"))).toBe(true);
+    expect(view.data!.metrics).toEqual([]); // 不造 0 值指标
+    expect(view.knowledge!.available).toBe(true);
+  });
+
+  it("partial 明确标注知识侧不可用；数值缺失显示 — 而不是 0", () => {
+    const view = buildAssistantView({
+      answer_run_id: "ans-3",
+      status: "partial",
+      blocks: {
+        data: DATA_BLOCK,
+        knowledge: { status: "denied", run_id: "kn-2", answer: "", citations: [], limitations: ["知识侧无权限"] },
+      },
+      limitations: [],
+    });
+    expect(view.warnings.some((w) => w.includes("知识侧不可用"))).toBe(true);
+    const missing = view.data!.metrics.find((m) => m.value === null);
+    expect(missing?.display).toBe("—");
+    expect(missing?.display).not.toBe("0");
+  });
+
+  it("clarification 给出补充提示，不臆造任何块", () => {
+    const view = buildAssistantView({
+      answer_run_id: "ans-4",
+      status: "clarification",
+      blocks: { data: null, knowledge: null },
+      limitations: ["识别到数据主题但未指明指标"],
+    });
+    expect(view.kind).toBe("clarification");
+    expect(view.clarificationNote).toBeTruthy();
+    expect(view.data).toBeNull();
+    expect(view.knowledge).toBeNull();
+  });
+
+  it("请求失败错误态：只有 code + 安全文案，异常文本被清洗", () => {
+    const view = buildErrorView(
+      "UNSUPPORTED_TOPIC",
+      "无匹配的受控数据/知识意图 at C:\\data\\app.py:12 SELECT * FROM accounts",
+    );
+    expect(view.kind).toBe("error");
+    expect(view.error!.code).toBe("UNSUPPORTED_TOPIC");
+    expect(view.error!.message).not.toContain("SELECT");
+    expect(view.error!.message).not.toContain("accounts");
+    expect(view.error!.message).not.toContain("C:\\data");
+  });
+
+  it("行→图表：rows(label/value) 成图，缺失点留空缺不补 0", () => {
+    const chart = rowsToChart(
+      [
+        { label: "华东", value: 12000 },
+        { label: "华南", value: null },
+      ],
+      "cent",
+    );
+    expect(chart).toBeTruthy();
+    expect(chart!.categories).toEqual(["华东", "华南"]);
+    expect(chart!.series[0].data).toEqual([12000, null]);
+    expect(chart!.unit).toBe("cent");
+    // 形状不符（无 label/value）→ 退回表格
+    expect(rowsToChart([{ region: "华东" }, { region: "华南" }])).toBeNull();
+    expect(rowsToChart([])).toBeNull();
+  });
+
+  it("渲染层零泄漏：SQL/表名/路径/凭据全部清洗占位", () => {
+    const view = buildAssistantView({
+      answer_run_id: "ans-5",
+      status: "partial",
+      blocks: {
+        data: {
+          status: "failed",
+          facts: null,
+          limitations: ["来源表 ent_payment_received 未生成/缺失", "ent_* 数据无口径版本链"],
+        },
+        knowledge: {
+          status: "answered",
+          answer: "查询方式：SELECT * FROM ent_payment_received；配置见 C:\\data\\config.ini，password=abc123",
+          citations: [
+            { doc_id: "POL-1", title: "制度标题 C:\\data\\secret.md", version: "1.0" },
+          ],
+          limitations: [],
+        },
+      },
+      limitations: ["ads_cash_metric 未加工"],
+    });
+    const text = allText(view);
+    expect(text).not.toContain("SELECT");
+    expect(text).not.toContain("ent_");
+    expect(text).not.toContain("ads_");
+    expect(text).not.toContain("C:\\data");
+    expect(text).not.toContain("password");
+    expect(text).toContain("[表名已省略]");
+  });
+
+  it("displayValue：金额分转元、时长带单位、缺失恒为 —", () => {
+    expect(displayValue(15000, "cent")).toBe("150.00 元");
+    expect(displayValue(3, "hour")).toBe("3 小时");
+    expect(displayValue(12, "count")).toBe("12");
+    expect(displayValue(null, "cent")).toBe("—");
+    expect(displayValue(undefined)).toBe("—");
+    expect(displayValue("x", "cent")).toBe("—");
+  });
+});
+
+describe("sanitizeText", () => {
+  it("保留正常业务文本，只清洗结构泄漏", () => {
+    expect(sanitizeText("2 月回款 150.00 元")).toBe("2 月回款 150.00 元");
+    expect(sanitizeText("失败：no such table: ent_payment_received")).toContain("[表名已省略]");
+  });
+});

@@ -19,6 +19,7 @@ export const ADMIN_ENTRY_CAPABILITIES: Record<string, string[]> = {
 const ADMIN_CAPABILITIES = ["publish_config", "review_feedback", "manage_runtime"];
 
 export const BUSINESS_PATHS = [
+  "/assistant",
   "/analysis",
   "/knowledge",
   "/history",

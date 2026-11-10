@@ -1,0 +1,288 @@
+// P5-A：企业助手应答视图模型（纯函数）—— 页面只从这里渲染。
+//
+// 规则在这里定死、可单测：
+//   1. partial 明确标注哪一侧不可用；缺失值显示 —，**不显示 0**；
+//   2. data 块带 rows(label/value) → 图表；否则退回表格；
+//   3. 渲染层零泄漏：SQL / 物理表名 / 绝对路径 / 凭据一律清洗占位；
+//   4. 请求失败只出 code + 安全文案（不带堆栈）。
+
+import type { ChartSpec } from "../../app/contracts";
+
+// --- 零泄漏清洗（与后端 api/assistant.py 同规则，渲染层兜底） -----------
+
+const PATH_RE =
+  /[A-Za-z]:[\\/][^\s"'，。；：）)]*|\/(?:home|Users|var|tmp|opt|mnt|data|srv|proc)\/[^\s"'，。；：）)]*/g;
+const CREDENTIAL_RE =
+  /\b(password|passwd|pwd|secret|token|api[_-]?key|authorization|credential)\s*[:=]\s*[^\s,;，。]+/gi;
+const SQL_RE =
+  /\b(?:select|insert\s+into|update\s+\w|delete\s+from|drop\s+table|pragma|create\s+table)\b[^。！？\n]*/gi;
+const TABLE_RE =
+  /(?<![A-Za-z0-9_])(?:ods|dwd|dws|ads|dim|ent|dm)_[A-Za-z0-9_]*|(?<![A-Za-z0-9_])(?:cash_events|inventory_events|sqlite_master|app_meta|accounts|sessions|dataset_manifest)(?![A-Za-z0-9_])/g;
+const LONG_TOKEN_RE = /[A-Za-z0-9_-]{40,}/g;
+
+export const UNDEFINED_DISPLAY = "—";
+
+/** 出站文本清洗：路径/凭据/SQL/表名/长令牌全部占位。 */
+export function sanitizeText(value: unknown): string {
+  let out = typeof value === "string" ? value : value == null ? "" : String(value);
+  out = out.replace(PATH_RE, "[路径已省略]");
+  out = out.replace(CREDENTIAL_RE, "[凭据已省略]");
+  out = out.replace(SQL_RE, "[SQL已省略]");
+  out = out.replace(TABLE_RE, "[表名已省略]");
+  out = out.replace(LONG_TOKEN_RE, "[已省略]");
+  return out;
+}
+
+// --- 数值/期间展示 -------------------------------------------------------
+
+const UNIT_LABELS: Record<string, string> = {
+  cent: "元",
+  count: "",
+  hour: "小时",
+  minute: "分钟",
+  day: "天",
+  score: "分",
+  ratio: "%",
+  piece: "件",
+};
+
+/** 金额分 → 元；计数/时长原值 + 单位；缺失/非法 → —（绝不显示 0）。 */
+export function displayValue(value: unknown, unit?: string): string {
+  const n = typeof value === "number" ? value : Number(value);
+  if (value === null || value === undefined || !Number.isFinite(n)) {
+    return UNDEFINED_DISPLAY;
+  }
+  const u = (unit || "").trim();
+  if (u === "cent") return (n / 100).toFixed(2) + " 元";
+  const label = UNIT_LABELS[u];
+  return String(n) + (label ? " " + label : "");
+}
+
+function periodText(period: unknown): string {
+  if (period && typeof period === "object") {
+    const p = period as Record<string, unknown>;
+    const start = typeof p.start === "string" ? p.start : "";
+    const end = typeof p.end === "string" ? p.end : "";
+    return start && end ? start + " ~ " + end : UNDEFINED_DISPLAY;
+  }
+  return typeof period === "string" && period ? sanitizeText(period) : UNDEFINED_DISPLAY;
+}
+
+function strList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((v) => typeof v === "string").map((v) => sanitizeText(v))
+    : [];
+}
+
+// --- 块视图 --------------------------------------------------------------
+
+export interface MetricView {
+  metric_id: string;
+  label: string;
+  value: number | null;
+  display: string;
+}
+
+export interface CitationView {
+  doc_id: string;
+  title: string;
+  version: string;
+}
+
+export interface DataBlockView {
+  available: boolean;
+  status: string;
+  metrics: MetricView[];
+  period: string;
+  chart: ChartSpec | null;
+  rows: Array<Record<string, string>>;
+  hasRows: boolean;
+  limitations: string[];
+}
+
+export interface KnowledgeBlockView {
+  available: boolean;
+  status: string;
+  answer: string;
+  citations: CitationView[];
+  limitations: string[];
+}
+
+export interface AssistantView {
+  kind: "answer" | "clarification" | "error";
+  status: string;
+  answerRunId: string;
+  data: DataBlockView | null;
+  knowledge: KnowledgeBlockView | null;
+  warnings: string[];
+  limitations: string[];
+  error: { code: string; message: string } | null;
+  clarificationNote: string;
+}
+
+/** rows(label/value) → 柱状图；形状不符退回 null（页面落表格）。 */
+export function rowsToChart(rows: unknown, unit?: string): ChartSpec | null {
+  if (!Array.isArray(rows) || rows.length < 2) return null;
+  const items = rows as Array<Record<string, unknown>>;
+  const okShape = items.every(
+    (r) => r && typeof r === "object" && typeof r.label === "string"
+  );
+  if (!okShape) return null;
+  const categories = items.map((r) => sanitizeText(String(r.label)));
+  const data = items.map((r) => {
+    const v = Number(r.value);
+    return r.value === null || r.value === undefined || !Number.isFinite(v)
+      ? null
+      : v;
+  });
+  const u = (unit || "").trim();
+  return {
+    type: "bar",
+    categories,
+    // 缺失点留 null（图上画空缺），绝不补 0
+    series: [{ name: "数值", data: data as unknown as number[] }],
+    unit: u === "cent" ? "cent" : u || undefined,
+    display_unit: u === "cent" ? "yuan" : undefined,
+  } as unknown as ChartSpec;
+}
+
+/** 行 → 表格显示行（逐格清洗；缺失 → —）。 */
+function rowsToTable(rows: unknown): Array<Record<string, string>> {
+  if (!Array.isArray(rows)) return [];
+  return (rows as Array<Record<string, unknown>>).map((r) => {
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(r || {})) {
+      out[sanitizeText(k)] =
+        v === null || v === undefined ? UNDEFINED_DISPLAY : sanitizeText(v);
+    }
+    return out;
+  });
+}
+
+function blockStatus(raw: unknown): string {
+  return raw && typeof raw === "object" ? String((raw as Record<string, unknown>).status || "") : "";
+}
+
+function blockOk(raw: unknown): boolean {
+  const s = blockStatus(raw);
+  return Boolean(s) && s !== "failed" && s !== "denied";
+}
+
+function buildDataBlock(raw: unknown): DataBlockView | null {
+  if (!raw || typeof raw !== "object") return null;
+  const b = raw as Record<string, unknown>;
+  const ok = blockOk(raw);
+  const facts =
+    b.facts && typeof b.facts === "object" ? (b.facts as Record<string, unknown>) : b;
+  const totals =
+    facts.totals && typeof facts.totals === "object"
+      ? (facts.totals as Record<string, unknown>)
+      : {};
+  const unitMap =
+    facts.unit && typeof facts.unit === "object"
+      ? (facts.unit as Record<string, string>)
+      : b.unit && typeof b.unit === "object"
+        ? (b.unit as Record<string, string>)
+        : {};
+  const metrics: MetricView[] = ok
+    ? Object.entries(totals).map(([mid, v]) => ({
+        metric_id: sanitizeText(mid),
+        label: sanitizeText(mid),
+        value: v === null || v === undefined ? null : Number(v),
+        display: displayValue(v, unitMap[mid]),
+      }))
+    : [];
+  const rowsRaw = facts.rows ?? b.rows;
+  const firstUnit = Object.values(unitMap)[0];
+  return {
+    available: ok,
+    status: blockStatus(raw),
+    metrics,
+    period: periodText(facts.period ?? b.period),
+    chart: ok ? rowsToChart(rowsRaw, firstUnit) : null,
+    rows: rowsToTable(rowsRaw),
+    hasRows: Array.isArray(rowsRaw) && (rowsRaw as unknown[]).length > 0,
+    limitations: strList(b.limitations),
+  };
+}
+
+function buildKnowledgeBlock(raw: unknown): KnowledgeBlockView | null {
+  if (!raw || typeof raw !== "object") return null;
+  const b = raw as Record<string, unknown>;
+  const citations: CitationView[] = Array.isArray(b.citations)
+    ? (b.citations as Array<Record<string, unknown>>).map((c) => ({
+        doc_id: sanitizeText(c?.doc_id),
+        title: sanitizeText(c?.title),
+        version: sanitizeText(c?.version),
+      }))
+    : [];
+  return {
+    available: blockOk(raw),
+    status: blockStatus(raw),
+    answer: sanitizeText(b.answer),
+    citations,
+    limitations: strList(b.limitations),
+  };
+}
+
+/**200 响应 → 视图模型。*/
+export function buildAssistantView(resp: unknown): AssistantView {
+  const body = resp && typeof resp === "object" ? (resp as Record<string, unknown>) : {};
+  const status = String(body.status || "");
+  const blocks =
+    body.blocks && typeof body.blocks === "object"
+      ? (body.blocks as Record<string, unknown>)
+      : {};
+  const data = buildDataBlock(blocks.data);
+  const knowledge = buildKnowledgeBlock(blocks.knowledge);
+
+  // partial：必须明确哪一侧不可用；缺失不补 0、不编造另一侧
+  const warnings: string[] = [];
+  if (status === "partial") {
+    if (data && !data.available) {
+      warnings.push("数据侧不可用（" + data.status + "）：缺失值以 — 呈现，不补 0");
+    }
+    if (knowledge && !knowledge.available) {
+      warnings.push("知识侧不可用（" + knowledge.status + "）：引用缺失不编造");
+    }
+    if (!warnings.length) {
+      warnings.push("部分结果不可用（partial）：以 — 表示缺失，不补 0");
+    }
+  }
+
+  const limitations = strList(body.limitations);
+  const kind: AssistantView["kind"] =
+    status === "clarification" ? "clarification" : "answer";
+  return {
+    kind,
+    status,
+    answerRunId: sanitizeText(body.answer_run_id),
+    data,
+    knowledge,
+    warnings,
+    limitations,
+    error: null,
+    clarificationNote:
+      kind === "clarification"
+        ? "需要补充信息后才能给出受控结果（见下方说明）；请指明主题与指标。"
+        : "",
+  };
+}
+
+/** 请求失败 → 错误视图（只有 code + 安全文案，不带堆栈）。 */
+export function buildErrorView(code: unknown, message: unknown): AssistantView {
+  return {
+    kind: "error",
+    status: "error",
+    answerRunId: "",
+    data: null,
+    knowledge: null,
+    warnings: [],
+    limitations: [],
+    error: {
+      code: sanitizeText(code || "ERROR"),
+      message: sanitizeText(message || "请求失败"),
+    },
+    clarificationNote: "",
+  };
+}

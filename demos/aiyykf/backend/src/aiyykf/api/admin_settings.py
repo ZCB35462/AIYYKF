@@ -25,6 +25,10 @@ from ..core.runtime_config import (
     resolve_embedding_settings,
     resolve_model_settings,
     validate_embedding_overrides,
+    PURPOSES,
+    purpose_fingerprint,
+    purpose_key,
+    resolve_purpose_settings,
     validate_model_overrides,
 )
 
@@ -43,6 +47,8 @@ _FIELD_KEY_SUFFIX: dict[str, dict[str, str]] = {
 
 
 class ModelSettingsIn(BaseModel):
+    # P5-B：/model/test 按用途测试（缺省 chat；未知用途 4xx）
+    purpose: str = "chat"
     model_config = ConfigDict(extra="forbid")
 
     api_key: str | None = None
@@ -87,11 +93,24 @@ class RetrievalSwitchIn(BaseModel):
     min_score_delta: float = 0.0
 
 
+class PurposeSettingsIn(BaseModel):
+    """P5-B：按用途的模型配置（chat/embedding/rerank/judge）；字段缺省不改动。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    api_key: str | None = None
+    base_url: str | None = None
+    model: str | None = None
+    provider: str | None = None
+
+
 class SettingsPutIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     model: ModelSettingsIn | None = None
     embedding: EmbeddingSettingsIn | None = None
+    # P5-B：按用途更新；未知用途 4xx（UNKNOWN_PURPOSE）
+    purposes: dict[str, PurposeSettingsIn] | None = None
 
 
 class RetrievalPublishIn(BaseModel):
@@ -201,7 +220,10 @@ def _settings_view(runtime: RuntimeConfigStore) -> dict:
         active_retrieval_release(), embedding_provider=emb_proxy
     )
     active = active_retrieval_release()
+    # P5-B：按用途分组视图（key 只显示已配置/未配置，无任何密钥明文）
+    purposes_view = {p: purpose_fingerprint(runtime, p) for p in PURPOSES}
     return {
+        "purposes": purposes_view,
         "model": {
             "mode": model.mode,
             "model": model.model,
@@ -331,6 +353,35 @@ def build_admin_settings_router(
                         ops.append(("set", key, value))
                     resulting[key] = value
 
+            # 2b. P5-B：按用途配置（用途键优先，缺项回落通用配置）。
+            if payload.purposes:
+                for purpose, section in payload.purposes.items():
+                    if purpose not in PURPOSES:
+                        return _err(
+                            "UNKNOWN_PURPOSE",
+                            f"未知用途: {purpose}（只支持 {', '.join(PURPOSES)}）",
+                            422,
+                        )
+                    if section.base_url:
+                        validate_model_overrides({"base_url": section.base_url})
+                    for name, value in (
+                        ("api_key", section.api_key),
+                        ("base_url", section.base_url),
+                        ("model", section.model),
+                        ("provider", section.provider),
+                    ):
+                        if value is None:
+                            continue
+                        key = purpose_key(purpose, name)
+                        if value == "":
+                            if key in resulting:
+                                ops.append(("cleared", key, ""))
+                                del resulting[key]
+                            continue
+                        if resulting.get(key) != value:
+                            ops.append(("set", key, value))
+                        resulting[key] = value
+
             # 3. Cross-field consistency on the resulting embedding overrides.
             has_base = bool(resulting.get("embedding.base_url"))
             has_model = bool(resulting.get("embedding.model"))
@@ -356,6 +407,15 @@ def build_admin_settings_router(
         except RuntimeConfigError as exc:
             return _err("INVALID_SETTINGS", str(exc), 422)
 
+        # P5-B：embedding 用途/通用配置变更 → 明确提示需重建向量索引
+        warnings: list[str] = []
+        if any(
+            k.startswith("embedding.") or k.startswith("purpose.embedding.")
+            for _, k, _ in ops
+        ):
+            warnings.append(
+                "embedding 配置已变更：需重建向量索引后新检索才生效（旧索引不受影响）"
+            )
         audit.record(
             action="admin.settings.update",
             user_id=identity.user_id,
@@ -372,6 +432,7 @@ def build_admin_settings_router(
                 "saved": True,
                 "changed": [k for a, k, _ in ops if a == "set"],
                 "cleared": [k for a, k, _ in ops if a == "cleared"],
+                "warnings": warnings,
                 "settings": _settings_view(runtime),
             },
         )
@@ -390,7 +451,14 @@ def build_admin_settings_router(
 
         from ..agents.model_gateway import ModelGateway
 
-        base = resolve_model_settings(runtime)
+        purpose = (payload.purpose or "chat").strip()
+        if purpose not in PURPOSES:
+            return _err(
+                "UNKNOWN_PURPOSE",
+                f"未知用途: {purpose}（只支持 {', '.join(PURPOSES)}）",
+                422,
+            )
+        base = resolve_purpose_settings(runtime, purpose)
         merged = {
             "api_key": payload.api_key if payload.api_key is not None else base.api_key,
             "base_url": payload.base_url if payload.base_url is not None else base.base_url,
@@ -407,6 +475,8 @@ def build_admin_settings_router(
             status_code=200,
             content={
                 "ok": reply.ok,
+                "purpose": purpose,
+                "fingerprint": purpose_fingerprint(runtime, purpose)["fingerprint"],
                 "mode": "stub" if gateway.is_stub else "real",
                 "model": gateway.model,
                 "base_url": gateway.base_url,

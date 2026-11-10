@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import threading
+from typing import Any
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -250,6 +251,93 @@ def resolve_embedding_settings(
         provider=provider, base_url=base_url, api_key=api_key, model=model,
         sources=sources,
     )
+
+
+
+
+# ---------------------------------------------------------------------------
+# P5-B：按用途的模型配置（chat / embedding / rerank / judge）
+# 用途键（purpose.<用途>.<字段>）优先；未配置的用途回落现有单模型/嵌入字段
+# （向后兼容，默认行为不变）。每用途独立 fingerprint，互不影响。
+# ---------------------------------------------------------------------------
+
+PURPOSES: tuple[str, ...] = ("chat", "embedding", "rerank", "judge")
+_PURPOSE_FIELDS = ("api_key", "base_url", "model", "provider")
+
+
+def purpose_key(purpose: str, field_name: str) -> str:
+    return f"purpose.{purpose}.{field_name}"
+
+
+@dataclass(frozen=True)
+class PurposeModelSettings:
+    """一个用途的有效配置：显式用途键优先，缺项回落通用配置。"""
+
+    purpose: str
+    api_key: str
+    base_url: str
+    model: str
+    provider: str = ""
+    configured: bool = False  # 是否存在该用途的显式配置
+    source: str = "fallback"  # purpose | fallback
+
+    @property
+    def api_key_set(self) -> bool:
+        return bool(self.api_key)
+
+
+def resolve_purpose_settings(
+    store: RuntimeConfigStore | None, purpose: str
+) -> PurposeModelSettings:
+    """按用途解析模型配置；未配置用途回落现有单模型/嵌入字段。"""
+    if purpose not in PURPOSES:
+        raise RuntimeConfigError(f"未知用途: {purpose!r}")
+    overrides = store.snapshot() if store is not None else {}
+    fallback_model = resolve_model_settings(store)
+    fallback_emb = resolve_embedding_settings(store)
+
+    values: dict[str, str] = {}
+    configured = False
+    for field_name in _PURPOSE_FIELDS:
+        key = purpose_key(purpose, field_name)
+        if key in overrides:
+            configured = True
+            values[field_name] = str(overrides.get(key) or "")
+            continue
+        if purpose == "embedding":
+            values[field_name] = str(getattr(fallback_emb, field_name, "") or "")
+        else:
+            values[field_name] = str(getattr(fallback_model, field_name, "") or "")
+    return PurposeModelSettings(
+        purpose=purpose,
+        api_key=values["api_key"],
+        base_url=values["base_url"],
+        model=values["model"],
+        provider=values["provider"],
+        configured=configured,
+        source="purpose" if configured else "fallback",
+    )
+
+
+def purpose_fingerprint(store: RuntimeConfigStore | None, purpose: str) -> dict[str, Any]:
+    """用途级视图/指纹：**不含 api_key 明文**（只有 api_key_set）。"""
+    import hashlib
+
+    settings = resolve_purpose_settings(store, purpose)
+    digest = hashlib.sha256(
+        f"{purpose}|{settings.provider}|{settings.base_url}|{settings.model}|{settings.api_key}".encode("utf-8")
+    ).hexdigest()[:16]
+    return {
+        "purpose": purpose,
+        "configured": settings.configured,
+        "status": "CONFIGURED" if settings.configured else "NOT CONFIGURED",
+        "source": settings.source,
+        "provider": settings.provider,
+        "base_url": settings.base_url,
+        "model": settings.model,
+        "api_key_set": settings.api_key_set,
+        "fingerprint": digest,
+    }
 
 
 def validate_model_overrides(overrides: dict[str, str]) -> None:
