@@ -290,6 +290,11 @@ def _parse_summary(summary: str) -> dict[str, Any]:
     return out
 
 
+# A13：能构成「查询证据」的受控数据查询工具白名单（严格：status==ok 才采信）。
+# list_metrics 是目录清单不是数据查询，不在此列。
+_CONTROLLED_QUERY_TOOLS = frozenset({"query_metrics", "find_metric_periods"})
+
+
 def _extract_result_id(summary: str) -> str | None:
     data = _parse_summary(summary)
     rid = data.get("result_id")
@@ -660,7 +665,14 @@ def build_analysis_graph(
                 if rid:
                     result_refs.append(rid)
                 parsed = _parse_summary(obs.summary)
-                if "totals" in parsed:
+                if "totals" in parsed or name in _CONTROLLED_QUERY_TOOLS:
+                    # A13：「有查询在背后」= 受控数据查询算出的结果。
+                    # query_metrics 摘要带 totals；反向找数（find_metric_periods）
+                    # 的摘要没有 totals，但它同样是**受控查询** ——
+                    # 只认 totals 会把「模型没顺手多调一次 query_metrics」的
+                    # 合法答案误判成 ungrounded（holdout-002 实测：模型调了
+                    # find_metric_periods 仍被拒答）。白名单严格限定这两件
+                    # 受控查询工具；什么工具都没调仍然拒答（A13 强度不变）。
                     evidence.append(
                         {
                             "result_id": rid,
