@@ -155,8 +155,13 @@ test("口径不同：拒绝给净差，只给不可比原因", async ({ page }) 
   // 精确锚定对账结果行（"不可比 —— 不给净差"）：宽匹配「不可比」会命中折叠回答里
   // 的「不可直接比较」等隐藏文本（Playwright 视 hidden 为不可见 → 误报），此处收窄更严格。
   await expect(page.getByText(/不可比\s*——\s*不给净差/).first()).toBeVisible({ timeout: 30000 });
-  // 不可比原因随结果渲染：显式 30s（替代默认 5s 短等）
-  await expect(page.getByText(/口径版本不同/).first()).toBeVisible({ timeout: 30000 });
+  // 不可比原因随结果渲染：显式 30s（替代默认 5s 短等）。
+  // 精确锚定对账结果行的原因文本「口径版本不同（mid：X ≠ Y）」：宽匹配会命中折叠回答
+  // 内的隐藏叙事文本（.first() 取到 hidden 元素 → toBeVisible 误报），
+  // 收窄到结果行格式 —— 更严格非更松（同类处理见「不可比」断言）。
+  await expect(
+    page.getByText(/口径版本不同（[^）]*≠[^）]*）/).first()
+  ).toBeVisible({ timeout: 30000 });
   // 不可比不给净差
   await expect(page.getByText(/不给净差/).first()).toBeVisible({ timeout: 15000 });
 });
