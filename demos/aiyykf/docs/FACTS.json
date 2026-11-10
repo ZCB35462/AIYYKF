@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 2054,
+        "collected": 2062,
         "failed": 0,
-        "passed": 2054,
+        "passed": 2062,
         "skipped": 0
       },
       "critical": [],
@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2054 collected / 2054 passed / 0 failed（640.41s，2026-11-10 全绿）：原先 2 条 test_data_worker 环境性失败已修复（根因为测试 harness 子进程未继承 PYTHONPATH=src，非产品 bug；conftest 新增 cli_env fixture 注入路径，断言未放宽）",
+      "notes": "2062 collected / 2062 passed / 0 failed（643.89s，2026-11-10 图表能力上线后全量复跑）",
       "run_at": "2026-11-10",
       "score": 1.0,
-      "score_denominator": 2054,
-      "score_numerator": 2054,
+      "score_denominator": 2062,
+      "score_numerator": 2062,
       "source_path": "direct",
       "status": "pass",
       "suite": ""
