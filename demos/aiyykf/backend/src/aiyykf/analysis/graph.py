@@ -228,6 +228,12 @@ def build_correction_prompt(trend: str, evidence_summary: str) -> str:
 # conclusion before falling back to an evidence-based statement.
 MAX_GROUND_RETRIES = 2
 
+# P6-D：空应答加固 —— 模型偶发返回空内容时的**重试上限**（有界：最多 1 次）。
+# 重试只针对空内容；网关错误/截断/工具调用一律走原路径，不被重试掩盖。
+MAX_EMPTY_REPLY_RETRIES = 1
+# 空应答的稳定错误码：error 文本以此为前缀，事件 summary 携带结构化字段。
+EMPTY_ANSWER_CODE = "MODEL_EMPTY_ANSWER"
+
 DECLINE_CLAIMS = (
     "下降已确认",
     "已确认下降",
@@ -560,35 +566,86 @@ def build_analysis_graph(
                 messages.append({"role": m["role"], "content": m["content"]})
             messages.append({"role": "user", "content": state.question})
 
-        reply = gateway.respond(messages, registry.schemas())
-        model_requests = state.model_requests + 1
+        # P6-D：空应答加固 —— 模型偶发返回空内容时**有界重试一次**（同一
+        # 问题、同一上下文，最多 MAX_EMPTY_REPLY_RETRIES 次）；仍空 → 明确的
+        # empty_answer 状态（code=MODEL_EMPTY_ANSWER、可重试），不再静默回落
+        # 成「（无回答）」。重试只针对空内容：网关错误/截断/工具调用都走原有
+        # 路径，不被重试掩盖。每次尝试都是真实模型调用，耗时与用量照常计入
+        # 指标；每次重试/空应答以事件落进 observations（含 retry 标记与本次
+        # 调用耗时），上层可审计。
+        observations = list(state.observations)
+        model_requests = state.model_requests
+        empty_replies = 0
+        while True:
+            call_started = time.perf_counter()
+            reply = gateway.respond(messages, registry.schemas())
+            model_requests += 1
+            call_ms = (time.perf_counter() - call_started) * 1000.0
 
-        if not reply.ok:
-            return {
-                "messages": messages,
-                "model_requests": model_requests,
-                "status": "failed",
-                "error": reply.error,
-            }
+            if not reply.ok:
+                return {
+                    "messages": messages,
+                    "observations": observations,
+                    "model_requests": model_requests,
+                    "status": "failed",
+                    "error": reply.error,
+                }
 
-        if reply.tool_calls:
-            messages.append(
+            if reply.tool_calls:
+                messages.append(
+                    {
+                        "role": "assistant",
+                        "content": reply.content,
+                        "tool_calls": reply.tool_calls,
+                    }
+                )
+                return {
+                    "messages": messages,
+                    "observations": observations,
+                    "model_requests": model_requests,
+                }
+
+            content = (reply.content or "").strip()
+            if content:
+                break
+
+            # 空内容：先记事件（retry 标记 + 本次调用耗时），再决定是否重试。
+            # 请求预算不允许再调一次时如实终止，不多打一次模型。
+            empty_replies += 1
+            will_retry = (
+                empty_replies <= MAX_EMPTY_REPLY_RETRIES
+                and model_requests < max_requests
+            )
+            observations.append(
                 {
-                    "role": "assistant",
-                    "content": reply.content,
-                    "tool_calls": reply.tool_calls,
+                    "call_id": f"model-empty-{model_requests}",
+                    "tool": "model_reply",
+                    "status": "retry" if will_retry else "empty_answer",
+                    "summary": json.dumps(
+                        {
+                            "retry": will_retry,
+                            "error_code": EMPTY_ANSWER_CODE,
+                            "retryable": True,
+                            "empty_replies": empty_replies,
+                        },
+                        ensure_ascii=False,
+                    ),
+                    "error_code": None if will_retry else EMPTY_ANSWER_CODE,
+                    "duration_ms": round(call_ms, 3),
                 }
             )
-            return {"messages": messages, "model_requests": model_requests}
-
-        content = (reply.content or "").strip()
-        if not content:
-            return {
-                "messages": messages,
-                "model_requests": model_requests,
-                "status": "failed",
-                "error": "empty model reply",
-            }
+            if not will_retry:
+                return {
+                    "messages": messages,
+                    "observations": observations,
+                    "model_requests": model_requests,
+                    "status": "empty_answer",
+                    "error": (
+                        f"{EMPTY_ANSWER_CODE}：模型返回空内容（已自动重试 "
+                        f"{max(empty_replies - 1, 0)} 次仍为空）；"
+                        "可重试，或换个问法"
+                    ),
+                }
 
         # A15: the provider stopped at the token cap, so the answer is
         # **half an answer** — the tail sections were never written.
@@ -599,6 +656,7 @@ def build_analysis_graph(
         if reply.truncated:
             return {
                 "messages": messages,
+                "observations": observations,
                 "model_requests": model_requests,
                 "status": "truncated",
                 "error": (
@@ -610,6 +668,7 @@ def build_analysis_graph(
         messages.append({"role": "assistant", "content": content})
         return {
             "messages": messages,
+            "observations": observations,
             "model_requests": model_requests,
             "content": content,
         }

@@ -99,6 +99,11 @@ const DIM_VALUE_LABEL: Record<string, string> = {
   "CN-NORTH": "华北",
 };
 
+// P6-D：模型空应答（MODEL_EMPTY_ANSWER）的明确提示 —— 不显示空白气泡。
+export const EMPTY_ANSWER_NOTICE =
+  "模型返回了空内容（MODEL_EMPTY_ANSWER）：已自动重试仍为空，本次未能生成回答。" +
+  "可点「重试」再问一次，或换个问法。";
+
 /** 归因意图检测："为什么下降/上升/什么原因/主要是哪个渠道/地区"等。 */
 export function isAttributionQuestion(q: string): boolean {
   return /为什么|什么原因|原因|归因|下降|上升|下滑|增长|哪个渠道|哪个地区|哪些渠道|哪些地区|主要差/.test(
@@ -1080,6 +1085,8 @@ export function AnalysisPage() {
     if (deductionSavingRef.current === run) deductionSavingRef.current = null;
   }, [csrf, deductionOn]);
   const [error, setError] = useState<string>("");
+  // P6-D：上次因模型空应答未得到回答的问句 —— 提供「重试」入口
+  const [retryableQ, setRetryableQ] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [question, setQuestion] = useState("2月支付金额是多少？");
   const [asking, setAsking] = useState(false);
@@ -1171,12 +1178,18 @@ export function AnalysisPage() {
         throw new Error(body?.error?.message || "提问失败");
       }
       const result = body as AskResultView;
+      // P6-D：模型空应答（empty_answer / MODEL_EMPTY_ANSWER）—— 明确提示 +
+      // 重试入口；不显示空白气泡，也不回落非六段卡片。
+      const emptyAnswer =
+        result.state === "empty_answer" ||
+        (result.error || "").includes("MODEL_EMPTY_ANSWER");
+      setRetryableQ(emptyAnswer ? qq : null);
       updateActive((c) =>
         appendChat(
           renameFromQuestion(c, qq),
           {
             question: qq,
-            answer: result.answer || "（无回答）",
+            answer: emptyAnswer ? EMPTY_ANSWER_NOTICE : result.answer || "（无回答）",
             state: result.state || "",
             stub: !!result.used_stub_model,
             tools: result.tool_summaries || [],
@@ -1184,6 +1197,7 @@ export function AnalysisPage() {
         )
       );
       refreshFewshot();
+      if (emptyAnswer) return; // 无可展示结果：不组装卡片、不造空图
       // 提问驱动结果区（图01·对话驱动画布）：从全部工具查询组装叙事图表组
       // （期间对比 + 渠道/地区贡献），条件回填表单，下钻直接接续。
       if (seq === askSeqRef.current) {
@@ -1692,6 +1706,21 @@ export function AnalysisPage() {
               >
                 {asking ? "分析中…" : "提问"}
               </button>
+              {retryableQ ? (
+                <button
+                  type="button"
+                  className="btn-ghost"
+                  onClick={() => {
+                    const q = retryableQ;
+                    setRetryableQ(null);
+                    void onAsk(q);
+                  }}
+                  disabled={asking || !canAnalyze}
+                  title="重试上次未得到回答的提问（模型空应答）"
+                >
+                  重试
+                </button>
+              ) : null}
             </div>
           </div>
 
