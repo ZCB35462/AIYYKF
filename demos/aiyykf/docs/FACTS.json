@@ -1432,6 +1432,90 @@
       "source_path": "direct",
       "status": "pass",
       "suite": ""
+    },
+    {
+      "command": "PYTHONPATH=src python ../scripts/run_holdout_eval.py --suite dev --env-file ../.env --output dev-real-20261110.json",
+      "counts": {
+        "fail": 0,
+        "pass": 40,
+        "total": 40
+      },
+      "critical": [],
+      "dependencies": [],
+      "evidence_kind": "eval",
+      "execution_kind": "real",
+      "exit_code": 0,
+      "fingerprints": {
+        "embedding": "openai-compatible/bge-m3",
+        "model": "real（.env 配置，未记录具体模型名以外的密钥）",
+        "report": "reports/eval/dev-real-20261110.json"
+      },
+      "item_id": "EVAL-DEV-20261110",
+      "label": "真模型 dev 套件（2026-11-10 实跑）",
+      "notes": "40/40（profile=real，embedding=openai-compatible/bge-m3）：D0–M2 全量改造后的当前成绩，取代 2026-10-24 历史存档",
+      "run_at": "2026-11-10",
+      "score": 1.0,
+      "score_denominator": 40,
+      "score_numerator": 40,
+      "source_path": "direct",
+      "status": "pass",
+      "suite": "dev-v1"
+    },
+    {
+      "command": "PYTHONPATH=src python ../scripts/run_holdout_eval.py --suite holdout --env-file ../.env --output holdout-real-20261110.json",
+      "counts": {
+        "fail": 1,
+        "pass": 19,
+        "total": 20
+      },
+      "critical": [],
+      "dependencies": [],
+      "evidence_kind": "eval",
+      "execution_kind": "real",
+      "exit_code": 0,
+      "fingerprints": {
+        "embedding": "openai-compatible/bge-m3",
+        "model": "real（.env 配置）",
+        "report": "reports/eval/holdout-real-20261110.json"
+      },
+      "item_id": "EVAL-HOLDOUT-20261110",
+      "label": "真模型 holdout 套件（2026-11-10 实跑）",
+      "notes": "19/20：holdout-002 报 holdout hash mismatch。按留出集纪律不针对该题调参；若要处理，应把该题转回开发集后另建新留出集，不得窥题修补",
+      "run_at": "2026-11-10",
+      "score": 0.95,
+      "score_denominator": 20,
+      "score_numerator": 19,
+      "source_path": "direct",
+      "status": "fail",
+      "suite": "holdout-v1"
+    },
+    {
+      "command": "PYTHONPATH=src python ../scripts/run_holdout_eval.py --suite rag --env-file ../.env --output rag-real-20261110.json",
+      "counts": {
+        "fail": 2,
+        "pass": 34,
+        "total": 36
+      },
+      "critical": [],
+      "dependencies": [],
+      "evidence_kind": "eval",
+      "execution_kind": "real",
+      "exit_code": 0,
+      "fingerprints": {
+        "embedding": "openai-compatible/bge-m3",
+        "model": "real（.env 配置）",
+        "report": "reports/eval/rag-real-20261110.json"
+      },
+      "item_id": "EVAL-RAG-20261110",
+      "label": "真模型 RAG 引用套件（2026-11-10 实跑）",
+      "notes": "34/36：rag-dev-009（POL-WH-006 未被引用，历史已知缺口）与 rag-dev-017（POL-ATTEND-003 未被引用，本轮新增缺失）；当前 embedding=bge-m3（E2 类 profile），与历史 E0-bm25 36/36 不同口径，不可直接对比择优",
+      "run_at": "2026-11-10",
+      "score": 0.944444,
+      "score_denominator": 36,
+      "score_numerator": 34,
+      "source_path": "retrieval",
+      "status": "fail",
+      "suite": "rag-dev-v1/bge-m3(E2 类)"
     }
   ],
   "not_implemented": {
@@ -1453,10 +1537,10 @@
   "schema_version": 1,
   "source": "reports/m2/acceptance.md",
   "totals": {
-    "fail": 1,
+    "fail": 3,
     "not_implemented": 0,
     "not_run": 1,
-    "pass": 34,
+    "pass": 35,
     "skip": 6
   }
 }

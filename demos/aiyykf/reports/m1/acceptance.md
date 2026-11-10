@@ -104,3 +104,11 @@
 - 证据：[../e2e/e2e-full-20261110.md](../e2e/e2e-full-20261110.md)；分诊与修复记录：[../e2e/timeout-triage.md](../e2e/timeout-triage.md)、[../e2e/f8-triage.md](../e2e/f8-triage.md)、[../e2e/decisions-3-4.md](../e2e/decisions-3-4.md)
 - 本轮 E2E 发现并修复 3 个产品 bug（/analysis 首屏 null 崩溃、eval 题集未入镜像、单 ask 双 result_id）与 1 个后台渲染语义问题（指标 id 多处渲染导致 Playwright 严格模式冲突）
 - 真模型评测（40/40、20/20、35/36 等）仍是带日期的历史存档，未重跑；人工签核仍 PENDING
+
+## 附录：真模型三套评测已复跑（2026-11-10）
+
+上文「真模型评测 NOT RUN」已被本轮执行取代（D0–M2 改造后的当前代码）：
+
+- dev **40/40**、holdout **19/20**（holdout-002 hash mismatch，按留出集纪律不窥题修补）、RAG 引用 **34/36**（rag-dev-009 历史已知缺口 + rag-dev-017 新增；embedding=bge-m3）
+- profile=real，embedding=openai-compatible/bge-m3；报告：reports/eval/{dev,holdout,rag}-real-20261110.json
+- 历史成绩（2026-10-24：dev 40/40、holdout 20/20、rag E0 36/36 / E2 35/36）继续带日期存档，不与本轮混算
