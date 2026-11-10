@@ -689,7 +689,7 @@
       },
       "item_id": "UI-E2E",
       "label": "Playwright 同 run_id / 撤权旧会话（probe-ask.spec.ts）",
-      "notes": "已执行：全量 26 spec / 67 用例 → 61 passed / 4 failed / 2 skipped（15.0m）；0 次出现「（无回答）」（fail-loud 契约成立）；4 条失败复验 4/4 绿（3 条模型抖动 + 1 条选择器收窄）；probe-sixcard 首次全量稳定通过；证据 reports/e2e/e2e-20261110e.md",
+      "notes": "已执行：全量 26 spec / 67 用例 → 65 passed / 0 failed / 2 skipped（12.0m，exit 0，真模型栈）；「（无回答）」0 次（fail-loud 契约生效）；probe-sixcard/probe-drill 连续两轮稳定通过；证据 reports/e2e/e2e-20261110f.md（对比 e：61/4/2 → f：65/0/2）",
       "run_at": "2026-11-10",
       "score": null,
       "score_denominator": null,
