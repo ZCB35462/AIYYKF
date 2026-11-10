@@ -386,6 +386,65 @@ def load_csv_dir(csv_dir: "Path | str", db_path: "Path | str | None" = None) -> 
 # ---------------------------------------------------------------------------
 
 
+
+
+# ---------------------------------------------------------------------------
+# K2：维度值中文标签（只读映射表，白名单常量）
+# ---------------------------------------------------------------------------
+
+#: dim_id → (映射表, 编码列, 名称列)。表/列名只来自本常量 —— 不接受任何
+#: 用户输入进标识符位；取值参数化。缺失映射表不编造，如实进 limitations。
+DIMENSION_LABEL_SOURCES: dict[str, tuple[str, str, str]] = {
+    "department": ("ent_dept_dim", "部门编号", "部门名称"),
+    "region": ("ent_region_dim", "区域编号", "区域名称"),
+}
+
+
+def _dimension_labels(
+    db: Path, dim_cols: list[tuple[str, str]], rows: list[dict[str, Any]]
+) -> tuple[dict[str, dict[str, str]], list[str]]:
+    """维度代码 → 中文名（仅出现过的代码；只读、参数化、白名单表名）。"""
+    out: dict[str, dict[str, str]] = {}
+    notes: list[str] = []
+    wanted = [dim for dim, _col in dim_cols if dim]
+    if not wanted:
+        return out, notes
+    conn = sqlite3.connect(str(db))
+    try:
+        for dim in wanted:
+            source = DIMENSION_LABEL_SOURCES.get(dim)
+            if source is None:
+                notes.append(
+                    f"维度 {dim} 无标签映射来源（白名单未登记），保持代码展示（不编造）"
+                )
+                continue
+            table, code_col, name_col = source
+            exists = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)
+            ).fetchone()
+            if exists is None:
+                notes.append(f"维度 {dim} 的标签映射表缺失，保持代码展示（不编造）")
+                continue
+            codes = sorted({str(r.get(dim)) for r in rows if r.get(dim) is not None})
+            if not codes:
+                out[dim] = {}
+                continue
+            marks = ",".join("?" * len(codes))
+            mapping = {
+                str(row[0]): str(row[1])
+                for row in conn.execute(
+                    f'SELECT "{code_col}", "{name_col}" FROM "{table}" '
+                    f'WHERE "{code_col}" IN ({marks})',
+                    codes,
+                ).fetchall()
+                if row[0] is not None
+            }
+            out[dim] = mapping
+    finally:
+        conn.close()
+    return out, notes
+
+
 def _resolve_source_db(db_path: "Path | str | None", csv_dir: "Path | str | None") -> Path:
     if db_path is not None:
         return Path(db_path)
@@ -632,6 +691,9 @@ def query(
         limitations.append("ent_* 数据无口径版本链，as_of 仅作记录不参与解析")
     if not rows:
         limitations.append("无数据：该期间/维度下没有事实行（不补 0）")
+    # K2：维度值中文标签（纯新增；rows 仍是代码，不改任何取值）
+    dimension_labels, label_notes = _dimension_labels(source_db, dim_cols, rows)
+    limitations.extend(label_notes)
     return {
         "run_id": f"entq-{uuid.uuid4().hex[:16]}",
         "subject": subject,
@@ -641,6 +703,9 @@ def query(
         "unit": {m.id: m.unit for m in mspecs},
         # P5-C：中文展示标签（新增字段，不破坏现有键）
         "labels": {m.id: m.label for m in mspecs},
+        # K2：维度值中文标签（如 {"department": {"D03": "财务部"}}）；
+        # rows 取值不变（仍为代码），映射表缺失时为空并进 limitations
+        "dimension_labels": dimension_labels,
         # G1-B：选图元信息（新增键；kpi/trend/category + grain/has_negative/unit）
         "chart_hint": derive_chart_hint(
             group_by=group_by,

@@ -449,6 +449,8 @@ def _run_data(
             # P5-C：中文展示标签（新增键，不破坏现有字段）
             "labels": result.get("labels"),
             "subject_name": result.get("subject_name"),
+            # K2：维度值中文标签（纯透传；rows 仍是代码）
+            "dimension_labels": result.get("dimension_labels"),
             # G1-B：选图元信息（新增键，原样透传；不改既有键）
             "chart_hint": result.get("chart_hint"),
         },

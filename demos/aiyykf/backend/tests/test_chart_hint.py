@@ -126,12 +126,14 @@ def test_single_period_single_metric_is_kpi(tmp_path: Path) -> None:
 
 
 def test_existing_keys_and_values_unchanged(tmp_path: Path) -> None:
-    """既有键与数值不变：chart_hint 是纯新增键，totals/rows 与独立求和逐值一致。"""
+    """既有键与数值不变：chart_hint/dimension_labels 是纯新增键，totals/rows 与独立求和逐值一致。"""
     db = _fixture_db(tmp_path)
     out = query("sales_received", ["received_amount"], PERIOD, db_path=db)
+    # K2 冻结记录更新：dimension_labels 为纯新增键（rows 仍是代码，数值断言不变）
     assert set(out) == {
         "run_id", "subject", "status", "rows", "totals", "unit", "labels",
         "subject_name", "period", "limitations", "source", "chart_hint",
+        "dimension_labels",
     }
     # 独立 oracle：直接按期间语义求和（左闭右开，空实收日期不计）
     expect = sum(
