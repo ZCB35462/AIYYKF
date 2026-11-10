@@ -6,6 +6,7 @@ Missing or personal-state questions return ``needs_clarification``.
 
 from __future__ import annotations
 
+import hashlib
 import re
 from datetime import date, datetime
 from pathlib import Path
@@ -15,6 +16,11 @@ from ..core.contracts import RequestContext
 from ..core.retrieval_settings import (
     active_retrieval_release,
     resolve_retrieval_profile,
+)
+from .context_policy import (
+    active_context_release,
+    context_fingerprint,
+    effective_context,
 )
 from .corpus import DocumentMeta, allowed_documents, load_corpus
 from .embeddings import EmbeddingProvider
@@ -470,6 +476,9 @@ def answer_policy_question(
     embedding_provider: EmbeddingProvider | None = None,
     model_gateway: Any | None = None,
     vector_store: Any | None = None,
+    context_runtime: Any | None = None,
+    history: list[dict[str, Any]] | None = None,
+    fewshot_examples: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Answer a policy question from the reviewed corpus with citations.
 
@@ -494,6 +503,19 @@ def answer_policy_question(
       mode: "answered" | "needs_clarification"
     """
     q = (question or "").strip()
+    # P9-A：打包阶段读生效上下文策略（发布版本 > 默认）。
+    # 默认策略**描述现行行为**（每文档 2 块/不去重/预算不截断）——
+    # 未发布任何版本时本段对输出零影响（默认零变化快照钉住）。
+    policy = effective_context(context_runtime)
+    policy_source = (
+        "release" if (context_runtime is not None and active_context_release(context_runtime)) else "default"
+    )
+    policy_obs: dict[str, Any] = {
+        "fingerprint": context_fingerprint(policy),
+        "source": policy_source,
+        "config": policy.as_dict(),
+    }
+    limitations: list[dict[str, Any]] = []
     if not q:
         return {
             "answer": "问题为空，请输入具体制度咨询问题。",
@@ -527,6 +549,8 @@ def answer_policy_question(
                     "hint": "点名制度存在但当前身份不可读 —— 拒绝而不是用相近文档顶答",
                     "named_count": len(named),
                 },
+                "limitations": limitations,
+                "context_policy": policy_obs,
                 "context_manifest": [],
                 "dependencies": [],
                 "version_context": {
@@ -552,6 +576,8 @@ def answer_policy_question(
                     "hint": "点名制度在语料中不存在 —— 明确 not_found，不猜测相近文档",
                     "unresolved_count": len(unresolved),
                 },
+                "limitations": limitations,
+                "context_policy": policy_obs,
                 "context_manifest": [],
                 "dependencies": [],
                 "version_context": {
@@ -638,21 +664,59 @@ def answer_policy_question(
         for h in hits
         if h.doc_id in by_doc and version_identity(by_doc[h.doc_id]) in visible_ids
     ]
-    # T17/A16 的「每份制度最多 2 块」同样约束**进入上下文的窗口**，
-    # 不只约束引用列表：按排名取、每 doc 限 2 块、收满 k 为止。
+    # P9-A：打包窗口由生效上下文策略驱动（per_doc_cap/token_budget/dedupe）。
+    # 默认策略 = 现行行为（每文档 2 块、不去重、预算不截断）—— 无发布零变化。
+    #
+    # T17/A16 的「每份制度最多 N 块」（默认 N=2）同样约束**进入上下文的窗口**，
+    # 不只约束引用列表：按排名取、每 doc 限 N 块、收满 k 为止。
     # 文档多样性优先 —— 同一 doc 的第 3 块让位给其它文档的第一块
-    # （该 doc 的 top-2 仍在窗口内，引用不减块；A17 的同文档两条款不受影响）。
+    # （该 doc 的 top-N 仍在窗口内，引用不减块；A17 的同文档两条款不受影响）。
     candidate_hits = hits
+    # dedupe（策略开启才生效）：同内容块只留排名最高的一块。
+    if policy.dedupe:
+        _seen_texts: set[str] = set()
+        _deduped = []
+        _dup_dropped = 0
+        for h in candidate_hits:
+            key = hashlib.sha256(h.text.encode("utf-8")).hexdigest()
+            if key in _seen_texts:
+                _dup_dropped += 1
+                continue
+            _seen_texts.add(key)
+            _deduped.append(h)
+        if _dup_dropped:
+            limitations.append({"reason": "dedupe", "dropped_blocks": _dup_dropped})
+        candidate_hits = _deduped
     _per_doc_slots: dict[str, int] = {}
     hits = []
     for h in candidate_hits:
         n = _per_doc_slots.get(h.doc_id, 0)
-        if n >= _MAX_CHUNKS_PER_DOC:
+        if n >= policy.per_doc_cap:
             continue
         _per_doc_slots[h.doc_id] = n + 1
         hits.append(h)
         if len(hits) >= k:
             break
+    # token_budget（策略截断）：从窗口末尾（低排名）丢块直到进预算，
+    # 丢弃块数与原因写入 limitations（可观察）。估算口径：UTF-8 字符数//2。
+    if policy.token_budget and policy.token_budget > 0:
+        _kept = []
+        _spent = 0
+        for h in hits:
+            cost = max(1, (len(h.text) + 1) // 2)
+            if _kept and _spent + cost > policy.token_budget:
+                break
+            _kept.append(h)
+            _spent += cost
+        if len(_kept) < len(hits):
+            limitations.append(
+                {
+                    "reason": "token_budget",
+                    "dropped_blocks": len(hits) - len(_kept),
+                    "token_budget": policy.token_budget,
+                }
+            )
+        hits = _kept
 
     retrieved: list[dict[str, Any]] = []
     # K02：授权上下文清单（ContextManifest）—— 与 retrieved 对齐的**完整**块文本。
@@ -701,7 +765,7 @@ def answer_policy_question(
     seen_per_doc: dict[str, int] = {}
     for h in hits:
         n = seen_per_doc.get(h.doc_id, 0)
-        if n >= _MAX_CHUNKS_PER_DOC:
+        if n >= policy.per_doc_cap:
             continue
         seen_per_doc[h.doc_id] = n + 1
         meta = by_doc.get(h.doc_id)
@@ -864,6 +928,8 @@ def answer_policy_question(
                     "hint": "召回到了候选但相关性不足 —— 这通常是召回或排序的问题，不是措辞问题",
                 },
                 "version_context": version_context,
+                "limitations": limitations,
+                "context_policy": policy_obs,
             }
 
     # P6-E：动作词覆盖判定 —— 话题命中 ≠ 动作覆盖。
@@ -894,6 +960,8 @@ def answer_policy_question(
                     "hint": "话题命中但打包块不含所问办理动作 —— 话题命中 ≠ 动作覆盖",
                 },
                 "version_context": version_context,
+                "limitations": limitations,
+                "context_policy": policy_obs,
             }
 
     # Grounded answer: prefer model composition over the numbered excerpts;
@@ -909,7 +977,14 @@ def answer_policy_question(
     )
     if model_gateway is not None and not model_gateway.is_stub:
         composed = _compose_model_answer(
-            q, citations, conflict_note + stale_note, model_gateway, manifest=context_manifest
+            q,
+            citations,
+            conflict_note + stale_note,
+            model_gateway,
+            manifest=context_manifest,
+            history=history if "history" in policy.layers else None,
+            fewshot_examples=fewshot_examples if "fewshot" in policy.layers else None,
+            include_constraints="constraints" in policy.layers,
         )
         if composed:
             return {
@@ -920,6 +995,8 @@ def answer_policy_question(
                 "context_manifest": context_manifest,
                 "dependencies": dependencies,
                 "version_context": version_context,
+                "limitations": limitations,
+                "context_policy": policy_obs,
             }
     answer = fallback
     return {
@@ -930,6 +1007,8 @@ def answer_policy_question(
         "context_manifest": context_manifest,
         "dependencies": dependencies,
         "version_context": version_context,
+        "limitations": limitations,
+        "context_policy": policy_obs,
     }
 
 
@@ -952,6 +1031,7 @@ def trial_answer(
     vector_store=None,
     as_of: str | None = None,
     required_facts: tuple[str, ...] = (),
+    context_runtime=None,
 ) -> dict:
     """生成试答：返回打包清单/引用支持/未回答材料与分段计数。
 
@@ -966,6 +1046,7 @@ def trial_answer(
         embedding_provider=embedding_provider,
         model_gateway=model_gateway,
         vector_store=vector_store,
+        context_runtime=context_runtime,
     )
     manifest = list(result.get("context_manifest") or [])
     citations = list(result.get("citations") or [])
@@ -995,6 +1076,9 @@ def trial_answer(
             "missing_facts": list(missing),
         },
         "unanswered_materials": unanswered,
+        # P9-A：运行记录带上下文策略指纹（打包配置可追溯）。
+        "context_policy": result.get("context_policy"),
+        "limitations": result.get("limitations") or [],
         "stages": {
             "retrieval": {"count": len(result.get("retrieved") or [])},
             "packing": {"count": len(manifest)},
@@ -1031,6 +1115,9 @@ def _compose_model_answer(
     model_gateway: Any,
     max_citations: int = 6,
     manifest: list[dict[str, Any]] | None = None,
+    history: list[dict[str, Any]] | None = None,
+    fewshot_examples: list[dict[str, Any]] | None = None,
+    include_constraints: bool = True,
 ) -> str | None:
     """One grounded model call over numbered citation excerpts.
 
@@ -1054,18 +1141,28 @@ def _compose_model_answer(
         user_text = (
             f"用户问题：{question}\n\n制度摘录：\n" + "\n\n".join(excerpts)
         )
-        if conflict_note:
+        if conflict_note and include_constraints:
             user_text = "注意：存在多个同时生效的制度版本，需并列说明。\n" + user_text
         # K04：知识回答系统指令走注册模板（knowledge.grounding，单一真源）
         from ..core.prompt_assets import render_template
 
         grounding = render_template("knowledge.grounding", {}).text
-        reply = model_gateway.respond(
-            [
-                {"role": "system", "content": grounding},
-                {"role": "user", "content": user_text},
-            ]
-        )
+        # P9-A：layers 装配 —— history/fewshot 层关闭时不注入（默认策略
+        # 不含 fewshot 层、调用方不传 history → 与历史行为逐字一致）。
+        messages: list[dict[str, Any]] = [{"role": "system", "content": grounding}]
+        for turn in history or []:
+            role = str(turn.get("role") or "user")
+            content = str(turn.get("content") or "")
+            if content:
+                messages.append({"role": role, "content": content})
+        for ex in fewshot_examples or []:
+            q_ex = str(ex.get("question") or "").strip()
+            a_ex = str(ex.get("answer") or "").strip()
+            if q_ex and a_ex:
+                messages.append({"role": "user", "content": q_ex})
+                messages.append({"role": "assistant", "content": a_ex})
+        messages.append({"role": "user", "content": user_text})
+        reply = model_gateway.respond(messages)
         content = (reply.content or "").strip() if reply.ok else ""
         if not content:
             return None

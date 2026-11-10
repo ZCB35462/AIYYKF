@@ -36,10 +36,16 @@ CONTEXT_RELEASE_KEY = "knowledge.context.release"
 
 @dataclass(frozen=True)
 class ContextPolicy:
+    #: 装配层次（顺序即装配顺序）。fewshot 默认关闭 —— 现行打包不注入示例。
     layers: tuple[str, ...] = ("retrieved", "history", "constraints")
+    #: 现行打包上下文远小于该预算 —— 默认不截断。
     token_budget: int = 3800
-    dedupe: bool = True
-    per_doc_cap: int = 4
+    #: P9-A：默认值必须**描述现行行为**（未发布 = 现状一键不差）。
+    #: 现行打包不去重（同文档同内容块可并存），故默认 False；
+    #: 发布 dedupe=true 才按内容哈希去重。原默认 True/4 与打包常量
+    #: （每文档 2 块、无去重）不一致，接线即行为漂移，已改。
+    dedupe: bool = False
+    per_doc_cap: int = 2
 
     def as_dict(self) -> dict[str, Any]:
         out = asdict(self)
