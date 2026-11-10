@@ -127,6 +127,28 @@ def _new_run_id(prefix: str) -> str:
     return f"{prefix}-{uuid.uuid4().hex[:16]}"
 
 
+_SCAFFOLD_WORDS: tuple[str, ...] = (
+    "怎么样", "情况", "怎么", "如何", "需要", "哪些", "什么", "多少", "查询", "统计", "分析",
+    "是", "的", "有", "和", "及", "与", "请", "问", "一下",
+)
+
+
+def _has_topic_words(question: str) -> bool:
+    """H3：知识侧是否有「话题词」—— 去掉主题词/指标词/日期/脚手架后
+    仍有连续中文内容词才算可答（「报销情况怎么样」无话题 → 澄清；
+    「报销需要哪些附件」有话题「附件」→ 知识可答）。"""
+    text = str(question or "")
+    drop: set[str] = set(_SCAFFOLD_WORDS)
+    for words in _SUBJECT_KEYWORDS.values():
+        drop.update(words)
+    for kw, _, _ in _METRIC_KEYWORDS:
+        drop.add(kw)
+    for w in sorted(drop, key=len, reverse=True):
+        text = text.replace(w, " ")
+    text = _re.sub(r"[\d\-/.年月日 ~]+", " ", text)
+    return bool(_re.search(r"[\u4e00-\u9fff]{2,}", text))
+
+
 def _usage_hint(subjects: "list[str]") -> str:
     """H2：映射不到就给可用问法（列真实指标名，不硬猜用户意图）。"""
     shown: list[str] = []
@@ -254,6 +276,28 @@ def classify(
             0.5,
         )
     if subjects:
+        # H3：数据侧缺指标不吞知识侧 —— 有知识信号（强词，或弱词+话题词）时
+        # 仍组 combined：数据块给 METRIC_REQUIRED 澄清，知识块照常作答，
+        # 顶层 partial。两侧都无法推进（无话题词）才整题澄清。
+        usable_knowledge = bool(strong_hits) or (
+            bool(knowledge_hits) and _has_topic_words(q)
+        )
+        if usable_knowledge:
+            data_intent = {
+                "subject": subjects[0],
+                "metrics": [],
+                "period": period,
+                "group_by": group_by,
+                "top_n": top_n,
+                "series": series,
+            }
+            return Route(
+                "combined",
+                data_intent,
+                knowledge_intent or {"question": q, "keywords": list(knowledge_hits)},
+                tuple(reasons + ["数据侧缺指标（METRIC_REQUIRED），知识侧照常作答"]),
+                0.6,
+            )
         return Route(
             "clarification",
             None,
@@ -332,7 +376,19 @@ def _run_data(
             "answer_run_id": answer_run_id,
             "facts": None,
             "limitations": [
-                "请给出期间，如 2026-02、上月、本季度、2026年1月至2月（左闭右开）"
+                "数据侧需补充期间：请给出期间，如 2026-02、上月、本季度、2026年1月至2月（左闭右开）"
+            ],
+        }
+    # H3：缺指标 → 数据侧澄清（METRIC_REQUIRED），不把 INVALID_INPUT 抛给用户。
+    if not intent.get("metrics"):
+        return {
+            "status": "clarification",
+            "error_code": "METRIC_REQUIRED",
+            "run_id": _new_run_id("entq"),
+            "answer_run_id": answer_run_id,
+            "facts": None,
+            "limitations": [
+                "数据侧需补充指标：" + _usage_hint([str(intent.get("subject") or "")])
             ],
         }
     # H2：「各月」→ 按月序列（逐月受控查询汇编；聚合口径/数值不变）
@@ -612,14 +668,30 @@ def answer(
     )
 
     blocks = [b for b in (data_block, knowledge_block) if b is not None]
-    ok = [b for b in blocks if _block_ok(b)]
-    status = "completed" if len(ok) == len(blocks) else "partial"
-    # H2：期间缺失等澄清块单独成态 —— 没有任何成功块且存在澄清块时，
-    # 顶层 status=clarification（可操作提示）；与成功块并存时仍为 partial。
-    if blocks and any(str(b.get("status") or "") == "clarification" for b in blocks) and not any(
-        str(b.get("status") or "") in ("completed", "no_data") for b in blocks
-    ):
+    # H3 状态机：SUCCESS=completed/no_data；NEEDS_CLARIFICATION=待补充
+    # （期间/指标）；FAILURE=failed/denied。
+    #   全部 SUCCESS               → completed
+    #   有 SUCCESS，另有待补/失败   → partial（能答的一半不许被吞）
+    #   无 SUCCESS 但有待补         → clarification（两侧都无法推进）
+    #   其余（全失败）              → partial
+    def _bstate(b: Mapping[str, Any]) -> str:
+        s = str(b.get("status") or "")
+        if s == "clarification":
+            return "clarification"
+        if s in ("failed", "denied"):
+            return "failure"
+        # completed / no_data / answered / no_answer 均为「该侧有产出」
+        return "success"
+
+    states = [_bstate(b) for b in blocks]
+    if blocks and all(s == "success" for s in states):
+        status = "completed"
+    elif any(s == "success" for s in states):
+        status = "partial"
+    elif any(s == "clarification" for s in states):
         status = "clarification"
+    else:
+        status = "partial"
 
     # 确定性汇总：数值原样引用（模型不改数字）；无 SQL/表名
     parts: list[str] = []
