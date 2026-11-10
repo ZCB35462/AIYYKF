@@ -193,3 +193,58 @@ describe("sanitizeText", () => {
     expect(sanitizeText("失败：no such table: ent_payment_received")).toContain("[表名已省略]");
   });
 });
+
+describe("P5-C 中文标签（label 优先，回落 id）", () => {
+  it("指标优先 label，无 label 回落 id", () => {
+    const labeled = buildAssistantView({
+      ...BODY,
+      blocks: {
+        data: {
+          ...DATA_BLOCK,
+          facts: {
+            ...DATA_BLOCK.facts,
+            labels: {
+              received_amount: "实收金额",
+              avg_duration_minutes: "平均执行耗时",
+            },
+          },
+        },
+        knowledge: KNOWLEDGE_BLOCK,
+      },
+    });
+    expect(labeled.data!.metrics[0].label).toBe("实收金额");
+    expect(labeled.data!.metrics[0].metric_id).toBe("received_amount");
+
+    const bare = buildAssistantView(BODY);
+    expect(bare.data!.metrics[0].label).toBe("received_amount");
+  });
+
+  it("表格列名与图表轴标签与 label 同步", () => {
+    const labels = { received_amount: "实收金额" };
+    const view = buildAssistantView({
+      ...BODY,
+      blocks: {
+        data: {
+          ...DATA_BLOCK,
+          facts: {
+            ...DATA_BLOCK.facts,
+            labels,
+            rows: [{ received_amount: 5000 }],
+          },
+        },
+        knowledge: KNOWLEDGE_BLOCK,
+      },
+    });
+    expect(view.data!.rows[0]["实收金额"]).toBe("5000");
+
+    const chart = rowsToChart(
+      [
+        { label: "received_amount", value: 5 },
+        { label: "avg_duration_minutes", value: 2 },
+      ],
+      "count",
+      { ...labels, avg_duration_minutes: "平均执行耗时" }
+    );
+    expect(chart!.categories).toEqual(["实收金额", "平均执行耗时"]);
+  });
+});
