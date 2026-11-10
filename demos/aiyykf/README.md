@@ -192,6 +192,20 @@ MCP 端点（任意 agent 都能调用同一套语义层）
 
 用户「指出问题」→ 关联 `result_id` → 进入复核工作台 → 沉淀为 few-shot 候选 → 评测门禁通过后发布。
 
+### C05：同一答案的单一结果身份
+
+一次提问可能触发多次受控查询（探索/缓存命中），但**答案只有一个结果身份**：
+
+| 字段 | 语义 |
+|---|---|
+| `answer_result_id` | 答案锚点结果 id；facts / result_evidence / work_package / chart 统一用它 |
+| `tool_summaries[].role=answer` | 锚点那次查询，保留 `result_id` |
+| `tool_summaries[].role=supporting` | 其余查询（含缓存命中）：id 移到 `related_result_id`，**值保留**（审计不丢） |
+| `related_result_ids` | 去重有序的旁证 id；缓存命中复用同 id 时不新增 |
+
+载荷里 `result_id` 恰好一个取值 —— 探针与前端不再被多查询串 run；
+每次工具调用的来龙去脉仍可从 related 侧完整归因。
+
 ### 7. 企业助手：统一提问，同屏数据 + 制度
 
 一个输入框解决「数字 + 规矩」两类问题，不用先想清楚该去哪个页面。

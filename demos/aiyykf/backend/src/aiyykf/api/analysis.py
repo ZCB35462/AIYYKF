@@ -261,6 +261,67 @@ def _scrub_error(text: Any) -> str:
     return out
 
 
+def _converge_summaries(
+    final: dict[str, Any], answer_result_id: str
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """C05/J1：tool_summaries 收敛到单 result_id 载荷（审计值保留）。
+
+    锚点那次（最后一个携带 answer_result_id 的查询）role=answer 且保留
+    result_id；其余 role=supporting，result_id 改名 related_result_id（值保留，
+    内层 JSON 同步改名）—— 载荷里 `result_id` 键恰好出现一次，
+    related_result_ids 去重有序、与 summaries 一一对应不丢 id。
+    """
+    events = final.get("observations") or final.get("tool_pairs") or []
+    items: list[dict[str, Any]] = []
+    for o in events:
+        if not isinstance(o, dict):
+            continue
+        items.append(
+            {
+                "tool": o.get("tool"),
+                "status": o.get("status"),
+                "summary": _ensure_json_summary(o.get("summary")),
+            }
+        )
+    ids: list[str | None] = []
+    for it in items:
+        rid = None
+        try:
+            data = json.loads(it["summary"])
+            if isinstance(data, dict) and isinstance(data.get("result_id"), str):
+                rid = data["result_id"]
+        except (TypeError, ValueError):
+            rid = None
+        ids.append(rid)
+    anchor_index = None
+    if answer_result_id:
+        for i, rid in enumerate(ids):
+            if rid == answer_result_id:
+                anchor_index = i
+    related: list[str] = []
+    for i, it in enumerate(items):
+        rid = ids[i]
+        if i == anchor_index:
+            it["role"] = "answer"
+            continue
+        it["role"] = "supporting"
+        if rid:
+            it["related_result_id"] = rid
+            try:
+                data = json.loads(it["summary"])
+                if isinstance(data, dict) and "result_id" in data:
+                    it["summary"] = json.dumps(
+                        {("related_result_id" if k == "result_id" else k): v for k, v in data.items()},
+                        ensure_ascii=False,
+                    )
+            except (TypeError, ValueError):
+                pass
+            # 顶层 related 不含锚点自身 id：缓存命中复用同 id 时不新增
+            if rid != answer_result_id and rid not in related:
+                related.append(rid)
+    return items, related
+
+
 def _tool_summaries(final: dict[str, Any]) -> list[dict[str, Any]]:
     # The graph emits tool events under `observations` only — keep the legacy
     # `tool_pairs` lookup as a tolerated alias but never gate on its presence.
@@ -1036,14 +1097,24 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 error_text = _scrub_error(error_text) or (
                     f"{error_code}：本次未产出答案；可重试，或换个问法"
                 )
+            # C05/J1：同一答案的单一结果身份 —— 顶层 answer_result_id，
+            # facts/result_evidence/work_package/chart 统一用它；
+            # tool_summaries 只保留一个 result_id，其余退居 related_result_id（值保留）。
+            answer_result_id = str(getattr(anchor_result, "result_id", "") or "")
+            summaries, related_result_ids = _converge_summaries(final, answer_result_id)
+            facts_out = dict(final.get("facts") or {})
+            if answer_result_id:
+                facts_out["result_id"] = answer_result_id
             body = {
                 "state": body_state,
                 "answer": answer,
                 "error": error_text,
                 "error_code": error_code,
                 "retryable": retryable,
-                "facts": final.get("facts") or {},
-                "tool_summaries": _tool_summaries(final),
+                "answer_result_id": answer_result_id or None,
+                "related_result_ids": related_result_ids,
+                "facts": facts_out,
+                "tool_summaries": summaries,
                 "contains_sql": False,
                 "used_stub_model": gateway.is_stub,
                 # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
