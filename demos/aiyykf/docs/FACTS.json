@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 2062,
+        "collected": 2092,
         "failed": 0,
-        "passed": 2062,
+        "passed": 2092,
         "skipped": 0
       },
       "critical": [],
@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2062 collected / 2062 passed / 0 failed（643.89s，2026-11-10 图表能力上线后全量复跑）",
+      "notes": "2092 collected / 2092 passed / 0 failed（650.05s，2026-11-10 全量：统一演示账号、助手自然语言期间解析、企业知识包默认、路径解析修复）",
       "run_at": "2026-11-10",
       "score": 1.0,
-      "score_denominator": 2062,
-      "score_numerator": 2062,
+      "score_denominator": 2092,
+      "score_numerator": 2092,
       "source_path": "direct",
       "status": "pass",
       "suite": ""

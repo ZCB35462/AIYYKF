@@ -216,6 +216,8 @@ MCP 端点（任意 agent 都能调用同一套语义层）
 | 两侧分别鉴权 | 数据要 `run_analysis`+`data_scopes`，制度要 `doc_scopes` |
 | 注入不改路由 | 文档正文与用户注入文本都改变不了路由与权限 |
 | 零泄漏 | 出站统一清洗 SQL / 物理表名 / 路径 / 凭据 |
+| 说人话也能查 | 期间支持 上月/本月/今年/去年/本季度/上季度/最近N个月/2026-02/2026年2月/2026年1月至2月；「各月」→按月序列、「各部门」→部门分组、「前五」→Top 5 |
+| 缺信息就问，不硬猜 | 缺期间或指标 → clarification（附可操作示例），不把内部错误码抛给用户；一侧能答一侧待补 → partial，不吞掉能答的部分 |
 
 制度侧还有两条硬规则：**点名但无权的文档明确拒绝**（不拿相近文档顶答），**话题命中 ≠ 动作覆盖**（问「停车位怎么分配」不会用只讲「停车登记」的制度作答）。
 
@@ -440,7 +442,7 @@ aiyykf/
 │   ├── data/          # 数据生成器 / 校验器 / schema
 │   ├── api/           # FastAPI 路由（含 M1 语义资产/发布 API）
 │   └── core/          # 契约 / 身份 / 审计 / 预算 / 配置
-├── backend/tests/     # 2062 collected（2062 passed / 2 条环境性失败）
+├── backend/tests/     # 2092 collected（2092 passed / 2 条环境性失败）
 ├── frontend/src/
 │   ├── app/           # API 客户端 / 契约 / 对话 / 图表规格 / 权限
 │   └── features/      # analysis / knowledge / admin / personal
@@ -457,7 +459,7 @@ aiyykf/
 ## 测试与质量
 
 ```bash
-# 后端全量：2062 collected / 2062 passed / 0 failed
+# 后端全量：2092 collected / 2092 passed / 0 failed
 cd backend && pytest -q
 
 # 前端 166 个测试（20 文件）
