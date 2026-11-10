@@ -175,6 +175,52 @@ export function rowsToChart(
   } as unknown as ChartSpec;
 }
 
+/** 通用行（任意列）→ 类目/系列柱图（K1：chart_hint=category 的行也要能出图）。
+ *  类目列 = 第一个非数值列；其余数值列各成一条系列；缺失留 null 不补 0。
+ *  无任何数值列 / 有效行 < 2 → null（页面落表格）。 */
+export function rowsToSeriesChart(
+  rows: unknown,
+  labels?: Record<string, string>,
+  unit?: string
+): ChartSpec | null {
+  if (!Array.isArray(rows)) return null;
+  const items = rows.filter(
+    (r) => r && typeof r === "object"
+  ) as Array<Record<string, unknown>>;
+  if (items.length < 2) return null;
+  const cols = Object.keys(items[0] || {});
+  if (!cols.length) return null;
+  const numericCols = cols.filter((c) => {
+    const vals = items
+      .map((r) => r[c])
+      .filter((v) => v !== null && v !== undefined && v !== "");
+    return (
+      vals.length > 0 &&
+      vals.every((v) => typeof v === "number" && Number.isFinite(v))
+    );
+  });
+  if (!numericCols.length) return null;
+  const catCol = cols.find((c) => !numericCols.includes(c)) ?? cols[0];
+  const categories = items.map((r) => {
+    const raw = String(r[catCol] ?? "");
+    return sanitizeText((labels && labels[raw]) || raw);
+  });
+  const u = (unit || "").trim();
+  return {
+    type: "bar",
+    categories,
+    series: numericCols.map((c) => ({
+      name: sanitizeText((labels && labels[c]) || c),
+      data: items.map((r) => {
+        const v = r[c];
+        return typeof v === "number" && Number.isFinite(v) ? v : null;
+      }) as unknown as number[],
+    })),
+    unit: u === "cent" ? "cent" : u || undefined,
+    display_unit: u === "cent" ? "yuan" : undefined,
+  } as unknown as ChartSpec;
+}
+
 /** 行 → 表格显示行（逐格清洗；缺失 → —；列名优先中文 label）。 */
 function rowsToTable(
   rows: unknown,
@@ -238,7 +284,11 @@ function buildDataBlock(raw: unknown): DataBlockView | null {
     status: blockStatus(raw),
     metrics,
     period: periodText(facts.period ?? b.period),
-    chart: ok && hintKind !== "kpi" ? rowsToChart(rowsRaw, firstUnit, labels) : null,
+    chart:
+      ok && hintKind !== "kpi"
+        ? rowsToChart(rowsRaw, firstUnit, labels) ??
+          rowsToSeriesChart(rowsRaw, labels, firstUnit)
+        : null,
     chartKind: hintKind,
     rows: rowsToTable(rowsRaw, labels),
     hasRows: Array.isArray(rowsRaw) && (rowsRaw as unknown[]).length > 0,

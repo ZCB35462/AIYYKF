@@ -2,6 +2,7 @@
 // 资产管理接口尚未接入，本页为设计示例布局（虚构制度示例），不发起写操作。
 
 import React, { useEffect, useRef, useState } from "react";
+import { useAuth } from "../../app/auth";
 import {
   ApiError,
   fetchEnterpriseSubjectSample,
@@ -39,6 +40,7 @@ import {
   type ContextDraft,
   type OutcomeView,
   type RetrievalDraft,
+  adminRequestCsrf,
 } from "./knowledgeConfigView";
 
 // --- M1 V01：语义模型视图（真实数据；纯函数便于单测） -------------------
@@ -447,6 +449,10 @@ function ErrList({ errs }: { errs: string[] }) {
 }
 
 function RetrievalConfigTab() {
+  // K1：后台 API 必须带真实 CSRF（空 csrf 头会被服务端 CSRF_FAILED 403）
+  const { me, ready } = useAuth();
+  // null（未就绪/空）→ ""，各请求点以 !csrf 守卫不发请求
+  const csrf = adminRequestCsrf(ready, me?.csrf_token) ?? "";
   const [cfg, setCfg] = useState<KnowledgeSettings | null>(null);
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
@@ -479,10 +485,11 @@ function RetrievalConfigTab() {
   const [xOut, setXOut] = useState<OutcomeView | null>(null);
 
   const load = async () => {
+    if (!csrf) return; // 未就绪/无 CSRF 不发请求
     setLoading(true);
     setErr("");
     try {
-      const body = await fetchKnowledgeSettings("");
+      const body = await fetchKnowledgeSettings(csrf);
       setCfg(body);
       if (!initRef.current) {
         initRef.current = true;
@@ -518,7 +525,7 @@ function RetrievalConfigTab() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [csrf]);
 
   const rView = buildRetrievalView(cfg?.retrieval);
   const cView = buildChunkingView(cfg?.chunking);
@@ -572,7 +579,7 @@ function RetrievalConfigTab() {
     if (errs.length) return;
     setBusy("retrieval");
     try {
-      const res = await switchRetrievalProfile("", {
+      const res = await switchRetrievalProfile(csrf, {
         profile: rDraft.profile,
         candidate_k: Number(rDraft.candidateK),
         packed_k: Number(rDraft.packedK),
@@ -597,7 +604,7 @@ function RetrievalConfigTab() {
   const onPublishRetrieval = async () => {
     setBusy("retrieval-publish");
     try {
-      await publishRetrieval("");
+      await publishRetrieval(csrf);
       setROut(publishOutcomeView(true, "已发布：检索配置生效"));
       await load();
     } catch (e) {
@@ -611,7 +618,7 @@ function RetrievalConfigTab() {
   const onRollbackRetrieval = async () => {
     setBusy("retrieval-rollback");
     try {
-      await rollbackRetrieval("");
+      await rollbackRetrieval(csrf);
       setROut(publishOutcomeView(true, "已回滚：候选已丢弃"));
       await load();
     } catch (e) {
@@ -629,7 +636,7 @@ function RetrievalConfigTab() {
     if (errs.length) return;
     setBusy("chunking");
     try {
-      const res = await saveChunkingCandidate("", {
+      const res = await saveChunkingCandidate(csrf, {
         strategy: cDraft.strategy,
         length: Number(cDraft.length),
         overlap: Number(cDraft.overlap),
@@ -654,7 +661,7 @@ function RetrievalConfigTab() {
   const onPublishChunking = async () => {
     setBusy("chunking-publish");
     try {
-      await publishChunking("");
+      await publishChunking(csrf);
       setCOut(publishOutcomeView(true, "已发布：切片配置生效"));
       await load();
     } catch (e) {
@@ -668,7 +675,7 @@ function RetrievalConfigTab() {
   const onRollbackChunking = async () => {
     setBusy("chunking-rollback");
     try {
-      await rollbackChunking("");
+      await rollbackChunking(csrf);
       setCOut(publishOutcomeView(true, "已回滚：候选已丢弃"));
       await load();
     } catch (e) {
@@ -686,7 +693,7 @@ function RetrievalConfigTab() {
     if (errs.length) return;
     setBusy("context");
     try {
-      const res = await saveContextCandidate("", {
+      const res = await saveContextCandidate(csrf, {
         layers: xDraft.layers,
         token_budget: Number(xDraft.tokenBudget),
         per_doc_cap: Number(xDraft.perDocCap),
@@ -711,7 +718,7 @@ function RetrievalConfigTab() {
   const onPublishContext = async () => {
     setBusy("context-publish");
     try {
-      await publishContext("");
+      await publishContext(csrf);
       setXOut(publishOutcomeView(true, "已发布：上下文配置生效"));
       await load();
     } catch (e) {
@@ -725,7 +732,7 @@ function RetrievalConfigTab() {
   const onRollbackContext = async () => {
     setBusy("context-rollback");
     try {
-      await rollbackContext("");
+      await rollbackContext(csrf);
       setXOut(publishOutcomeView(true, "已回滚：候选已丢弃"));
       await load();
     } catch (e) {
@@ -802,7 +809,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onSaveRetrieval()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             保存候选
           </button>
@@ -814,7 +821,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onPublishRetrieval()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             发布
           </button>
@@ -822,7 +829,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onRollbackRetrieval()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             回滚
           </button>
@@ -877,7 +884,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onSaveChunking()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             保存候选
           </button>
@@ -894,7 +901,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onPublishChunking()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             发布
           </button>
@@ -902,7 +909,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onRollbackChunking()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             回滚
           </button>
@@ -975,7 +982,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onSaveContext()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             保存候选
           </button>
@@ -987,7 +994,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onPublishContext()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             发布
           </button>
@@ -995,7 +1002,7 @@ function RetrievalConfigTab() {
             type="button"
             className="btn-ghost"
             onClick={() => void onRollbackContext()}
-            disabled={busy !== ""}
+            disabled={busy !== "" || !csrf}
           >
             回滚
           </button>
@@ -1007,6 +1014,10 @@ function RetrievalConfigTab() {
 }
 
 export function DocumentsMetricsPage() {
+  // K1：后台 API 必须带真实 CSRF（空 csrf 头会被服务端 CSRF_FAILED 403）
+  const { me, ready } = useAuth();
+  // null（未就绪/空）→ ""，各请求点以 !csrf 守卫不发请求
+  const csrf = adminRequestCsrf(ready, me?.csrf_token) ?? "";
   const [tab, setTab] = useState<TabId>("documents");
   const [category, setCategory] = useState("expense");
   const [selectedDoc, setSelectedDoc] = useState("expense-reimburse");
@@ -1034,11 +1045,11 @@ export function DocumentsMetricsPage() {
   const [sampleLoading, setSampleLoading] = useState(false);
 
   useEffect(() => {
-    if (tab !== "metrics") return;
+    if (tab !== "metrics" || !csrf) return; // K1：无 CSRF 不发请求
     let alive = true;
     setModelLoading(true);
     setModelErr("");
-    fetchSemanticModels("")
+    fetchSemanticModels(csrf)
       .then((body) => {
         if (alive) setModels(body.models);
       })
@@ -1054,18 +1065,18 @@ export function DocumentsMetricsPage() {
     return () => {
       alive = false;
     };
-  }, [tab]);
+  }, [tab, csrf]);
 
   const modelView = buildModelView(models, modelErr, modelLoading);
 
   const firstModelId = modelView.rows[0]?.model_id || "";
   useEffect(() => {
-    if (tab !== "metrics" || !firstModelId) {
+    if (tab !== "metrics" || !firstModelId || !csrf) {
       return;
     }
     let alive = true;
     setDetailErr("");
-    fetchSemanticModel(firstModelId, "")
+    fetchSemanticModel(firstModelId, csrf)
       .then((body) => {
         if (alive) setDetail(body);
       })
@@ -1078,15 +1089,15 @@ export function DocumentsMetricsPage() {
     return () => {
       alive = false;
     };
-  }, [tab, firstModelId]);
+  }, [tab, firstModelId, csrf]);
 
   // P6-B：主题列表（tab 打开时只读拉取；cookie 鉴权）
   useEffect(() => {
-    if (tab !== "subjects") return;
+    if (tab !== "subjects" || !csrf) return; // K1：无 CSRF 不发请求
     let alive = true;
     setSubjectsLoading(true);
     setSubjectsErr("");
-    fetchEnterpriseSubjects("")
+    fetchEnterpriseSubjects(csrf)
       .then((body) => {
         if (alive) setSubjects(Array.isArray(body.subjects) ? body.subjects : []);
       })
@@ -1102,7 +1113,7 @@ export function DocumentsMetricsPage() {
     return () => {
       alive = false;
     };
-  }, [tab]);
+  }, [tab, csrf]);
 
   const subjectsView = buildSubjectsView(subjects, subjectsErr, subjectsLoading);
   const currentSubject =
@@ -1113,7 +1124,7 @@ export function DocumentsMetricsPage() {
 
   // P6-B：选中主题 → 拉 sample 5 行（脱敏展示）
   useEffect(() => {
-    if (tab !== "subjects") return;
+    if (tab !== "subjects" || !csrf) return;
     const list = subjects || [];
     const picked = list.find((x) => x.subject === activeSubject) || list[0];
     if (!picked) return;
@@ -1121,7 +1132,7 @@ export function DocumentsMetricsPage() {
     setSampleLoading(true);
     setSampleErr("");
     setSampleRows(null);
-    fetchEnterpriseSubjectSample(picked.subject, "", 5)
+    fetchEnterpriseSubjectSample(picked.subject, csrf, 5)
       .then((body) => {
         if (alive) setSampleRows(Array.isArray(body.rows) ? body.rows : []);
       })
@@ -1137,7 +1148,7 @@ export function DocumentsMetricsPage() {
     return () => {
       alive = false;
     };
-  }, [tab, subjects, activeSubject]);
+  }, [tab, subjects, activeSubject, csrf]);
 
   const rows = DOCS.filter((d) => d.category === category)
     .filter((d) =>

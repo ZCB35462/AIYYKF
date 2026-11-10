@@ -13,6 +13,16 @@ import type { ChunkingSettings, ContextSettings, KnowledgeRetrievalSettings } fr
 
 export const CANDIDATE_NOTICE = "候选 → 需发布才生效";
 
+// K1：后台 API 必须带真实 CSRF —— 未就绪/空 csrf 不发请求（fail-closed），
+// 空 csrf 头会被服务端按 CSRF_FAILED 403 拒绝（人肉 E2E 抓到的真 bug）。
+export function adminRequestCsrf(
+  ready: boolean,
+  csrf: string | undefined | null
+): string | null {
+  const token = (csrf || "").trim();
+  return ready && token ? token : null;
+}
+
 function str(v: unknown, fallback = ""): string {
   return v === null || v === undefined ? fallback : String(v);
 }

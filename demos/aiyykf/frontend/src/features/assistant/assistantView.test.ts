@@ -6,9 +6,11 @@ import {
   chartKindForHint,
   displayValue,
   rowsToChart,
+  rowsToSeriesChart,
   sanitizeText,
 } from "./assistantView";
 import { resolveChartKind } from "../../app/chartSpec";
+import { adminRequestCsrf } from "../admin/knowledgeConfigView";
 import { CHART_TYPE_WHITELIST } from "../personal/PreferencesPage";
 
 const DATA_BLOCK = {
@@ -348,5 +350,80 @@ describe("负值不出饼 + 偏好一致", () => {
       if (k === "kpi" || k === null) continue;
       expect([...CHART_TYPE_WHITELIST]).toContain(k);
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// K1：通用行出图（chart_hint=category 的行也要有柱图）+ 后台 CSRF 门禁
+// ---------------------------------------------------------------------------
+
+const GENERAL_ROWS = [
+  { department: "D1", claim_amount: 12300 },
+  { department: "D2", claim_amount: 8700 },
+  { department: "D3", claim_amount: null },
+];
+
+describe("K1：通用行出图", () => {
+  it("category hint + 通用行 → 出柱图（类目/系列/缺失留 null 不补 0）", () => {
+    const view = buildAssistantView(
+      hintedBody({ kind: "category", grain: "department" }, GENERAL_ROWS)
+    );
+    const chart = view.data!.chart!;
+    expect(view.data!.chartKind).toBe("bar");
+    expect(chart.type).toBe("bar");
+    expect(chart.categories).toEqual(["D1", "D2", "D3"]);
+    expect(chart.series[0].data).toEqual([12300, 8700, null]);
+  });
+
+  it("kpi hint 不出图（只留 KPI 卡）", () => {
+    const view = buildAssistantView(
+      hintedBody({ kind: "kpi", grain: "single" }, GENERAL_ROWS)
+    );
+    expect(view.data!.chart).toBeNull();
+    expect(view.data!.metrics.length).toBeGreaterThan(0);
+  });
+
+  it("trend hint → chartKind=line（kindOverride 渲染折线），图仍构建", () => {
+    const view = buildAssistantView(
+      hintedBody({ kind: "trend", grain: "month" }, GENERAL_ROWS)
+    );
+    expect(view.data!.chartKind).toBe("line");
+    expect(view.data!.chart).toBeTruthy();
+  });
+
+  it("无 hint 回退：通用行仍出柱图；纯文本行落表格（chart null）", () => {
+    const view = buildAssistantView(hintedBody(null, GENERAL_ROWS));
+    expect(view.data!.chartKind).toBeNull();
+    expect(view.data!.chart!.type).toBe("bar"); // 通用行回退出图
+    const textOnly = buildAssistantView(
+      hintedBody(null, [
+        { region: "华东", note: "正常" },
+        { region: "华南", note: "缺货" },
+      ])
+    );
+    expect(textOnly.data!.chart).toBeNull(); // 无数值列 → 表格
+    expect(textOnly.data!.hasRows).toBe(true);
+  });
+
+  it("rowsToSeriesChart：系列名走中文 label、无 label 回落原列名", () => {
+    const chart = rowsToSeriesChart(GENERAL_ROWS, { claim_amount: "报销金额" }, "cent");
+    expect(chart!.series.map((s) => s.name)).toEqual(["报销金额"]);
+    expect(chart!.categories).toEqual(["D1", "D2", "D3"]);
+    expect(rowsToSeriesChart([{ a: 1 }], undefined, "cent")).toBeNull(); // 行数不足
+    expect(rowsToSeriesChart([], undefined, "cent")).toBeNull();
+  });
+});
+
+describe("K1：后台请求 CSRF 门禁", () => {
+  it("csrf 透传：就绪且非空 → 原样返回", () => {
+    expect(adminRequestCsrf(true, "tok-1")).toBe("tok-1");
+    expect(adminRequestCsrf(true, " tok-1 ")).toBe("tok-1");
+  });
+
+  it("空 csrf / 未就绪 → 不发请求（null）", () => {
+    expect(adminRequestCsrf(true, "")).toBeNull();
+    expect(adminRequestCsrf(true, undefined)).toBeNull();
+    expect(adminRequestCsrf(true, "   ")).toBeNull();
+    expect(adminRequestCsrf(false, "tok-1")).toBeNull();
   });
 });
