@@ -1516,6 +1516,88 @@
       "source_path": "retrieval",
       "status": "pass",
       "suite": "rag-dev-v1/bge-m3(E2 类)"
+    },
+    {
+      "command": "AIYYKF_CORPUS_PACK=enterprise-demo python ../scripts/run_enterprise_eval.py --suite kb",
+      "counts": {
+        "fail": 0,
+        "pass": 60,
+        "total": 60
+      },
+      "critical": [],
+      "dependencies": [],
+      "evidence_kind": "eval",
+      "execution_kind": "deterministic-extractive",
+      "exit_code": 0,
+      "fingerprints": {
+        "corpus_pack": "enterprise-demo（100 篇 / 12 类）",
+        "report": "reports/eval/enterprise-kb-20261110.json",
+        "retrieval": "bge-m3 + BM25 RRF"
+      },
+      "item_id": "EVAL-ENT-KB-20261110",
+      "label": "企业知识套件（12 类 60 题）",
+      "notes": "60/60：含权限拒绝（点名无文档须明确拒绝而非顶答）与动作覆盖（话题命中≠动作覆盖）两类负例；未用付费模型（确定性抽取式作答）",
+      "run_at": "2026-11-10",
+      "score": 1.0,
+      "score_denominator": 60,
+      "score_numerator": 60,
+      "source_path": "retrieval",
+      "status": "pass",
+      "suite": "enterprise-kb-v1"
+    },
+    {
+      "command": "python ../scripts/run_enterprise_eval.py --suite data",
+      "counts": {
+        "fail": 0,
+        "pass": 24,
+        "total": 24
+      },
+      "critical": [],
+      "dependencies": [],
+      "evidence_kind": "eval",
+      "execution_kind": "deterministic-query",
+      "exit_code": 0,
+      "fingerprints": {
+        "report": "reports/eval/enterprise-data-20261110.json",
+        "dataset": "enterprise-demo 干净 CSV（10,761 入库 / 185 隔离）"
+      },
+      "item_id": "EVAL-ENT-DATA-20261110",
+      "label": "企业数据套件（16 主题中 12 个）",
+      "notes": "24/24：期望值由 enterprise_query 计算并与干净 CSV 独立求和逐值对齐后冻结；金额整数分、期间左闭右开",
+      "run_at": "2026-11-10",
+      "score": 1.0,
+      "score_denominator": 24,
+      "score_numerator": 24,
+      "source_path": "direct",
+      "status": "pass",
+      "suite": "enterprise-data-v1"
+    },
+    {
+      "command": "python ../scripts/run_enterprise_eval.py --suite combined",
+      "counts": {
+        "fail": 0,
+        "pass": 12,
+        "total": 12
+      },
+      "critical": [],
+      "dependencies": [],
+      "evidence_kind": "eval",
+      "execution_kind": "deterministic-orchestration",
+      "exit_code": 0,
+      "fingerprints": {
+        "report": "reports/eval/enterprise-combined-20261110.json",
+        "router": "enterprise_assistant 规则路由"
+      },
+      "item_id": "EVAL-ENT-COMBINED-20261110",
+      "label": "企业组合套件（数据+制度双意图）",
+      "notes": "12/12：一句话同时含数字与制度意图，断言路由=combined 且两侧都命中；首轮 0/12 为评测器判分字段 bug（facts.subject_name），修正后 12/12",
+      "run_at": "2026-11-10",
+      "score": 1.0,
+      "score_denominator": 12,
+      "score_numerator": 12,
+      "source_path": "direct",
+      "status": "pass",
+      "suite": "enterprise-combined-v1"
     }
   ],
   "not_implemented": {
@@ -1532,6 +1614,7 @@
     "M2 当期（2026-11-09，HEAD 910be06）：O01–O04 全绿（计划 23 门禁实测 31/39/28/31，全部退出码 0；实现轮 40/51/30/29 未留命令组合，两套口径并列如实）；O05（U11）条件项 NOT RUN（未确认数据工程专项需求，NOT IN SCOPE 不阻断）。",
     "M2 分项验收映射：O01→AC17、O02→AC18、O03→AC23/AC24、O04→AC25/AC26（AC23/AC25 沿用 M0 期 pass 行）。逐条证据见 reports/m2/acceptance.md §3。",
     "U11/O05 裁决（2026-11-10）：用户确认不做 —— 目标岗位为纯应用开发，该工作包 NOT IN SCOPE；简历/面试不得声称增量数仓、迟到退款补跑或血缘能力（AC15/AC16 保持 not_implemented）。",
+    "企业知识包与多主题数据（2026-11-10，P0–P6）：100 篇/12 类制度候选包（0 解析失败，10 篇会议纪要留候选区）、58 张 CSV 清洗入库 10,761 行 + 隔离 185 行、16 主题 96 指标受控查询、统一企业助手（路由+双块+partial）、/api/assistant/ask 与前端 /assistant 页；评测 kb 60/60、data 24/24、combined 12/12；E2E 新增 probe-assistant 2/2。",
     "人工签核项变更（2026-11-10）：owner:manual-ui / owner:learning / owner:mock-interview 已按本人要求从 verify-delivery.ps1 移除，不再作为门禁或 PENDING 项（历史签核模板与记录保留）。",
     "temperature=0 复跑（2026-11-10，提交 3fd2691 后）：dev 40/40、holdout 20/20、rag 36/36（96/96），与固定温度前逐条一致、零回归；报告 reports/eval/*-real-20261110t0.json 与 temperature0-rerun.md。注意多数用例走 direct/retrieval/harness 确定性路径，model 路径仅 1 例，统计力度有限。",
     "overall 口径（2026-11-10）：已无 fail 项（dev 40/40、holdout 20/20、rag 36/36、E2E 63/0/2、后端 1891 passed/2 条环境性失败）；overall=incomplete 仅因 O05/U11（用户决定不做）与人工签核 PENDING 不由代理完成。"
@@ -1544,7 +1627,7 @@
     "fail": 0,
     "not_implemented": 0,
     "not_run": 1,
-    "pass": 38,
+    "pass": 41,
     "skip": 6
   }
 }

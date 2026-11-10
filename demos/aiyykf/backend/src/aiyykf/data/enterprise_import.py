@@ -184,7 +184,9 @@ def is_amount_field(name: str, assets_flag: bool = False) -> bool:
 def load_specs(assets: "dict[str, Any] | Path | str | None" = None) -> list[TableSpec]:
     """从 csv-assets.json（P0 产物）构建导入 schema；也可直接传其 dict。"""
     if assets is None:
-        assets = Path(__file__).resolve().parents[4] / "reports" / "enterprise-p0" / "csv-assets.json"
+        from ..core.assets import report_dir
+
+        assets = report_dir("enterprise-p0", "csv-assets.json")
     data = json.loads(Path(assets).read_text(encoding="utf-8")) if not isinstance(assets, dict) else assets
     specs: list[TableSpec] = []
     for t in data["tables"]:

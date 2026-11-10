@@ -143,6 +143,16 @@ def corpus_dir() -> Path:
     return resolve_corpus_dir()
 
 
+def report_dir(*parts: str) -> Path:
+    """Resolve a path inside the repo reports/ tree.
+
+    T44 的约束是「路径解析只在本模块」—— P0/P1/P2 的报告产物在
+    demos/aiyykf/reports/ 下（不在 assets/ 内），因此这里用 project roots
+    解析，避免调用方再写 parents[4]。
+    """
+    return _first_existing([r / "reports" for r in _project_roots()], parts)
+
+
 def eval_root() -> Path:
     """Path to the packaged evaluation banks."""
     return _first_existing(_eval_dirs(), ())
