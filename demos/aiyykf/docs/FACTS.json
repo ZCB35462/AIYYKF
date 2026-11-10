@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 2037,
-        "failed": 2,
-        "passed": 2035,
+        "collected": 2054,
+        "failed": 0,
+        "passed": 2054,
         "skipped": 0
       },
       "critical": [],
@@ -594,13 +594,13 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2037 collected / 2035 passed / 2 failed（633.86s，2026-11-10 终版全量，含企业助手/知识包/后台/上下文接线/失败归因用例）；2 条失败均为 tests/test_data_worker.py 已知环境性（子进程 ModuleNotFoundError: No module named aiyykf，master 同样失败），非产品回归",
+      "notes": "2054 collected / 2054 passed / 0 failed（640.41s，2026-11-10 全绿）：原先 2 条 test_data_worker 环境性失败已修复（根因为测试 harness 子进程未继承 PYTHONPATH=src，非产品 bug；conftest 新增 cli_env fixture 注入路径，断言未放宽）",
       "run_at": "2026-11-10",
-      "score": null,
-      "score_denominator": 2037,
-      "score_numerator": 2035,
+      "score": 1.0,
+      "score_denominator": 2054,
+      "score_numerator": 2054,
       "source_path": "direct",
-      "status": "fail",
+      "status": "pass",
       "suite": ""
     },
     {
@@ -1619,15 +1619,15 @@
     "temperature=0 复跑（2026-11-10，提交 3fd2691 后）：dev 40/40、holdout 20/20、rag 36/36（96/96），与固定温度前逐条一致、零回归；报告 reports/eval/*-real-20261110t0.json 与 temperature0-rerun.md。注意多数用例走 direct/retrieval/harness 确定性路径，model 路径仅 1 例，统计力度有限。",
     "overall 口径（2026-11-10）：已无 fail 项（dev 40/40、holdout 20/20、rag 36/36、E2E 63/0/2、后端 1891 passed/2 条环境性失败）；overall=incomplete 仅因 O05/U11（用户决定不做）与人工签核 PENDING 不由代理完成。"
   ],
-  "overall": "fail",
+  "overall": "incomplete",
   "policy": "数字只从已验证产物投影；历史成绩带日期单列；metadata 不全列 NOT RUN；关键面硬失败不被平均分掩盖",
   "schema_version": 1,
   "source": "reports/m2/acceptance.md",
   "totals": {
-    "fail": 1,
+    "fail": 0,
     "not_implemented": 0,
     "not_run": 1,
-    "pass": 40,
+    "pass": 41,
     "skip": 6
   }
 }

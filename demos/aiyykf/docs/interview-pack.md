@@ -107,8 +107,8 @@ M02 显示的是 v2.0.0（生效 2026-02-01 起）、口径原文、3 条算入 
 A：不是，它解决两个真实问题：① 事实/推演隔离——推演区强制免责句+风险分级，防止模型把猜测混进事实；② 引导下钻——推荐追问是自然语言 chips，点击即问，替代传统 BI 的手动筛选器。这是参照一份真实 ChatBI 交付包的规范实现的，评测清单 11 条全过。
 
 **Q7 评测怎么防泄题/漂移？**
-A：holdout 的期望值以哈希形式存在独立文件（holdout_hashes.json），题目不含答案；normalize 层适配回答格式变化（六段式输出后先截取结论摘要段再比对）；rag 套件按文档引用判定而非文本匹配。三套自动化测试（pytest 2037 collected / vitest 166 / Playwright 全按钮普查）+ 三套评测，改 prompt 必跑。
-（注：548 是当时的数字；现以 `docs/FACTS.json` 为准：**2037 collected / 2035 passed**（2 条 test_data_worker 环境性失败）；评测题量 20/40/36 不变。）
+A：holdout 的期望值以哈希形式存在独立文件（holdout_hashes.json），题目不含答案；normalize 层适配回答格式变化（六段式输出后先截取结论摘要段再比对）；rag 套件按文档引用判定而非文本匹配。三套自动化测试（pytest 2054 collected / vitest 166 / Playwright 全按钮普查）+ 三套评测，改 prompt 必跑。
+（注：548 是当时的数字；现以 `docs/FACTS.json` 为准：**2054 collected / 2054 passed**（0 failed（原 2 条环境性失败已修复））；评测题量 20/40/36 不变。）
 
 ---
 
@@ -592,7 +592,7 @@ RRF 结果：9/9 组合完全相同
   说数字时必须带上判分口径 —— 这也是我修掉的一个真问题：
   报告里 `policy_gate` 曾经三套共用同一句话，会把数值评测说成弱评测。
 - **GitHub Actions 配置已提交但本机没跑过**（见验收矩阵 §A2）；Playwright 历史一轮 49 passed / 1 failed / 2 skipped 仅作存档；**2026-11-10 已跑全量：25 spec / 65 用例 → 63 passed / 0 failed / 2 skipped（8.9m，真模型规范栈）**，证据见 reports/e2e/e2e-full-20261110.md（含本轮 E2E 发现的 3 个产品 bug 与修复记录）。
-- **单人项目**：没有协作/Code Review 流程证据。可展示的是独立完成度与测试纪律（当前 **2037 collected pytest（2035 passed）+ 166 vitest**，2026-11-10 终版实测；数字一律取自 docs/FACTS.json）。
+- **单人项目**：没有协作/Code Review 流程证据。可展示的是独立完成度与测试纪律（当前 **2054 collected pytest（2054 passed）+ 166 vitest**，2026-11-10 终版实测；数字一律取自 docs/FACTS.json）。
 - **RAG 评测的引用精确率是 `null` 不是 0** —— 没做就写没做，
   说数字时必须带判分口径。
 - **切片策略里 S4 语义切是默认关闭的** —— 有依据的取舍（当前 embedding 是本地兜底，
