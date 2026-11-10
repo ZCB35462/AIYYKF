@@ -204,7 +204,11 @@ test("F3 制度办理页全按钮（运营）", async ({ page }) => {
   await loginAs(page, page.request, "ops_east");
   await page.goto("/knowledge");
   await step("制度问答·提问（引用+抽屉+Esc）", async () => {
-    await page.getByRole("textbox", { name: "制度问题" }).fill("退回商品已到仓，为什么还不能上架？");
+    // 测试过期修正（H5 复跑）：企业语料（enterprise-demo）下零售仓储类问题落「未检索到」
+    // 拒答态（无引用抽屉 → 后续 抽屉查看 click 必挂死）。本步骤要验的是引用+抽屉+Esc，
+    // 前提是「已作答+引用」—— 改用企业语料覆盖的主题（差旅报销，实测带 ZSK-FIN 引用）；
+    // 断言一条未改；零售拒答路径另有 probe-refusal/知识诊断覆盖。
+    await page.getByRole("textbox", { name: "制度问题" }).fill("差旅报销制度怎么规定的？");
     await page.getByRole("button", { name: "提问" }).click();
     await expect(page.getByText(/已作答|需澄清|未检索到/).first()).toBeVisible({
       timeout: 30000,
@@ -216,7 +220,8 @@ test("F3 制度办理页全按钮（运营）", async ({ page }) => {
   });
   await step("办理方案 tab + 生成办理方案 + 引用点击", async () => {
     await page.getByRole("button", { name: "办理方案" }).click();
-    await page.getByRole("textbox", { name: "制度问题" }).fill("退货已到仓怎么办理？");
+    // 同上：办理方案生成同样需要检索片段在场，改用企业语料覆盖主题
+    await page.getByRole("textbox", { name: "制度问题" }).fill("差旅报销需要哪些附件？");
     // 办理方案模式的按钮是「生成办理方案」（真实模型结构化抽取，约数秒）
     await page.getByRole("button", { name: "生成办理方案" }).click();
     await expect(
