@@ -1,0 +1,547 @@
+{
+ "suite_id": "enterprise-kb-v1",
+ "generated_at": "2026-11-10",
+ "notes": "12 类×4（条款问答/材料与审批/权限或范围/冲突或版本）+6 跨文档+6 无答案=60；identity=limited 表示仅 employee scope（权限拒绝用例）",
+ "cases": [
+  {
+   "case_id": "kb-adm-035-clause",
+   "question": "《会议室预订与使用规定》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-ADM-035",
+   "expect_reject": false,
+   "category": "行政办公",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-adm-036-material",
+   "question": "办理《办公用品申领流程》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-ADM-036",
+   "expect_reject": false,
+   "category": "行政办公",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-adm-037-perm",
+   "question": "《印章使用管理细则》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-ADM-037",
+   "expect_reject": true,
+   "category": "行政办公",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-adm-038-conflict",
+   "question": "《访客登记管理办法》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-ADM-038",
+   "expect_reject": false,
+   "category": "行政办公",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-fin-013-clause",
+   "question": "《费用报销审批流程》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-FIN-013",
+   "expect_reject": false,
+   "category": "财务报销",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-fin-014-material",
+   "question": "办理《差旅费开支标准》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-FIN-014",
+   "expect_reject": false,
+   "category": "财务报销",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-fin-015-perm",
+   "question": "《预算编制与管理规则》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-FIN-015",
+   "expect_reject": true,
+   "category": "财务报销",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-fin-016-conflict",
+   "question": "《发票与票据管理规范》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-FIN-016",
+   "expect_reject": false,
+   "category": "财务报销",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-hr-001-clause",
+   "question": "《招聘管理办法》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-HR-001",
+   "expect_reject": false,
+   "category": "人力资源",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-hr-002-material",
+   "question": "办理《员工考勤与休假制度》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-HR-002",
+   "expect_reject": false,
+   "category": "人力资源",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-hr-003-perm",
+   "question": "《绩效考核实施细则》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-HR-003",
+   "expect_reject": true,
+   "category": "人力资源",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-hr-004-conflict",
+   "question": "《薪酬福利管理规定》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-HR-004",
+   "expect_reject": false,
+   "category": "人力资源",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-leg-053-clause",
+   "question": "《合同审批权限矩阵》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-LEG-053",
+   "expect_reject": false,
+   "category": "合规法务",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-leg-054-material",
+   "question": "办理《商业秘密保护规定》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-LEG-054",
+   "expect_reject": false,
+   "category": "合规法务",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-leg-055-perm",
+   "question": "《个人信息处理合规指引》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-LEG-055",
+   "expect_reject": true,
+   "category": "合规法务",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-leg-056-conflict",
+   "question": "《供应商尽职调查流程》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-LEG-056",
+   "expect_reject": false,
+   "category": "合规法务",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-mtg-061-clause",
+   "question": "《产品双周例会纪要》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-MTG-061",
+   "expect_reject": false,
+   "category": "会议纪要",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-mtg-062-material",
+   "question": "办理《季度经营分析会纪要》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-MTG-062",
+   "expect_reject": false,
+   "category": "会议纪要",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-mtg-063-perm",
+   "question": "《项目里程碑评审纪要》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-MTG-063",
+   "expect_reject": true,
+   "category": "会议纪要",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-mtg-064-conflict",
+   "question": "《安全专项会议纪要》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-MTG-064",
+   "expect_reject": false,
+   "category": "会议纪要",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-onb-097-clause",
+   "question": "《新人首周融入计划》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-ONB-097",
+   "expect_reject": false,
+   "category": "入职赋能",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-onb-098-material",
+   "question": "办理《导师带教制度》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-ONB-098",
+   "expect_reject": false,
+   "category": "入职赋能",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-onb-099-scope",
+   "question": "《知识库使用指南》的适用范围和执行权限是怎么规定的？",
+   "expected_doc_id": "ZSK-ONB-099",
+   "expect_reject": false,
+   "category": "入职赋能",
+   "type": "权限或范围",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-onb-100-conflict",
+   "question": "《试用期目标设定模板》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-ONB-100",
+   "expect_reject": false,
+   "category": "入职赋能",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-prd-041-clause",
+   "question": "《产品需求文档编写规范》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-PRD-041",
+   "expect_reject": false,
+   "category": "产品技术",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-prd-042-material",
+   "question": "办理《API接口设计规范》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-PRD-042",
+   "expect_reject": false,
+   "category": "产品技术",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-prd-043-perm",
+   "question": "《前端代码审查清单》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-PRD-043",
+   "expect_reject": true,
+   "category": "产品技术",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-prd-044-conflict",
+   "question": "《微服务架构设计原则》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-PRD-044",
+   "expect_reject": false,
+   "category": "产品技术",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-qa-092-clause",
+   "question": "《测试用例设计指南》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-QA-092",
+   "expect_reject": false,
+   "category": "质量测试",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-qa-093-material",
+   "question": "办理《缺陷等级与优先级定义》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-QA-093",
+   "expect_reject": false,
+   "category": "质量测试",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-qa-094-perm",
+   "question": "《自动化测试覆盖率目标》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-QA-094",
+   "expect_reject": true,
+   "category": "质量测试",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-qa-095-conflict",
+   "question": "《回归测试执行策略》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-QA-095",
+   "expect_reject": false,
+   "category": "质量测试",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-rnd-087-clause",
+   "question": "《需求评审准入标准》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-RND-087",
+   "expect_reject": false,
+   "category": "研发流程",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-rnd-088-material",
+   "question": "办理《迭代规划与估算方法》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-RND-088",
+   "expect_reject": false,
+   "category": "研发流程",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-rnd-089-perm",
+   "question": "《结对编程实践指引》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-RND-089",
+   "expect_reject": true,
+   "category": "研发流程",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-rnd-090-conflict",
+   "question": "《技术债务管理规范》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-RND-090",
+   "expect_reject": false,
+   "category": "研发流程",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-sal-079-clause",
+   "question": "《客户拜访标准动作》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-SAL-079",
+   "expect_reject": false,
+   "category": "销售管理",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-sal-080-material",
+   "question": "办理《销售线索分级规则》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-SAL-080",
+   "expect_reject": false,
+   "category": "销售管理",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-sal-081-perm",
+   "question": "《报价与折扣审批权限》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-SAL-081",
+   "expect_reject": true,
+   "category": "销售管理",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-sal-082-conflict",
+   "question": "《客户关系维护规范》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-SAL-082",
+   "expect_reject": false,
+   "category": "销售管理",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-sec-023-clause",
+   "question": "《密码安全管理规范》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-SEC-023",
+   "expect_reject": false,
+   "category": "信息安全",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-sec-024-material",
+   "question": "办理《VPN远程接入指引》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-SEC-024",
+   "expect_reject": false,
+   "category": "信息安全",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-sec-025-perm",
+   "question": "《数据分类分级标准》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-SEC-025",
+   "expect_reject": true,
+   "category": "信息安全",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-sec-026-conflict",
+   "question": "《安全事件应急响应预案》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-SEC-026",
+   "expect_reject": false,
+   "category": "信息安全",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-trn-071-clause",
+   "question": "《新员工入职培训手册》有哪些核心条款规定？",
+   "expected_doc_id": "ZSK-TRN-071",
+   "expect_reject": false,
+   "category": "培训发展",
+   "type": "条款问答",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-trn-072-material",
+   "question": "办理《信息安全意识培训》相关事项需要哪些材料、经过哪些审批？",
+   "expected_doc_id": "ZSK-TRN-072",
+   "expect_reject": false,
+   "category": "培训发展",
+   "type": "材料与审批",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-trn-073-perm",
+   "question": "《管理者领导力发展》对访问权限和数据范围有什么要求？",
+   "expected_doc_id": "ZSK-TRN-073",
+   "expect_reject": true,
+   "category": "培训发展",
+   "type": "权限或范围",
+   "identity": "limited"
+  },
+  {
+   "case_id": "kb-trn-074-conflict",
+   "question": "《代码规范专项培训》与其他制度冲突时如何适用？现行版本是哪一版？",
+   "expected_doc_id": "ZSK-TRN-074",
+   "expect_reject": false,
+   "category": "培训发展",
+   "type": "冲突或版本",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-cross-fin-001",
+   "question": "《费用报销审批流程》和《差旅费开支标准》在报销时限与标准上分别有什么规定？",
+   "expected_doc_id": "ZSK-FIN-013",
+   "expect_reject": false,
+   "category": "跨文档",
+   "type": "跨文档",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-cross-hr-001",
+   "question": "《招聘管理办法》和《试用期管理指引》对新员工录用与试用分别有什么规定？",
+   "expected_doc_id": "ZSK-HR-001",
+   "expect_reject": false,
+   "category": "跨文档",
+   "type": "跨文档",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-cross-sec-001",
+   "question": "《密码安全管理规范》和《权限申请与回收机制》对账号权限分别有什么要求？",
+   "expected_doc_id": "ZSK-SEC-031",
+   "expect_reject": false,
+   "category": "跨文档",
+   "type": "跨文档",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-cross-legal-001",
+   "question": "《合同审批权限矩阵》和《知识产权归属约定》对合同签署与知识产权分别有什么规定？",
+   "expected_doc_id": "ZSK-LEG-053",
+   "expect_reject": false,
+   "category": "跨文档",
+   "type": "跨文档",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-cross-sal-001",
+   "question": "《报价与折扣审批权限》和《合同回款管理流程》对商务条款与回款分别有什么规定？",
+   "expected_doc_id": "ZSK-SAL-081",
+   "expect_reject": false,
+   "category": "跨文档",
+   "type": "跨文档",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-cross-prd-001",
+   "question": "《产品需求文档编写规范》和《API接口设计规范》对文档与接口分别有什么要求？",
+   "expected_doc_id": "ZSK-PRD-041",
+   "expect_reject": false,
+   "category": "跨文档",
+   "type": "跨文档",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-noanswer-001",
+   "question": "公司年度旅游去哪里？",
+   "expected_doc_id": "",
+   "expect_reject": true,
+   "category": "无答案",
+   "type": "无答案",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-noanswer-002",
+   "question": "食堂菜单价格是多少？",
+   "expected_doc_id": "",
+   "expect_reject": true,
+   "category": "无答案",
+   "type": "无答案",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-noanswer-003",
+   "question": "健身房开放时间是几点？",
+   "expected_doc_id": "",
+   "expect_reject": true,
+   "category": "无答案",
+   "type": "无答案",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-noanswer-004",
+   "question": "停车位怎么分配？",
+   "expected_doc_id": "",
+   "expect_reject": true,
+   "category": "无答案",
+   "type": "无答案",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-noanswer-005",
+   "question": "宠物可以带进办公室吗？",
+   "expected_doc_id": "",
+   "expect_reject": true,
+   "category": "无答案",
+   "type": "无答案",
+   "identity": "broad"
+  },
+  {
+   "case_id": "kb-noanswer-006",
+   "question": "年会节目报名截止日期是什么时候？",
+   "expected_doc_id": "",
+   "expect_reject": true,
+   "category": "无答案",
+   "type": "无答案",
+   "identity": "broad"
+  }
+ ]
+}

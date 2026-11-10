@@ -1,0 +1,165 @@
+{
+ "suite": "data",
+ "suite_id": "enterprise-data-v1",
+ "generated_at": "2026-11-10T16:33:42",
+ "bank_file": "enterprise_data_cases.json",
+ "bank_generated_at": "2026-11-10",
+ "environment": {
+  "db": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\assets\\enterprise-demo\\data\\enterprise-demo.sqlite",
+  "units": "整数分",
+  "model": "none（受控 SQL）"
+ },
+ "counts": {
+  "total": 24,
+  "pass": 24,
+  "fail": 0
+ },
+ "score": 1.0,
+ "duration_s": 0.041,
+ "results": [
+  {
+   "case_id": "data-sales-001",
+   "status": "pass",
+   "subject": "sales_received",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-sales-002",
+   "status": "pass",
+   "subject": "sales_received",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-expense-001",
+   "status": "pass",
+   "subject": "expense",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-expense-002",
+   "status": "pass",
+   "subject": "expense",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-attend-001",
+   "status": "pass",
+   "subject": "hr_attendance",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-attend-002",
+   "status": "pass",
+   "subject": "hr_attendance",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-quality-001",
+   "status": "pass",
+   "subject": "quality",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-quality-002",
+   "status": "pass",
+   "subject": "quality",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-security-001",
+   "status": "pass",
+   "subject": "security",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-security-002",
+   "status": "pass",
+   "subject": "security",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-recruit-001",
+   "status": "pass",
+   "subject": "recruitment",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-recruit-002",
+   "status": "pass",
+   "subject": "recruitment",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-cust-001",
+   "status": "pass",
+   "subject": "customer",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-cust-002",
+   "status": "pass",
+   "subject": "customer",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-opp-001",
+   "status": "pass",
+   "subject": "opportunity_quote",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-opp-002",
+   "status": "pass",
+   "subject": "opportunity_quote",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-order-001",
+   "status": "pass",
+   "subject": "order_contract",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-order-002",
+   "status": "pass",
+   "subject": "order_contract",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-budget-001",
+   "status": "pass",
+   "subject": "budget_payment",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-budget-002",
+   "status": "pass",
+   "subject": "budget_payment",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-invoice-001",
+   "status": "pass",
+   "subject": "invoice_recon",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-rd-001",
+   "status": "pass",
+   "subject": "rd_project",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-rd-002",
+   "status": "pass",
+   "subject": "rd_project",
+   "detail": "totals 与冻结值一致"
+  },
+  {
+   "case_id": "data-train-001",
+   "status": "pass",
+   "subject": "training",
+   "detail": "totals 与冻结值一致"
+  }
+ ]
+}

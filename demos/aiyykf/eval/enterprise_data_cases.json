@@ -1,0 +1,443 @@
+{
+ "suite_id": "enterprise-data-v1",
+ "generated_at": "2026-11-10",
+ "notes": "expected 冻结值 = enterprise_query 结果，且已与干净 CSV 独立 Python 求和逐值核对（整数分）",
+ "cases": [
+  {
+   "case_id": "data-sales-001",
+   "subject": "sales_received",
+   "metrics": [
+    "received_amount"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "customer"
+   ],
+   "expected": {
+    "totals": {
+     "received_amount": 18000000
+    }
+   }
+  },
+  {
+   "case_id": "data-sales-002",
+   "subject": "sales_received",
+   "metrics": [
+    "received_amount",
+    "received_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "received_amount": 7570000000,
+     "received_count": 18
+    }
+   }
+  },
+  {
+   "case_id": "data-expense-001",
+   "subject": "expense",
+   "metrics": [
+    "claim_amount"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "department"
+   ],
+   "expected": {
+    "totals": {
+     "claim_amount": 28858000
+    }
+   }
+  },
+  {
+   "case_id": "data-expense-002",
+   "subject": "expense",
+   "metrics": [
+    "claim_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "claim_count": 282
+    }
+   }
+  },
+  {
+   "case_id": "data-attend-001",
+   "subject": "hr_attendance",
+   "metrics": [
+    "overtime_hours"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "status"
+   ],
+   "expected": {
+    "totals": {
+     "overtime_hours": null
+    }
+   }
+  },
+  {
+   "case_id": "data-attend-002",
+   "subject": "hr_attendance",
+   "metrics": [
+    "attendance_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "attendance_count": null
+    }
+   }
+  },
+  {
+   "case_id": "data-quality-001",
+   "subject": "quality",
+   "metrics": [
+    "defect_count"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "severity"
+   ],
+   "expected": {
+    "totals": {
+     "defect_count": 44
+    }
+   }
+  },
+  {
+   "case_id": "data-quality-002",
+   "subject": "quality",
+   "metrics": [
+    "test_executions"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "test_executions": null
+    }
+   }
+  },
+  {
+   "case_id": "data-security-001",
+   "subject": "security",
+   "metrics": [
+    "vuln_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "severity"
+   ],
+   "expected": {
+    "totals": {
+     "vuln_count": 37
+    }
+   }
+  },
+  {
+   "case_id": "data-security-002",
+   "subject": "security",
+   "metrics": [
+    "incident_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "incident_count": 25
+    }
+   }
+  },
+  {
+   "case_id": "data-recruit-001",
+   "subject": "recruitment",
+   "metrics": [
+    "open_positions"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [
+    "channel"
+   ],
+   "expected": {
+    "totals": {
+     "open_positions": 162
+    }
+   }
+  },
+  {
+   "case_id": "data-recruit-002",
+   "subject": "recruitment",
+   "metrics": [
+    "recruit_cost"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "recruit_cost": 8800000
+    }
+   }
+  },
+  {
+   "case_id": "data-cust-001",
+   "subject": "customer",
+   "metrics": [
+    "lead_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [
+    "source"
+   ],
+   "expected": {
+    "totals": {
+     "lead_count": 131
+    }
+   }
+  },
+  {
+   "case_id": "data-cust-002",
+   "subject": "customer",
+   "metrics": [
+    "visit_count"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "visit_count": 40
+    }
+   }
+  },
+  {
+   "case_id": "data-opp-001",
+   "subject": "opportunity_quote",
+   "metrics": [
+    "opportunity_amount"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [
+    "stage"
+   ],
+   "expected": {
+    "totals": {
+     "opportunity_amount": 32107000000
+    }
+   }
+  },
+  {
+   "case_id": "data-opp-002",
+   "subject": "opportunity_quote",
+   "metrics": [
+    "quote_amount"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "quote_amount": 8540000000
+    }
+   }
+  },
+  {
+   "case_id": "data-order-001",
+   "subject": "order_contract",
+   "metrics": [
+    "order_amount"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "status"
+   ],
+   "expected": {
+    "totals": {
+     "order_amount": 6258000000
+    }
+   }
+  },
+  {
+   "case_id": "data-order-002",
+   "subject": "order_contract",
+   "metrics": [
+    "contract_amount",
+    "contract_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "contract_amount": 26830000000,
+     "contract_count": 71
+    }
+   }
+  },
+  {
+   "case_id": "data-budget-001",
+   "subject": "budget_payment",
+   "metrics": [
+    "payment_amount"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "department"
+   ],
+   "expected": {
+    "totals": {
+     "payment_amount": 470000000
+    }
+   }
+  },
+  {
+   "case_id": "data-budget-002",
+   "subject": "budget_payment",
+   "metrics": [
+    "budget_amount"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2027-01-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "budget_amount": 10902000000
+    }
+   }
+  },
+  {
+   "case_id": "data-invoice-001",
+   "subject": "invoice_recon",
+   "metrics": [
+    "invoice_amount"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [
+    "status"
+   ],
+   "expected": {
+    "totals": {
+     "invoice_amount": 13958900
+    }
+   }
+  },
+  {
+   "case_id": "data-rd-001",
+   "subject": "rd_project",
+   "metrics": [
+    "requirement_count"
+   ],
+   "period": {
+    "start": "2026-01-01",
+    "end": "2026-07-01"
+   },
+   "group_by": [
+    "priority"
+   ],
+   "expected": {
+    "totals": {
+     "requirement_count": 83
+    }
+   }
+  },
+  {
+   "case_id": "data-rd-002",
+   "subject": "rd_project",
+   "metrics": [
+    "commit_count"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "commit_count": 62
+    }
+   }
+  },
+  {
+   "case_id": "data-train-001",
+   "subject": "training",
+   "metrics": [
+    "training_hours"
+   ],
+   "period": {
+    "start": "2026-02-01",
+    "end": "2026-03-01"
+   },
+   "group_by": [],
+   "expected": {
+    "totals": {
+     "training_hours": 339
+    }
+   }
+  }
+ ]
+}

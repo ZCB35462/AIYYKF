@@ -1,0 +1,81 @@
+{
+ "suite": "combined",
+ "suite_id": "enterprise-combined-v1",
+ "generated_at": "2026-11-10T16:35:11",
+ "bank_file": "enterprise_combined_cases.json",
+ "bank_generated_at": "2026-11-10",
+ "environment": {
+  "db": "D:\\Program Files\\AI\\AIYYKF\\demos\\aiyykf\\assets\\enterprise-demo\\data\\enterprise-demo.sqlite",
+  "corpus_pack": "enterprise-demo",
+  "model": "none（规则路由+受控查询+检索）"
+ },
+ "counts": {
+  "total": 12,
+  "pass": 12,
+  "fail": 0
+ },
+ "score": 1.0,
+ "duration_s": 2.45,
+ "results": [
+  {
+   "case_id": "cmb-001",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-002",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-003",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-004",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-005",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-006",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-007",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-008",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-009",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-010",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-011",
+   "status": "pass",
+   "detail": "双块命中"
+  },
+  {
+   "case_id": "cmb-012",
+   "status": "pass",
+   "detail": "双块命中"
+  }
+ ]
+}

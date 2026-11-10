@@ -1,0 +1,79 @@
+{
+ "suite_id": "enterprise-combined-v1",
+ "generated_at": "2026-11-10",
+ "notes": "组合用例：数据主题（受控查询）+ 制度引用（语料问答）同题；路由必须判为 combined",
+ "cases": [
+  {
+   "case_id": "cmb-001",
+   "question": "《费用报销审批流程》要求的报销材料与审批时限是什么？2026-02-01 到 2026-03-01 的报销金额是多少？",
+   "expect_data_subject": "expense",
+   "expect_doc_id": "ZSK-FIN-013"
+  },
+  {
+   "case_id": "cmb-002",
+   "question": "《合同回款管理流程》对回款节点有什么规定？2026-02-01 到 2026-03-01 的回款金额是多少？",
+   "expect_data_subject": "sales_received",
+   "expect_doc_id": "ZSK-SAL-084"
+  },
+  {
+   "case_id": "cmb-003",
+   "question": "《合同审批权限矩阵》的审批权限如何规定？2026-01-01 到 2026-07-01 的合同金额是多少？",
+   "expect_data_subject": "order_contract",
+   "expect_doc_id": "ZSK-LEG-053"
+  },
+  {
+   "case_id": "cmb-004",
+   "question": "《招聘管理办法》的招聘流程是什么？2026-01-01 到 2026-07-01 的招聘人数是多少？",
+   "expect_data_subject": "recruitment",
+   "expect_doc_id": "ZSK-HR-001"
+  },
+  {
+   "case_id": "cmb-005",
+   "question": "《员工考勤与休假制度》怎么规定请假？2026-01-01 到 2026-03-01 的请假天数是多少？",
+   "expect_data_subject": "org_hr",
+   "expect_doc_id": "ZSK-HR-002"
+  },
+  {
+   "case_id": "cmb-006",
+   "question": "《培训与发展体系》的培训规定有哪些？2026-02-01 到 2026-03-01 的培训学时是多少？",
+   "expect_data_subject": "training",
+   "expect_doc_id": "ZSK-HR-007"
+  },
+  {
+   "case_id": "cmb-007",
+   "question": "《漏洞管理流程》如何规定漏洞处置？2026-01-01 到 2026-03-01 的漏洞数是多少？",
+   "expect_data_subject": "security",
+   "expect_doc_id": "ZSK-SEC-030"
+  },
+  {
+   "case_id": "cmb-008",
+   "question": "《缺陷等级与优先级定义》的标准是什么？2026-02-01 到 2026-03-01 的缺陷数是多少？",
+   "expect_data_subject": "quality",
+   "expect_doc_id": "ZSK-QA-093"
+  },
+  {
+   "case_id": "cmb-009",
+   "question": "《会议室预订与使用规定》有哪些规定？2026-01-01 到 2026-07-01 的会议室预订数是多少？",
+   "expect_data_subject": "admin_office",
+   "expect_doc_id": "ZSK-ADM-035"
+  },
+  {
+   "case_id": "cmb-010",
+   "question": "《采购付款流程》的付款规定是什么？2026-02-01 到 2026-03-01 的采购付款金额是多少？",
+   "expect_data_subject": "budget_payment",
+   "expect_doc_id": "ZSK-FIN-018"
+  },
+  {
+   "case_id": "cmb-011",
+   "question": "《报价与折扣审批权限》如何规定折扣？2026-01-01 到 2026-07-01 的报价金额是多少？",
+   "expect_data_subject": "opportunity_quote",
+   "expect_doc_id": "ZSK-SAL-081"
+  },
+  {
+   "case_id": "cmb-012",
+   "question": "《供应商尽职调查流程》的要求是什么？2026-01-01 到 2026-07-01 的风险事件数是多少？",
+   "expect_data_subject": "compliance_supplier",
+   "expect_doc_id": "ZSK-LEG-056"
+  }
+ ]
+}
