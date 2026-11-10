@@ -53,13 +53,16 @@ class EnterpriseQueryError(ValueError):
 class MetricSpec:
     id: str
     name: str
-    unit: str  # cent | count | hour | minute
-    time_field: str
+    unit: str  # cent | count | hour | minute | day | score | ratio
+    time_field: str | None
     agg: str  # sum | count | avg
     table: str
     derived: bool = False
     expr: str | None = None  # 派生指标的安全聚合表达式（常量白名单，非用户输入）
     column: str | None = None  # 非派生指标的度量列
+    # 时间粒度：date=ISO 日期/时间（严格左闭右开）；month/year=标签粒度
+    # （按触达整月/整年计入）；none=快照指标，不按期间过滤
+    time_kind: str = "date"
 
 
 @dataclass(frozen=True)
@@ -85,10 +88,21 @@ TABLE_COLUMNS: dict[str, frozenset[str]] = {
 }
 
 
-def _m(mid: str, name: str, unit: str, time_field: str, agg: str, table: str,
-       column: str | None = None, derived: bool = False, expr: str | None = None) -> MetricSpec:
+def _m(mid: str, name: str, unit: str, time_field: "str | None", agg: str, table: str,
+       column: str | None = None, derived: bool = False, expr: str | None = None,
+       time_kind: str = "date") -> MetricSpec:
     return MetricSpec(id=mid, name=name, unit=unit, time_field=time_field,
-                      agg=agg, table=table, column=column, derived=derived, expr=expr)
+                      agg=agg, table=table, column=column, derived=derived, expr=expr,
+                      time_kind=time_kind)
+
+
+# P0 判定：这些表**不可作权威对账来源**（仅展示/质量）——查询时如实标注
+NON_AUTHORITATIVE_TABLES: frozenset[str] = frozenset({
+    "ent_fin_recon", "ent_payroll", "ent_invoice", "ent_expense_claim",
+    "ent_dept_budget", "ent_employee", "ent_customer", "ent_payment_received",
+    "ent_procurement_payment", "ent_sales_contract", "ent_channel_partner",
+    "ent_access_grant",
+})
 
 
 SUBJECTS: dict[str, SubjectSpec] = {
@@ -109,8 +123,12 @@ SUBJECTS: dict[str, SubjectSpec] = {
             "claim_count": _m("claim_count", "报销单数", "count", "申请日期", "count", "ent_expense_claim"),
             "paid_amount": _m("paid_amount", "已支付金额", "cent", "申请日期", "sum", "ent_expense_claim",
                               derived=True, expr="SUM(CASE WHEN \"付款日期\" <> '' THEN \"金额\" END)"),
+            "line_amount": _m("line_amount", "报销明细金额", "cent", "日期", "sum", "ent_expense_line", column="金额"),
+            "line_qty": _m("line_qty", "报销明细数量", "count", "日期", "sum", "ent_expense_line", column="数量"),
+            "category_daily_limit": _m("category_daily_limit", "类目单日上限(均值)", "cent", None, "avg",
+                                       "ent_expense_category", column="单日上限", time_kind="none"),
         },
-        dimensions={"department": "部门编号", "category": "费用类别编号", "status": "状态"},
+        dimensions={"department": "部门编号", "category": "费用类别编号", "status": "状态", "item": "项目"},
     ),
     "hr_attendance": SubjectSpec(
         id="hr_attendance", name="人力考勤", grain="考勤记录",
@@ -132,8 +150,12 @@ SUBJECTS: dict[str, SubjectSpec] = {
             "test_pass": _m("test_pass", "测试通过数", "count", "执行日期", "count", "ent_test_execution",
                             derived=True, expr="COUNT(CASE WHEN \"结果\" = '通过' THEN 1 END)"),
             "avg_duration_minutes": _m("avg_duration_minutes", "平均执行耗时", "minute", "执行日期", "avg", "ent_test_execution", column="耗时分钟"),
+            "case_count": _m("case_count", "用例数", "count", None, "count", "ent_test_case", time_kind="none"),
+            "regression_pass_rate": _m("regression_pass_rate", "回归通过率(均值)", "ratio", "日期", "avg", "ent_regression", column="通过率"),
+            "regression_coverage": _m("regression_coverage", "回归覆盖率(均值)", "ratio", "日期", "avg", "ent_regression", column="覆盖率"),
         },
-        dimensions={"project": "项目编号", "severity": "严重度", "status": "状态", "result": "结果"},
+        dimensions={"project": "项目编号", "severity": "严重度", "status": "状态", "result": "结果",
+                     "module": "模块", "version": "版本"},
     ),
     "security": SubjectSpec(
         id="security", name="信息安全", grain="漏洞/事件/授权",
@@ -144,8 +166,13 @@ SUBJECTS: dict[str, SubjectSpec] = {
             "incident_count": _m("incident_count", "安全事件数", "count", "发现日期", "count", "ent_security_incident"),
             "admin_grant_count": _m("admin_grant_count", "管理员授权数", "count", "授权日期", "count", "ent_access_grant",
                                     derived=True, expr="COUNT(CASE WHEN \"角色\" LIKE '%管理员%' THEN 1 END)"),
+            "asset_count": _m("asset_count", "信息资产数", "count", None, "count", "ent_info_asset", time_kind="none"),
+            "audit_ops": _m("audit_ops", "审计操作数", "count", "时间戳", "count", "ent_audit_log"),
+            "audit_failed": _m("audit_failed", "审计失败数", "count", "时间戳", "count", "ent_audit_log",
+                               derived=True, expr="COUNT(CASE WHEN \"结果\" = '失败' THEN 1 END)"),
         },
-        dimensions={"severity": "严重度", "status": "状态", "system": "系统"},
+        dimensions={"severity": "严重度", "status": "状态", "system": "系统",
+                     "asset_type": "资产类型", "action": "操作"},
     ),
     "recruitment": SubjectSpec(
         id="recruitment", name="招聘", grain="招聘需求",
@@ -155,6 +182,140 @@ SUBJECTS: dict[str, SubjectSpec] = {
             "req_count": _m("req_count", "需求数", "count", "发布日期", "count", "ent_requisition"),
         },
         dimensions={"department": "部门编号", "channel": "招聘渠道", "status": "状态"},
+    ),
+    # —— P4-B：补齐到 16 主题 ————————————————————————————————
+    "customer": SubjectSpec(
+        id="customer", name="客户与线索", grain="客户/线索/拜访/成功",
+        metrics={
+            "customer_count": _m("customer_count", "客户数", "count", None, "count", "ent_customer", time_kind="none"),
+            "total_contribution": _m("total_contribution", "年贡献额合计", "cent", None, "sum", "ent_customer", column="年贡献额", time_kind="none"),
+            "lead_count": _m("lead_count", "线索数", "count", "创建日期", "count", "ent_lead"),
+            "visit_count": _m("visit_count", "拜访次数", "count", "日期", "count", "ent_customer_visit"),
+            "avg_nps": _m("avg_nps", "NPS 均值", "score", "期间", "avg", "ent_customer_success", column="NPS", time_kind="month"),
+        },
+        dimensions={"region": "区域", "industry": "行业", "source": "线索来源",
+                     "status": "状态", "visit_type": "拜访类型", "partner_type": "渠道类型"},
+    ),
+    "opportunity_quote": SubjectSpec(
+        id="opportunity_quote", name="商机与报价", grain="商机/报价单",
+        metrics={
+            "opportunity_amount": _m("opportunity_amount", "商机金额", "cent", "创建日期", "sum", "ent_opportunity", column="金额"),
+            "opportunity_count": _m("opportunity_count", "商机数", "count", "创建日期", "count", "ent_opportunity"),
+            "weighted_amount": _m("weighted_amount", "加权商机额", "cent", "创建日期", "sum", "ent_opportunity",
+                                  derived=True, expr="SUM(\"金额\" * \"赢单概率\")"),
+            "quote_amount": _m("quote_amount", "报价金额", "cent", "日期", "sum", "ent_quotation", column="金额"),
+            "avg_discount": _m("avg_discount", "平均折扣率", "ratio", "日期", "avg", "ent_quotation", column="折扣率"),
+        },
+        dimensions={"stage": "阶段", "customer": "客户编号", "status": "状态"},
+    ),
+    "order_contract": SubjectSpec(
+        id="order_contract", name="订单与合同", grain="订单/合同/产品",
+        metrics={
+            "order_amount": _m("order_amount", "订单金额", "cent", "下单日期", "sum", "ent_sales_order", column="金额"),
+            "order_count": _m("order_count", "订单数", "count", "下单日期", "count", "ent_sales_order"),
+            "order_qty": _m("order_qty", "订单数量", "count", "下单日期", "sum", "ent_sales_order", column="数量"),
+            "contract_amount": _m("contract_amount", "合同金额", "cent", "签署日期", "sum", "ent_sales_contract", column="金额"),
+            "contract_count": _m("contract_count", "合同数", "count", "签署日期", "count", "ent_sales_contract"),
+            "product_avg_price": _m("product_avg_price", "产品均价", "cent", None, "avg", "ent_product", column="售价", time_kind="none"),
+            "product_avg_cost": _m("product_avg_cost", "产品平均成本", "cent", None, "avg", "ent_product", column="成本", time_kind="none"),
+        },
+        dimensions={"customer": "客户编号", "product": "产品编号", "status": "状态"},
+    ),
+    "budget_payment": SubjectSpec(
+        id="budget_payment", name="预算与付款", grain="预算/付款/备用金/资产",
+        metrics={
+            "budget_amount": _m("budget_amount", "预算金额", "cent", "年份", "sum", "ent_dept_budget", column="预算金额", time_kind="year"),
+            "budget_used": _m("budget_used", "已用预算", "cent", "年份", "sum", "ent_dept_budget", column="已用金额", time_kind="year"),
+            "budget_remaining": _m("budget_remaining", "剩余预算", "cent", "年份", "sum", "ent_dept_budget", column="剩余金额", time_kind="year"),
+            "payment_amount": _m("payment_amount", "采购付款金额", "cent", "付款日期", "sum", "ent_procurement_payment", column="金额"),
+            "payment_count": _m("payment_count", "付款笔数", "count", "付款日期", "count", "ent_procurement_payment"),
+            "petty_cash_amount": _m("petty_cash_amount", "备用金金额", "cent", "日期", "sum", "ent_petty_cash", column="金额"),
+            "asset_cost": _m("asset_cost", "资产购置成本", "cent", "购置日期", "sum", "ent_fixed_asset", column="购置成本"),
+            "asset_net_value": _m("asset_net_value", "资产净值", "cent", "购置日期", "sum", "ent_fixed_asset", column="净值"),
+        },
+        dimensions={"department": "部门编号", "supplier": "供应商编号", "status": "状态", "category": "资产类别"},
+    ),
+    "invoice_recon": SubjectSpec(
+        id="invoice_recon", name="发票与对账", grain="发票/对账行（仅展示，不作权威对账）",
+        metrics={
+            "invoice_amount": _m("invoice_amount", "发票金额", "cent", "开票日期", "sum", "ent_invoice", column="金额"),
+            "invoice_count": _m("invoice_count", "发票张数", "count", "开票日期", "count", "ent_invoice"),
+            "avg_tax_rate": _m("avg_tax_rate", "平均税率", "ratio", "开票日期", "avg", "ent_invoice", column="税率"),
+            "recon_debit": _m("recon_debit", "借方合计", "cent", "期间", "sum", "ent_fin_recon", column="借方", time_kind="month"),
+            "recon_credit": _m("recon_credit", "贷方合计", "cent", "期间", "sum", "ent_fin_recon", column="贷方", time_kind="month"),
+            "recon_diff": _m("recon_diff", "对账差异合计", "cent", "期间", "sum", "ent_fin_recon", column="差异", time_kind="month"),
+        },
+        dimensions={"invoice_type": "发票类型", "status": "状态", "account": "会计科目"},
+    ),
+    "rd_project": SubjectSpec(
+        id="rd_project", name="研发项目", grain="项目/迭代/需求/提交/债务",
+        metrics={
+            "project_budget": _m("project_budget", "项目预算", "cent", "开始日期", "sum", "ent_rd_project", column="项目预算"),
+            "project_count": _m("project_count", "项目数", "count", "开始日期", "count", "ent_rd_project"),
+            "sprint_velocity": _m("sprint_velocity", "迭代速率(均值)", "score", "开始日期", "avg", "ent_sprint", column="速率"),
+            "requirement_count": _m("requirement_count", "需求数", "count", "创建日期", "count", "ent_requirement"),
+            "commit_count": _m("commit_count", "代码提交数", "count", "提交时间", "count", "ent_code_commit"),
+            "changed_lines": _m("changed_lines", "新增行数", "count", "提交时间", "sum", "ent_code_commit", column="新增行数"),
+            "deleted_lines": _m("deleted_lines", "删除行数", "count", "提交时间", "sum", "ent_code_commit", column="删除行数"),
+            "tech_debt_days": _m("tech_debt_days", "技术债务工作量", "day", None, "sum", "ent_tech_debt", column="工作量人天", time_kind="none"),
+        },
+        dimensions={"project": "项目编号", "status": "状态", "priority": "优先级",
+                     "owner": "负责人编号", "severity": "严重度"},
+    ),
+    "compliance_supplier": SubjectSpec(
+        id="compliance_supplier", name="合规与供应商", grain="供应商/评分/风险/检查/知产",
+        metrics={
+            "supplier_count": _m("supplier_count", "供应商数", "count", None, "count", "ent_supplier", time_kind="none"),
+            "high_risk_suppliers": _m("high_risk_suppliers", "高风险供应商数", "count", None, "count", "ent_supplier",
+                                      derived=True, expr="COUNT(CASE WHEN \"风险等级\" = '高' THEN 1 END)", time_kind="none"),
+            "supplier_avg_score": _m("supplier_avg_score", "供应商总分(均值)", "score", "期间", "avg", "ent_supplier_score", column="总分", time_kind="month"),
+            "risk_count": _m("risk_count", "风险事件数", "count", "发现日期", "count", "ent_risk_event"),
+            "compliance_checks": _m("compliance_checks", "合规检查次数", "count", "日期", "count", "ent_compliance_check"),
+            "ip_count": _m("ip_count", "知识产权件数", "count", "申请日期", "count", "ent_ip_asset"),
+        },
+        dimensions={"risk_level": "风险等级", "supplier": "供应商编号", "status": "状态",
+                     "check_type": "检查类型", "ip_type": "类型"},
+    ),
+    "admin_office": SubjectSpec(
+        id="admin_office", name="行政办公", grain="会议室/用品/访客/用印/快递/会议",
+        metrics={
+            "room_bookings": _m("room_bookings", "会议室预订数", "count", "日期", "count", "ent_room_booking"),
+            "supply_qty": _m("supply_qty", "办公用品申领量", "count", "日期", "sum", "ent_office_supply", column="数量"),
+            "visitor_count": _m("visitor_count", "访客数", "count", "日期", "count", "ent_visitor"),
+            "seal_uses": _m("seal_uses", "用印次数", "count", "日期", "count", "ent_seal_use"),
+            "courier_count": _m("courier_count", "快递单量", "count", "日期", "count", "ent_courier"),
+            "meeting_count": _m("meeting_count", "会议次数", "count", "日期", "count", "ent_meeting"),
+            "decision_due_count": _m("decision_due_count", "决策事项数(按截止)", "count", "截止日期", "count", "ent_decision"),
+        },
+        dimensions={"room": "会议室", "status": "状态", "seal_type": "印章类型",
+                     "courier_type": "类型", "meeting_type": "会议类型"},
+    ),
+    "training": SubjectSpec(
+        id="training", name="培训", grain="培训记录/课程",
+        metrics={
+            "training_records": _m("training_records", "培训人次", "count", "日期", "count", "ent_training_record"),
+            "training_hours": _m("training_hours", "培训学时", "hour", "日期", "sum", "ent_training_record", column="学时"),
+            "avg_score": _m("avg_score", "平均成绩", "score", "日期", "avg", "ent_training_record", column="成绩"),
+            "course_count": _m("course_count", "课程数", "count", None, "count", "ent_training_course", time_kind="none"),
+            "course_hours": _m("course_hours", "课程总课时", "hour", None, "sum", "ent_training_course", column="课时", time_kind="none"),
+        },
+        dimensions={"course": "课程编号", "status": "状态", "employee": "员工编号", "category": "课程类别"},
+    ),
+    "org_hr": SubjectSpec(
+        id="org_hr", name="组织人事", grain="员工/薪酬/请假/绩效/入职/部门",
+        metrics={
+            "employee_count": _m("employee_count", "员工数", "count", None, "count", "ent_employee", time_kind="none"),
+            "payroll_net": _m("payroll_net", "实发工资", "cent", "发放周期", "sum", "ent_payroll", column="实发工资", time_kind="month"),
+            "payroll_gross": _m("payroll_gross", "基本工资", "cent", "发放周期", "sum", "ent_payroll", column="基本工资", time_kind="month"),
+            "leave_days": _m("leave_days", "请假天数", "day", "开始日期", "sum", "ent_leave", column="天数"),
+            "leave_count": _m("leave_count", "请假单数", "count", "开始日期", "count", "ent_leave"),
+            "avg_perf_score": _m("avg_perf_score", "平均绩效得分", "score", None, "avg", "ent_performance", column="得分", time_kind="none"),
+            "dept_headcount": _m("dept_headcount", "编制人数", "count", None, "sum", "ent_dept_dim", column="编制人数", time_kind="none"),
+            "dept_budget": _m("dept_budget", "部门年度预算", "cent", None, "sum", "ent_dept_dim", column="年度预算", time_kind="none"),
+            "onboarding_count": _m("onboarding_count", "入职赋能人数", "count", "入职日期", "count", "ent_onboarding"),
+        },
+        dimensions={"department": "部门编号", "job_level": "职级代码", "status": "状态",
+                     "employ_status": "在职状态", "leave_type": "请假类型", "rating": "评级"},
     ),
 }
 
@@ -219,6 +380,41 @@ def load_csv_dir(csv_dir: "Path | str", db_path: "Path | str | None" = None) -> 
 # ---------------------------------------------------------------------------
 
 
+def _resolve_source_db(db_path: "Path | str | None", csv_dir: "Path | str | None") -> Path:
+    if db_path is not None:
+        return Path(db_path)
+    data_dir = Path(csv_dir) if csv_dir else Path(__file__).resolve().parents[3] / "assets" / "enterprise-demo" / "data"
+    db = data_dir / "enterprise-demo.sqlite"
+    if not db.is_file():
+        db = load_csv_dir(data_dir, db)
+    return db
+
+
+def _source_columns(db: Path, table: str) -> tuple[str, ...]:
+    """来源表列（运行时校验）：表/列名均来自代码常量，PRAGMA 只做存在性验证。"""
+    conn = sqlite3.connect(str(db))
+    try:
+        rows = conn.execute(f'PRAGMA table_info("{table}")').fetchall()
+    finally:
+        conn.close()
+    if not rows:
+        raise EnterpriseQueryError("SOURCE_MISSING", f"来源表 {table} 未生成/缺失")
+    return tuple(r[1] for r in rows)
+
+
+def _time_clause(time_field: "str | None", time_kind: str, start: str, end: str):
+    """时间过滤（参数化）：date 严格左闭右开；month/year 按触达整期计入；none 不过滤。"""
+    if time_kind == "none" or time_field is None:
+        return "1=1", []
+    if time_kind == "month":
+        last = (_dt.date.fromisoformat(end) - _dt.timedelta(days=1)).strftime("%Y-%m")
+        return f'"{time_field}" >= ? AND "{time_field}" <= ?', [start[:7], last]
+    if time_kind == "year":
+        last = (_dt.date.fromisoformat(end) - _dt.timedelta(days=1)).strftime("%Y")
+        return f'"{time_field}" >= ? AND "{time_field}" <= ?', [int(start[:4]), int(last)]
+    return f'"{time_field}" >= ? AND "{time_field}" < ?', [start, end]
+
+
 def _agg_sql(m: MetricSpec) -> str:
     if m.derived:
         assert m.expr  # 白名单常量
@@ -267,7 +463,8 @@ def query(
             "UNSUPPORTED_COMBINATION", "跨表指标组合不受支持，请按主题内单一来源表分次查询"
         )
     table = next(iter(tables))
-    cols = TABLE_COLUMNS[table]
+    source_db = _resolve_source_db(db_path, csv_dir)
+    cols = _source_columns(source_db, table)
 
     group_by = list(group_by or [])
     if len(set(group_by)) != len(group_by):
@@ -301,16 +498,18 @@ def query(
         raise EnterpriseQueryError("INVALID_INPUT", f"as_of 必须 YYYY-MM-DD: {as_of!r}")
 
     time_field = mspecs[0].time_field
-    if any(m.time_field != time_field for m in mspecs):
-        raise EnterpriseQueryError("UNSUPPORTED_COMBINATION", "指标时间字段不一致，需分次查询")
-    if time_field not in cols:
+    time_kind = mspecs[0].time_kind
+    if any((m.time_field, m.time_kind) != (time_field, time_kind) for m in mspecs):
+        raise EnterpriseQueryError("UNSUPPORTED_COMBINATION", "指标时间字段/粒度不一致，需分次查询")
+    if time_field is not None and time_field not in cols:
         raise EnterpriseQueryError("UNSUPPORTED_COMBINATION", f"时间字段 {time_field} 不在来源表")
 
+    where_sql, where_params = _time_clause(time_field, time_kind, start, end)
     select_dims = ", ".join(f'"{c}" AS "{d}"' for d, c in dim_cols)
     select_aggs = ", ".join(f"{_agg_sql(m)} AS \"{m.id}\"" for m in mspecs)
     select = (select_dims + ", " if select_dims else "") + select_aggs
-    sql = f'SELECT {select} FROM "{table}" WHERE "{time_field}" >= ? AND "{time_field}" < ?'
-    params: list[Any] = [start, end]
+    sql = f'SELECT {select} FROM "{table}" WHERE {where_sql}'
+    params: list[Any] = list(where_params)
     if dim_cols:
         sql += " GROUP BY " + ", ".join(f'"{c}"' for _, c in dim_cols)
         first_metric = mspecs[0]
@@ -318,25 +517,10 @@ def query(
     sql += " LIMIT ?"
     params.append(lim)
 
-    source_db = Path(db_path) if db_path else None
-    if source_db is None:
-        data_dir = Path(csv_dir) if csv_dir else Path(__file__).resolve().parents[3] / "assets" / "enterprise-demo" / "data"
-        source_db = data_dir / "enterprise-demo.sqlite"
-        if not source_db.is_file():
-            source_db = load_csv_dir(data_dir, source_db)
-
     conn = sqlite3.connect(str(source_db))
     try:
-        exists = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)
-        ).fetchone()
-        if exists is None:
-            raise EnterpriseQueryError(
-                "SOURCE_MISSING", f"来源表 {table} 未生成/缺失（请先生成演示数据集）"
-            )
         matched = conn.execute(
-            f'SELECT COUNT(*) FROM "{table}" WHERE "{time_field}" >= ? AND "{time_field}" < ?',
-            (start, end),
+            f'SELECT COUNT(*) FROM "{table}" WHERE {where_sql}', where_params
         ).fetchone()[0]
         rows_raw = conn.execute(sql, params).fetchall() if matched else []
     finally:
@@ -366,9 +550,19 @@ def query(
             else:
                 totals[m.id] = sum(vals) if vals else 0
 
-    limitations = [
-        f"期间按 {TZ_NAME} 左闭右开 [{start}, {end})；时间字段 {time_field} 为空的记录不计入",
-    ]
+    limitations = []
+    if time_kind == "none":
+        limitations.append("快照指标不按期间过滤（该表无事件时间字段）")
+    elif time_kind in ("month", "year"):
+        limitations.append(
+            f"标签粒度（{time_kind}）按触达整{ '月' if time_kind == 'month' else '年' }计入"
+        )
+    else:
+        limitations.append(
+            f"期间按 {TZ_NAME} 左闭右开 [{start}, {end})；时间字段 {time_field} 为空的记录不计入"
+        )
+    if table in NON_AUTHORITATIVE_TABLES:
+        limitations.append("来源表按 P0 判定不可作权威对账来源（仅展示/质量）")
     if as_of is not None:
         limitations.append("ent_* 数据无口径版本链，as_of 仅作记录不参与解析")
     if not rows:

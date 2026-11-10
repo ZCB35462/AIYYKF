@@ -254,7 +254,7 @@ def test_units_are_consistent_with_spec(db: Path) -> None:
     assert out2["unit"] == {"recruit_cost": "cent", "open_positions": "count"}
     for sid, s in SUBJECTS.items():
         for m in s.metrics.values():
-            assert m.unit in ("cent", "count", "hour", "minute"), (sid, m.id)
+            assert m.unit in ("cent", "count", "hour", "minute", "day", "score", "ratio"), (sid, m.id)
 
 
 def test_result_carries_run_id_period_source(db: Path) -> None:
@@ -299,3 +299,149 @@ def test_real_demo_csvs_match_oracle_without_double_conversion(tmp_path: Path) -
     assert sum(r["received_amount"] for r in out["rows"]) == total
     assert {r["customer"]: r["received_amount"] for r in out["rows"]} == by_cust
     assert out["totals"]["received_amount"] > 1000000  # 量级是分（不是元）
+
+
+# ---------------------------------------------------------------------------
+# P4-B：10 个新主题 —— 每主题独立 oracle（干净 CSV 直接求和）
+# ---------------------------------------------------------------------------
+
+from aiyykf.data.enterprise_import import SLUGS  # noqa: E402
+
+
+def _csv_rows(table: str) -> list[dict]:
+    """读干净 CSV（cents）——与 SQL 完全独立的 Python 求和数据源。"""
+    name = next(k for k, v in SLUGS.items() if v == table)
+    with open(DEMO_DIR / f"{name}.csv", encoding="utf-8-sig", newline="") as fh:
+        return list(csv.DictReader(fh))
+
+
+def _oracle_sum(table: str, col: str, period: dict, *, time_col: str | None, time_kind: str, pred=None) -> int:
+    """独立 oracle：Python csv 求和（分）。时间规则独立实现。"""
+    rows = _csv_rows(table)
+    total = 0
+    n = 0
+    for r in rows:
+        if time_col and time_kind != "none":
+            v = (r.get(time_col) or "").strip()
+            if not v:
+                continue
+            if time_kind == "date":
+                if not (period["start"] <= v[:10] < period["end"]):
+                    continue
+            elif time_kind == "month":
+                import datetime as _d
+
+                last = (_d.date.fromisoformat(period["end"]) - _d.timedelta(days=1)).strftime("%Y-%m")
+                if not (period["start"][:7] <= v[:7] <= last):
+                    continue
+            elif time_kind == "year":
+                import datetime as _d
+
+                last = (_d.date.fromisoformat(period["end"]) - _d.timedelta(days=1)).strftime("%Y")
+                if not (period["start"][:4] <= v[:4] <= last):
+                    continue
+        if pred is not None and not pred(r):
+            continue
+        n += 1
+        if col:
+            total += int(round(float(r[col])))
+    return total if col else n
+
+
+def _assert_subject_oracle(subject: str, metric: str, period: dict, *, group: str, pred=None) -> None:
+    """每新主题 1 条 oracle：totals == CSV 求和；分组之和 == 总计；未知指标拒绝。"""
+    if not (DEMO_DIR / "manifest.json").is_file():
+        pytest.skip("演示数据集未生成（NOT RUN）")
+    spec = SUBJECTS[subject]
+    m = spec.metrics[metric]
+    table = m.table
+    db = load_csv_dir(DEMO_DIR, None)  # 按需生成/复用 enterprise-demo.sqlite
+    out = query(subject, [metric], period, group_by=[group], csv_dir=DEMO_DIR)
+    expected = _oracle_sum(
+        table, m.column or "", period,
+        time_col=m.time_field, time_kind=m.time_kind, pred=pred,
+    )
+    if m.agg == "count" and not m.column:
+        expected = _oracle_sum(table, "", period, time_col=m.time_field, time_kind=m.time_kind, pred=pred)
+    assert out["totals"][metric] == expected, (subject, metric, out["totals"][metric], expected)
+    assert sum(r[metric] for r in out["rows"]) == expected  # 分组 = 总计
+    # 未知指标拒绝
+    with pytest.raises(EnterpriseQueryError) as e:
+        query(subject, [metric + "_nope"], period, db_path=db)
+    assert e.value.code == "UNKNOWN_METRIC"
+
+
+def test_new_subject_customer_oracle() -> None:
+    _assert_subject_oracle("customer", "lead_count", {"start": "2026-01-01", "end": "2026-07-01"}, group="source")
+
+
+def test_new_subject_opportunity_quote_oracle() -> None:
+    _assert_subject_oracle("opportunity_quote", "opportunity_amount", {"start": "2026-01-01", "end": "2026-07-01"}, group="stage")
+
+
+def test_new_subject_order_contract_oracle() -> None:
+    _assert_subject_oracle("order_contract", "order_amount", {"start": "2026-01-01", "end": "2026-07-01"}, group="status")
+
+
+def test_new_subject_budget_payment_oracle() -> None:
+    _assert_subject_oracle("budget_payment", "payment_amount", {"start": "2026-01-01", "end": "2026-07-01"}, group="department")
+
+
+def test_new_subject_invoice_recon_oracle() -> None:
+    _assert_subject_oracle("invoice_recon", "invoice_amount", {"start": "2026-01-01", "end": "2026-07-01"}, group="status")
+
+
+def test_new_subject_rd_project_oracle() -> None:
+    _assert_subject_oracle("rd_project", "requirement_count", {"start": "2026-01-01", "end": "2026-07-01"}, group="priority")
+
+
+def test_new_subject_compliance_supplier_oracle() -> None:
+    _assert_subject_oracle("compliance_supplier", "risk_count", {"start": "2026-01-01", "end": "2026-07-01"}, group="risk_level")
+
+
+def test_new_subject_admin_office_oracle() -> None:
+    _assert_subject_oracle("admin_office", "room_bookings", {"start": "2026-01-01", "end": "2026-07-01"}, group="room")
+
+
+def test_new_subject_training_oracle() -> None:
+    _assert_subject_oracle("training", "training_records", {"start": "2026-01-01", "end": "2026-07-01"}, group="course")
+
+
+def test_new_subject_org_hr_oracle() -> None:
+    _assert_subject_oracle("org_hr", "leave_count", {"start": "2026-01-01", "end": "2026-07-01"}, group="leave_type")
+
+
+def test_month_and_year_and_snapshot_time_kinds() -> None:
+    if not (DEMO_DIR / "manifest.json").is_file():
+        pytest.skip("演示数据集未生成（NOT RUN）")
+    period = {"start": "2026-01-01", "end": "2026-07-01"}
+    # month 标签粒度：薪酬（触达整月计入）
+    payroll = query("org_hr", ["payroll_net"], period, csv_dir=DEMO_DIR)
+    exp_pay = _oracle_sum("ent_payroll", "实发工资", period, time_col="发放周期", time_kind="month")
+    assert payroll["totals"]["payroll_net"] == exp_pay
+    # year 标签粒度：预算
+    budget = query("budget_payment", ["budget_amount"], period, csv_dir=DEMO_DIR)
+    exp_bud = _oracle_sum("ent_dept_budget", "预算金额", period, time_col="年份", time_kind="year")
+    assert budget["totals"]["budget_amount"] == exp_bud
+    # 快照指标：客户数不按期间过滤（如实标注）
+    snap = query("customer", ["customer_count"], period, csv_dir=DEMO_DIR)
+    assert snap["totals"]["customer_count"] == len(_csv_rows("ent_customer"))
+    assert any("快照" in x for x in snap["limitations"])
+
+
+def test_new_subjects_no_zero_fill_on_empty_window() -> None:
+    if not (DEMO_DIR / "manifest.json").is_file():
+        pytest.skip("演示数据集未生成（NOT RUN）")
+    empty = {"start": "2031-01-01", "end": "2031-02-01"}
+    for subject, metric in [("customer", "lead_count"), ("training", "training_hours"),
+                            ("admin_office", "visitor_count"), ("org_hr", "leave_days")]:
+        out = query(subject, [metric], empty, csv_dir=DEMO_DIR)
+        assert out["status"] == "no_data", subject
+        assert out["totals"][metric] is None, subject  # 不补 0
+
+
+def test_authoritative_caveat_surfaces_for_non_authoritative_tables() -> None:
+    if not (DEMO_DIR / "manifest.json").is_file():
+        pytest.skip("演示数据集未生成（NOT RUN）")
+    out = query("invoice_recon", ["recon_diff"], {"start": "2026-01-01", "end": "2026-02-01"}, csv_dir=DEMO_DIR)
+    assert any("不可作权威对账来源" in x for x in out["limitations"])
