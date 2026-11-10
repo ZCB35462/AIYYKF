@@ -1,0 +1,45 @@
+{
+  "suite_id": "rag-dev-v1",
+  "suite_hash": "afe24e45c19a51ef017fc588c3d5fb3bb0f752753aa958a6dcbc2be7a4f22dfa",
+  "candidate_hash": "real:deepseek-flash",
+  "profile": "real",
+  "path": "direct",
+  "execution_kind": "real",
+  "model": "deepseek-flash",
+  "base_url": "https://api.deepseek.com",
+  "provenance_counts": {
+    "retrieval": 1
+  },
+  "policy_gate": "citation-level (pass = 期望文档被引用；正文内容不评分)",
+  "n_total": 1,
+  "n_pass": 1,
+  "n_fail": 0,
+  "n_refused": 0,
+  "n_skip": 0,
+  "n_error": 0,
+  "n_run": 1,
+  "score": 1.0,
+  "all_rejected": false,
+  "can_claim_high_score": true,
+  "score_claimed": true,
+  "catalog": {
+    "file": "metrics-v1.yaml",
+    "sha256": "0f1adf718a3e0d3c"
+  },
+  "by_concept": {
+    "制度引用": {
+      "total": 1,
+      "pass": 1
+    }
+  },
+  "results": [
+    {
+      "case_id": "rag-dev-017",
+      "status": "pass",
+      "detail": null,
+      "provenance": "retrieval"
+    }
+  ],
+  "suite": "rag",
+  "embedding_profile": "openai-compatible/bge-m3"
+}

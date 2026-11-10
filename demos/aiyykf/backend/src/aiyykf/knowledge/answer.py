@@ -68,9 +68,16 @@ _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
 #      （最多几次）diverge from declarative text（不超过 3 次), but the topical
 #      term still repeats (rag-dev-023: 补卡×5), while out-of-scope artifacts
 #      match at most once (食堂菜单: 是什×1, now stopped anyway).
+#   4. (recalibrated 2026-11-10, rag-dev-017) ≥1 distinct matched bigram on the
+#      best hit —— 口语化问句的实义词往往只有一个（「漏卡」对正文「漏打卡/
+#      补卡」的口语简称），其余大段是对话脚手架（才想/想起/起来/还能/能补/
+#      补吗），会把 coverage 分母稀释到 0.14 而误拒域内问题。与语料零共享
+#      的问题（食堂菜单/天气/电影：0 命中）仍被 1–3 拒答；rag 保留集/拒答题
+#      不走本门禁（拒答由个人事实/写操作等独立路由负责，见 eval_suites）。
 _RELEVANCE_FLOOR = 0.3
 _MIN_MATCHED_GRAMS = 2
 _TOPICAL_MIN_REPEATS = 3
+_BEST_HIT_MIN_MATCHED = 1
 
 #: 每份制度最多进几块引用（T17/A16）。见 answer_policy_question 里的实测说明。
 _MAX_CHUNKS_PER_DOC = 2
@@ -601,12 +608,17 @@ def answer_policy_question(
                 max(text.count(g) for g in matched),
             )
 
+        relevance = [_hit_relevance(h.text) for h in hits]
         passes = any(
             cov >= _RELEVANCE_FLOOR
             or matched >= _MIN_MATCHED_GRAMS
             or repeat >= _TOPICAL_MIN_REPEATS
-            for cov, matched, repeat in (_hit_relevance(h.text) for h in hits)
+            for cov, matched, repeat in relevance
         )
+        # 规则 4：最佳命中至少共享一个实义大段 —— 域内口语化问句的最低门槛
+        best_hit_matched = relevance[0][1] if relevance else 0
+        if not passes and best_hit_matched >= _BEST_HIT_MIN_MATCHED:
+            passes = True
         if not passes:
             # T55: 弱命中也要说清「检索到了但不够相关」——
             # **这和「压根没检索到」是两种问题**：
