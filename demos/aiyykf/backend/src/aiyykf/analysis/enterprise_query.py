@@ -392,16 +392,12 @@ def _resolve_source_db(db_path: "Path | str | None", csv_dir: "Path | str | None
     if csv_dir:
         data_dir = Path(csv_dir)
     else:
-        # H1-A：默认企业演示库目录按布局探测 —— 容器布局（/app/src + /app/assets，
-        # parents[3]=/app）与源码检出布局（backend/src + demos/aiyykf/assets，
-        # parents[3]=backend、parents[4]=demos/aiyykf）根不同，取存在的那个；
-        # 都不存在时回落原路径，由调用方显式失败（SOURCE_MISSING），不造数据。
-        _here = Path(__file__).resolve()
-        _candidates = [
-            _here.parents[3] / "assets" / "enterprise-demo" / "data",
-            _here.parents[4] / "assets" / "enterprise-demo" / "data",
-        ]
-        data_dir = next((c for c in _candidates if c.is_dir()), _candidates[0])
+        # H1-A：路径解析统一走 core.assets（T44 约束：任何模块不得自己写 parents[N]）。
+        # 容器布局（/app/assets）与源码检出布局（demos/aiyykf/assets）由解析器统一探测；
+        # 都不存在时解析器返回预期路径，由调用方显式失败（SOURCE_MISSING），不造数据。
+        from ..core.assets import resolve_asset_dir
+
+        data_dir = resolve_asset_dir("enterprise-demo", "data")
     db = data_dir / "enterprise-demo.sqlite"
     if not db.is_file():
         db = load_csv_dir(data_dir, db)
