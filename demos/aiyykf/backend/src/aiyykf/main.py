@@ -130,6 +130,10 @@ def create_app(
     app.include_router(build_runs_router(store, audit_log))
     app.include_router(build_analysis_router(store, audit_log))
     app.include_router(build_knowledge_router(store, audit_log))
+    # P4-D：统一企业助手入口（数据/知识双块应答，复用同一条鉴权链）
+    from .api.assistant import build_assistant_router
+
+    app.include_router(build_assistant_router(store, audit_log))
     # MCP 化问数（P1-7）：/mcp JSON-RPC，任意 MCP 客户端可调受控查询
     from .api.mcp import build_mcp_router
 
