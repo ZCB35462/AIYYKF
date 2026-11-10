@@ -127,6 +127,149 @@ export function decideChartType(
 }
 
 // ---------------------------------------------------------------------------
+// G1-A：饼/环图渲染器（纯函数）—— 接上 decideChartType 的 pie 规则。
+// 启用条件：decideChartType("pie") ok（无负值、无混合单位）；
+// 不满足时 resolveChartKind 回退柱图并给出原因（运行时不适用则回退并提示）。
+// ---------------------------------------------------------------------------
+
+export type ChartKind = "bar" | "line" | "table" | "pie";
+
+export interface PieSliceView {
+  name: string;
+  value: number | null;
+}
+
+export interface PieSeriesView {
+  name: string;
+  type: "pie";
+  radius: [string, string];
+  center: [string, string];
+  data: PieSliceView[];
+  label: {
+    show: boolean;
+    formatter: (p: { name: string; value: number }) => string;
+  };
+}
+
+export interface PieOptionView {
+  tooltip: {
+    trigger: "item";
+    formatter: (p: { name: string; value: number }) => string;
+  };
+  legend?: { data: string[]; top: number };
+  title?: {
+    text: string;
+    left: string;
+    top: string;
+    textAlign: string;
+    textStyle: { fontSize: number; fontWeight: string };
+  };
+  series: PieSeriesView[];
+}
+
+/**
+ * spec → ECharts 环形 pie option。单位换算与柱图一致（cent + display_unit=yuan
+ * → ÷100、¥ 展示）。饼图表达「一个度量在各类目间的占比」：取第一个系列，
+ * 类目即扇区名；缺失值留 null（不补 0）。centerTotal=true 时给中心总计文案。
+ */
+export function toEChartsPieOption(
+  spec: ChartSpec,
+  labels?: Record<string, string>,
+  centerTotal: boolean = false
+): PieOptionView {
+  const toYuan = spec.unit === "cent" && spec.display_unit === "yuan";
+  const factor = toYuan ? 1 / 100 : 1;
+  const fmt = (v: number) => (toYuan ? `¥${v.toFixed(2)}` : String(v));
+  const values = (spec.series[0]?.data ?? []).map((v) =>
+    typeof v === "number" ? Math.round(v * factor * 100) / 100 : null
+  );
+  const data: PieSliceView[] = spec.categories.map((c, i) => ({
+    name: labels?.[c] || c,
+    value: values[i] ?? null,
+  }));
+  const option: PieOptionView = {
+    tooltip: {
+      trigger: "item",
+      formatter: (p) => `${p.name}：${fmt(p.value)}`,
+    },
+    series: [
+      {
+        name: spec.series[0]?.name || "数值",
+        type: "pie",
+        radius: ["42%", "70%"],
+        center: ["50%", "52%"],
+        data,
+        label: {
+          show: true,
+          formatter: (p) => `${p.name} ${fmt(p.value)}`,
+        },
+      },
+    ],
+  };
+  if (centerTotal) {
+    const total = values.reduce<number>(
+      (acc, v) => (typeof v === "number" ? acc + v : acc),
+      0
+    );
+    option.title = {
+      text: `总计 ${fmt(Math.round(total * 100) / 100)}`,
+      left: "center",
+      top: "middle",
+      textAlign: "center",
+      textStyle: { fontSize: 13, fontWeight: "bold" },
+    };
+  }
+  return option;
+}
+
+export interface PieAvailability {
+  enabled: boolean;
+  reason: string;
+}
+
+/** 饼图启用条件（decideChartType 的 pie 规则）：无负值、无混合单位。 */
+export function pieAvailability(chart: {
+  unit?: string;
+  series: Array<{ unit?: string; data: Array<number | null> }>;
+}): PieAvailability {
+  const decision = decideChartType(
+    "pie",
+    chart.series.map((s) => ({ unit: s.unit ?? chart.unit, data: s.data }))
+  );
+  return decision.ok
+    ? { enabled: true, reason: "" }
+    : { enabled: false, reason: decision.reason };
+}
+
+export type ChartKindResolution = {
+  kind: ChartKind;
+  fallback: boolean;
+  notice: string;
+};
+
+/** 请求的图表类型 → 实际可用类型；pie 不适用时回退柱图并给出提示。 */
+export function resolveChartKind(
+  requested: ChartKind,
+  chart: {
+    unit?: string;
+    series: Array<{ unit?: string; data: Array<number | null> }>;
+  }
+): ChartKindResolution {
+  if (requested !== "pie") {
+    return { kind: requested, fallback: false, notice: "" };
+  }
+  const availability = pieAvailability(chart);
+  if (availability.enabled) {
+    return { kind: "pie", fallback: false, notice: "" };
+  }
+  return {
+    kind: "bar",
+    fallback: true,
+    notice: "饼图不适用（" + availability.reason + "），已回退柱图。",
+  };
+}
+
+// ---------------------------------------------------------------------------
 // V03 / Review Focus #4：Top N 截断必须显式说明，不能让读者以为「其余为 0」。
 // ---------------------------------------------------------------------------
 

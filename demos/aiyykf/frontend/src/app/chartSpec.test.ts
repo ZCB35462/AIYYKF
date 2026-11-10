@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import type { ChartSpec } from "./contracts";
-import { applyTopN, decideChartType, toEChartsOption, workCardFor } from "./chartSpec";
+import {
+  applyTopN,
+  decideChartType,
+  pieAvailability,
+  resolveChartKind,
+  toEChartsOption,
+  toEChartsPieOption,
+  workCardFor,
+} from "./chartSpec";
+import { CHART_TYPE_WHITELIST, normalizeChartType } from "../features/personal/PreferencesPage";
 
 const SPEC: ChartSpec = {
   type: "bar",
@@ -181,5 +190,107 @@ describe("workCardFor", () => {
   it("未声明单位不构成混合单位，但明确标为 unknown", () => {
     const decision = decideChartType("bar", [{ data: [1] }, { data: [2] }]);
     expect(decision).toEqual({ ok: true, type: "bar", unit: "unknown" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// G1-A：饼/环图渲染器 —— option 结构/单位换算/启用条件/回退/偏好白名单
+// ---------------------------------------------------------------------------
+
+const PIE_SPEC: ChartSpec = {
+  type: "bar",
+  categories: ["华东", "华南", "华北"],
+  series: [{ name: "支付金额", data: [30000, 10000, 20000] }],
+  unit: "cent",
+  display_unit: "yuan",
+};
+
+describe("toEChartsPieOption", () => {
+  it("环形 pie 结构：类型/环形半径/扇区名（labels 映射）/数值", () => {
+    const opt = toEChartsPieOption(PIE_SPEC, { 华东: "华东大区" });
+    expect(opt.series).toHaveLength(1);
+    expect(opt.series[0].type).toBe("pie");
+    expect(opt.series[0].radius).toEqual(["42%", "70%"]);
+    expect(opt.series[0].data.map((d) => d.name)).toEqual(["华东大区", "华南", "华北"]);
+    expect(opt.series[0].data.map((d) => d.value)).toEqual([300, 100, 200]);
+  });
+
+  it("单位换算与 bar 一致：cent→yuan；非金额单位原值", () => {
+    const opt = toEChartsPieOption(PIE_SPEC);
+    expect(opt.tooltip.formatter({ name: "华东", value: 300 })).toContain("¥300.00");
+    const counts = toEChartsPieOption({ ...PIE_SPEC, unit: "count", display_unit: undefined });
+    expect(counts.series[0].data.map((d) => d.value)).toEqual([30000, 10000, 20000]);
+    expect(counts.tooltip.formatter({ name: "x", value: 3 })).toBe("x：3");
+  });
+
+  it("中心总计文案可选", () => {
+    expect(toEChartsPieOption(PIE_SPEC).title).toBeUndefined();
+    const opt = toEChartsPieOption(PIE_SPEC, undefined, true);
+    expect(opt.title?.text).toBe("总计 ¥600.00");
+  });
+
+  it("缺失值留 null，不补 0", () => {
+    const opt = toEChartsPieOption({
+      ...PIE_SPEC,
+      series: [{ name: "s", data: [30000, null, 20000] as unknown as number[] }],
+    });
+    expect(opt.series[0].data[1].value).toBeNull();
+  });
+});
+
+describe("饼图启用条件与运行时回退", () => {
+  const one = (data: Array<number | null>, unit?: string) => ({
+    unit,
+    series: [{ name: "s", data }],
+  });
+
+  it("负值禁用 + 原因；混合单位禁用 + 原因", () => {
+    const neg = pieAvailability(one([300, -50]));
+    expect(neg.enabled).toBe(false);
+    expect(neg.reason).toContain("负值");
+    const mixed = pieAvailability({
+      series: [
+        { unit: "cent", data: [1] },
+        { unit: "件", data: [2] },
+      ],
+    });
+    expect(mixed.enabled).toBe(false);
+    expect(mixed.reason).toContain("混合单位");
+  });
+
+  it("单系列正常 → 可用", () => {
+    expect(pieAvailability(one([300, 100]))).toEqual({ enabled: true, reason: "" });
+  });
+
+  it("请求 pie 不适用 → 回退柱图并提示；适用 → pie；其他类型不受影响", () => {
+    const bad = resolveChartKind("pie", one([300, -50]));
+    expect(bad.kind).toBe("bar");
+    expect(bad.fallback).toBe(true);
+    expect(bad.notice).toContain("已回退柱图");
+    expect(resolveChartKind("pie", one([300, 100]))).toEqual({
+      kind: "pie",
+      fallback: false,
+      notice: "",
+    });
+    expect(resolveChartKind("table", one([300, -50]))).toEqual({
+      kind: "table",
+      fallback: false,
+      notice: "",
+    });
+  });
+});
+
+describe("偏好 chart_type 白名单", () => {
+  it("白名单接受 pie（{bar,line,pie,table}）", () => {
+    expect([...CHART_TYPE_WHITELIST]).toEqual(["bar", "line", "pie", "table"]);
+    expect(normalizeChartType("pie")).toBe("pie");
+    expect(normalizeChartType("bar")).toBe("bar");
+    expect(normalizeChartType("table")).toBe("table");
+  });
+
+  it("非法值回退自动选择", () => {
+    expect(normalizeChartType("scatter")).toBe("");
+    expect(normalizeChartType(undefined)).toBe("");
+    expect(normalizeChartType("PIE")).toBe("");
   });
 });

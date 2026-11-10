@@ -435,6 +435,57 @@ def _agg_sql(m: MetricSpec) -> str:
     raise EnterpriseQueryError("UNKNOWN_METRIC", f"未知聚合: {m.agg}")
 
 
+def derive_chart_hint(
+    *,
+    group_by: "list[str]",
+    dim_columns: "dict[str, str]",
+    metrics: "list[MetricSpec]",
+    rows: "list[dict[str, Any]]",
+    totals: "dict[str, Any]",
+) -> dict[str, Any]:
+    """G1-B：前端选图元信息（纯函数，只描述形状，不改聚合口径/数值）。
+
+    规则：
+      * 无 group_by 且单指标 → kind=kpi（grain="single"，单值卡）；
+      * group_by 命中时间字段 → kind=trend —— 时间字段=metric.time_field
+        （month/year 标签粒度的时间字段同样算时间轴，见 MetricSpec.time_kind）；
+      * 其余 → kind=category（grain=分组维度，多指标无分组时 grain="metric"）。
+      * has_negative 取自数值（行值与合计任一为负即 True）；unit=首指标单位。
+    """
+    mspecs = list(metrics)
+    time_cols = {m.time_field for m in mspecs if m.time_field}
+    time_hit = any(dim_columns.get(d) in time_cols for d in group_by) or any(
+        d in ("month", "year") for d in group_by
+    )
+    time_kind = mspecs[0].time_kind if mspecs else "date"
+    if not group_by and len(mspecs) == 1:
+        kind = "kpi"
+        grain = "single"
+    elif time_hit:
+        kind = "trend"
+        grain = time_kind if time_kind in ("month", "year") else "date"
+    else:
+        kind = "category"
+        grain = "+".join(group_by) if group_by else "metric"
+    values: list[float] = []
+    metric_ids = [m.id for m in mspecs]
+    for row in rows:
+        for mid in metric_ids:
+            v = row.get(mid)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                values.append(float(v))
+    for mid in metric_ids:
+        v = totals.get(mid)
+        if isinstance(v, (int, float)) and not isinstance(v, bool):
+            values.append(float(v))
+    return {
+        "kind": kind,
+        "grain": grain,
+        "has_negative": any(v < 0 for v in values),
+        "unit": mspecs[0].unit if mspecs else "",
+    }
+
+
 def query(
     subject: str,
     metrics: list[str],
@@ -582,6 +633,14 @@ def query(
         "unit": {m.id: m.unit for m in mspecs},
         # P5-C：中文展示标签（新增字段，不破坏现有键）
         "labels": {m.id: m.label for m in mspecs},
+        # G1-B：选图元信息（新增键；kpi/trend/category + grain/has_negative/unit）
+        "chart_hint": derive_chart_hint(
+            group_by=group_by,
+            dim_columns=dict(dim_cols),
+            metrics=mspecs,
+            rows=rows,
+            totals=totals,
+        ),
         "subject_name": spec.name,
         "period": {"start": start, "end": end, "tz": TZ_NAME},
         "limitations": limitations,

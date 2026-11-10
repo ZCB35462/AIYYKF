@@ -1,6 +1,8 @@
 // 个人偏好：GET/POST/DELETE /api/preferences（personal 白名单键）。
 // 后端白名单 amount_display_unit ∈ {yuan, wan, cent}、chart_type ∈ {bar, line, table}、
 // default_filter_scope（任意授权范围字符串）；万元(wan)仅显示换算，不改变整数分事实。
+// G1-A：前端图表白名单扩到 {bar, line, pie, table}；饼图仅在数据无负值且单位
+// 一致时启用，运行时不适用自动回退柱图并提示（渲染侧见 app/chartSpec）。
 // POST/DELETE 需 X-CSRF-Token（useAuth().me.csrf_token）与 expected_revision。
 
 import { useCallback, useEffect, useState } from "react";
@@ -13,7 +15,18 @@ import {
 } from "./api";
 
 type UnitValue = "yuan" | "wan" | "cent";
-type ChartValue = "" | "bar" | "line" | "table";
+
+// G1-A：图表类型白名单（纯函数，单测覆盖）。
+export const CHART_TYPE_WHITELIST = ["bar", "line", "pie", "table"] as const;
+
+export type ChartValue = "" | "bar" | "line" | "pie" | "table";
+
+/** 白名单归一：pie 合法接受；非法/未知值 → ""（自动选择）。 */
+export function normalizeChartType(raw: string | undefined): ChartValue {
+  return (CHART_TYPE_WHITELIST as readonly string[]).includes(raw || "")
+    ? (raw as ChartValue)
+    : "";
+}
 type Msg = { kind: "ok" | "err"; text: string } | null;
 
 const REGION_OPTIONS = ["全部", "华东", "华南", "华北", "西部"];
@@ -23,6 +36,7 @@ const UNIT_LABEL: Record<string, string> = { yuan: "元", wan: "万元", cent: "
 const CHART_LABEL: Record<string, string> = {
   bar: "柱图",
   line: "折线图",
+  pie: "饼图",
   table: "表格",
 };
 
@@ -60,7 +74,7 @@ function decodeScope(raw: string | undefined): {
 }
 
 function chartOf(raw: string | undefined): ChartValue {
-  return raw === "bar" || raw === "line" || raw === "table" ? raw : "";
+  return normalizeChartType(raw);
 }
 
 export function PreferencesPage() {
@@ -298,8 +312,12 @@ export function PreferencesPage() {
                   <option value="">自动选择</option>
                   <option value="bar">柱图</option>
                   <option value="line">折线图</option>
+                  <option value="pie">饼图</option>
                   <option value="table">表格</option>
                 </select>
+                <span className="hint">
+                  饼图仅在数据无负值且单位一致时启用，否则运行时自动回退柱图。
+                </span>
               </div>
               <div className="form-row">
                 <label>默认筛选</label>

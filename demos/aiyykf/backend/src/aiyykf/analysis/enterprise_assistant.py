@@ -303,6 +303,8 @@ def _run_data(
             # P5-C：中文展示标签（新增键，不破坏现有字段）
             "labels": result.get("labels"),
             "subject_name": result.get("subject_name"),
+            # G1-B：选图元信息（新增键，原样透传；不改既有键）
+            "chart_hint": result.get("chart_hint"),
         },
         "limitations": [str(x) for x in (result.get("limitations") or ())],
     }

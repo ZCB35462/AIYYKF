@@ -6,7 +6,7 @@ import { DomainNav } from "./domainNavView";
 import { parseToolSummary, extractSqlFrom } from "./toolSummary";
 import { buildPolicyLink, policyHref } from "./policyLink";
 import type { DomainIndex } from "./domainNav";
-import { ChartCard, ChartKindSwitch } from "../../app/ChartCard";
+import { ChartCard, ChartKindSwitch, type ChartViewKind } from "../../app/ChartCard";
 import { useAuth } from "../../app/auth";
 import {
   appendChat,
@@ -849,7 +849,8 @@ export function AnalysisPage() {
   const [drillOnline, setDrillOnline] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
   // 图表类型切换（柱/折/表），按图表标题记忆
-  const [chartKinds, setChartKinds] = useState<Record<string, "bar" | "line" | "table">>({});
+  // 类型随 ChartViewKind 扩展（含 pie）；仅为类型口径，不改运行时语义
+  const [chartKinds, setChartKinds] = useState<Record<string, ChartViewKind>>({});
 
   const [fbOpen, setFbOpen] = useState(false);
   const [fbText, setFbText] = useState("");
