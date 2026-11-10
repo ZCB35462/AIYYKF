@@ -1492,8 +1492,8 @@
     {
       "command": "PYTHONPATH=src python ../scripts/run_holdout_eval.py --suite rag --env-file ../.env --output rag-real-20261110.json",
       "counts": {
-        "fail": 1,
-        "pass": 35,
+        "fail": 0,
+        "pass": 36,
         "total": 36
       },
       "critical": [],
@@ -1508,13 +1508,13 @@
       },
       "item_id": "EVAL-RAG-20261110",
       "label": "真模型 RAG 引用套件（2026-11-10 实跑）",
-      "notes": "35/36（同日修复后复跑 rag-real-20261110b.json）：rag-dev-017 已修（D-03 门禁加「最佳命中≥1 实义大段」规则，口语简称不再误拒）；剩余 rag-dev-009（POL-WH-006 未被引用）为历史已知缺口。embedding=bge-m3（E2 类 profile），与历史 E0-bm25 36/36 不同口径，不可直接对比择优",
+      "notes": "36/36（同日两轮修复后复跑 rag-real-20261110c.json）：rag-dev-017 修 D-03 门禁误拒；rag-dev-009 修打包窗口文档多样性（候选深度 k*3 + 每 doc ≤2 块）。embedding=bge-m3（E2 类 profile），历史 E0-bm25 36/36 为不同检索口径",
       "run_at": "2026-11-10",
-      "score": 0.972222,
+      "score": 1.0,
       "score_denominator": 36,
-      "score_numerator": 35,
+      "score_numerator": 36,
       "source_path": "retrieval",
-      "status": "fail",
+      "status": "pass",
       "suite": "rag-dev-v1/bge-m3(E2 类)"
     }
   ],
@@ -1538,10 +1538,10 @@
   "schema_version": 1,
   "source": "reports/m2/acceptance.md",
   "totals": {
-    "fail": 2,
+    "fail": 1,
     "not_implemented": 0,
     "not_run": 1,
-    "pass": 36,
+    "pass": 37,
     "skip": 6
   }
 }
