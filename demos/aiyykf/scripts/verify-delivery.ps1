@@ -155,7 +155,7 @@ if ($Json) {
   Write-Host ""
   Write-Host "== 交付自检汇总" -ForegroundColor Cyan
   Write-Host "  OK      : $($ok.Count)"
-  Write-Host "  PENDING : $($pending.Count)   （本人才能做的事，脚本不代签）"
+  Write-Host "  PENDING : $($pending.Count)   （需人工或环境处理；不影响已归档项判定）"
   Write-Host "  MISSING : $($failed.Count)"
   if ($failed.Count -eq 0) {
     Write-Host "  VERIFY-DELIVERY OK" -ForegroundColor Green
