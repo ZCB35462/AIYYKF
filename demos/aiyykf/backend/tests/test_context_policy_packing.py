@@ -26,6 +26,16 @@ from aiyykf.knowledge.corpus import resolve_corpus_dir
 from aiyykf.core.runtime_config import RuntimeConfigStore
 
 # 接线前快照（E0 确定性；citations/manifest 为 chunk_id 列表；answer_sha 前 16 位）
+#
+# 快照更新记录（有意重冻结，不是放宽）：
+# * 2026-11-11 触发提交 22250b3（K3 补裁决 + 重建知识包）：企业包 100 篇正文
+#   重写（市内交通单日上限收敛 ¥3000、引用句改 doc_id 等）后，
+#   「补卡申请须填写哪些内容？」的 answer_sha 变化（citations/manifest/mode
+#   均未变 —— 仅答案内嵌摘录随正文变化）；reviewed-corpus 4 问零变化。
+#   差异归因=文档正文变化，**非 policies 行为漂移**（默认值见
+#   test_policy_defaults_frozen_against_snapshot_refresh 的钉子）。
+# * 再次重冻结必须附：日期 + 触发提交 + 逐字段差异归因；policies 默认值
+#   断言独立钉死 —— 不许用重冻结掩盖行为漂移。
 SNAPSHOT = [
     {
         "pack": "reviewed-corpus",
@@ -125,7 +135,9 @@ SNAPSHOT = [
             "ZSK-ADM-037#5",
             "ZSK-FIN-017#3",
         ],
-        "answer_sha": "707d3dfecc9b6014",
+        # 2026-11-11（22250b3 K3）重冻结：企业包正文重写后答案内嵌摘录变化，
+        # citations/manifest/mode 与旧值逐项一致（差异仅 answer_sha）。
+        "answer_sha": "cc5389b3df8c9d6a",
     },
     {
         "pack": "enterprise-demo",
@@ -161,6 +173,22 @@ def _ctx() -> RequestContext:
 def _ask(q: str, monkeypatch: pytest.MonkeyPatch, pack: str, **kw):
     monkeypatch.setenv("AIYYKF_CORPUS_PACK", pack)
     return answer_policy_question(q, resolve_corpus_dir(), _ctx(), **kw)
+
+
+def test_policy_defaults_frozen_against_snapshot_refresh() -> None:
+    """0) policies 默认值冻结钉 —— 重冻结快照不许掩盖行为漂移。
+
+    默认值必须恒等于打包接线日（P9-A）的现状描述；本断言与快照解耦：
+    即使快照因语料/正文变化重冻结，这里改一个数字都会亮。
+    """
+    policy = ContextPolicy()
+    assert policy.as_dict() == {
+        "layers": ["retrieved", "history", "constraints"],
+        "token_budget": 3800,
+        "dedupe": False,
+        "per_doc_cap": 2,
+    }
+    assert context_fingerprint(policy) == context_fingerprint(ContextPolicy())
 
 
 def test_default_policy_zero_change_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
