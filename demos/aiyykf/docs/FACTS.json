@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 2131,
+        "collected": 2150,
         "failed": 0,
-        "passed": 2131,
+        "passed": 2150,
         "skipped": 0
       },
       "critical": [],
@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2131 collected / 2131 passed / 0 failed（780.68s，2026-11-11 全量：后台真数据/权限区分/助手进度后）",
+      "notes": "2150 collected / 2150 passed / 0 failed（845.20s，2026-11-11 全量：QA-001/QA-002 修复后）",
       "run_at": "2026-11-11",
       "score": 1.0,
-      "score_denominator": 2131,
-      "score_numerator": 2131,
+      "score_denominator": 2150,
+      "score_numerator": 2150,
       "source_path": "direct",
       "status": "pass",
       "suite": ""
