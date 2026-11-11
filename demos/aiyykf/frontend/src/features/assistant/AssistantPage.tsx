@@ -80,6 +80,13 @@ export function AssistantPage() {
         const err = e as ApiError;
         setView(buildErrorView(err?.code || "ERROR", err?.message || "请求失败"));
       } finally {
+        // 最短可见时长：响应很快时（缓存命中 ~100ms）进度面板会一闪而过，
+        // 用户看不到任何反馈。保证至少展示 500ms，慢请求仍按真实耗时与分段文案。
+        const shown = Date.now() - (startedRef.current ?? Date.now());
+        const MIN_VISIBLE_MS = 500;
+        if (shown < MIN_VISIBLE_MS) {
+          await new Promise((resolve) => setTimeout(resolve, MIN_VISIBLE_MS - shown));
+        }
         setAsking(false);
       }
     },
