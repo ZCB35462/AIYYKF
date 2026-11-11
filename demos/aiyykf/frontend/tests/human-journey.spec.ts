@@ -14,7 +14,8 @@ test("全流程：管理员治理旅程", async ({ page }) => {
   test.setTimeout(180_000);
   // 【1】管理员登录
   await loginAs(page, page.request, "permission_admin");
-  await step("1 登录管理员并进入工作台", page.url().includes("/analysis"));
+  // 测试过期修正（M1）：登录默认落地页 /analysis → /assistant（main.tsx 同步）
+  await step("1 登录管理员并进入工作台", page.url().includes("/assistant"));
 
   // 【2】进入管理后台壳，再点数据与场景
   await page.getByRole("complementary").getByRole("link", { name: "管理后台" }).click();
@@ -88,7 +89,10 @@ test("全流程：管理员治理旅程", async ({ page }) => {
 test("全流程：运营人员使用旅程", async ({ page }) => {
   test.setTimeout(240_000);
   await loginAs(page, page.request, "ops_east");
-  await step("7 运营人员登录", page.url().includes("/analysis"));
+  // 测试过期修正（M1）：登录默认落地页 /analysis → /assistant；
+  // 本旅程第 8 步是经营分析工作台流程，显式进入 /analysis 后再提问。
+  await step("7 运营人员登录", page.url().includes("/assistant"));
+  await page.goto("/analysis");
 
   // 【8】经营分析：提问驱动 → 下钻 → 指出问题
   await page.getByRole("textbox", { name: "业务问题" }).fill("2月支付金额是多少？");

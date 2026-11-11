@@ -390,9 +390,13 @@ test("F6 Agent配置全按钮（管理员）", async ({ page }) => {
     });
   });
   await step("门禁三键诚实禁用（查看差异/验证候选/激活）", async () => {
-    for (const b of ["查看差异", "验证候选", "激活"]) {
-      await expect(page.getByRole("button", { name: b, exact: true })).toBeDisabled();
-    }
+    // 测试过期修正（真实数据化改版）：「查看差异」不再常驻门禁区（未存草案时按钮不渲染，
+    // 原断言对缺席元素断 toBeDisabled 必失败）。「诚实不可用」语义按现状断言：
+    // 查看差异缺席=无可点门禁动作，若渲染则必须禁用；验证候选/激活 必须禁用。
+    const diff = page.getByRole("button", { name: "查看差异", exact: true });
+    if (await diff.count()) await expect(diff.first()).toBeDisabled();
+    await expect(page.getByRole("button", { name: "验证候选", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "激活", exact: true })).toBeDisabled();
   });
 });
 
@@ -445,34 +449,48 @@ test("F8 资料与口径全按钮（管理员）", async ({ page }) => {
     await page.getByRole("button", { name: "指标词典" }).click();
     await expect(page.getByText("M01")).toBeVisible();
     await page.getByRole("button", { name: "索引与切块" }).click();
-    await expect(page.getByText("实验参数").first()).toBeVisible();
+    // 测试过期修正（后台真数据化）：示例占位「实验参数」已清算，该 tab 现展示
+    // 生效切片策略与索引指纹（真实参数）——锚定结构性标签「索引指纹」。
+    await expect(page.getByText("索引指纹").first()).toBeVisible();
     await page.getByRole("button", { name: "制度文档" }).click();
   });
-  await step("九类目录逐个点击", async () => {
+  await step("目录逐个点击", async () => {
+    // 测试过期修正（后台真数据化）：分类树由示例九类换成知识包登记的真实目录
+    // （enterprise-demo 12 类）；逐个点击语义不变，最终停在「财务报销」供后续步骤。
     for (const c of [
-      "公司组织", "请假休假", "考勤排班", "报销差旅", "采购供应商",
-      "仓储库存", "销售履约", "售后退款", "数据使用更正",
+      "产品技术", "人力资源", "会议纪要与决策", "信息安全", "入职与赋能", "合规法务",
+      "培训材料", "研发流程", "行政办公", "财务报销", "质量测试", "销售客户",
     ]) {
       await page.locator(".tree li", { hasText: c }).click();
       await page.waitForTimeout(150);
     }
-    await page.locator(".tree li", { hasText: "报销差旅" }).click();
+    await page.locator(".tree li", { hasText: "财务报销" }).click();
   });
   await step("状态筛选+搜索过滤", async () => {
-    await page.getByLabel("状态筛选").selectOption("候选");
-    await expect(page.getByRole("cell", { name: "差旅标准附表" })).toBeVisible();
+    // 测试过期修正（后台真数据化）：状态选项为真实枚举（active/candidate），
+    // 示例候选行「差旅标准附表」已清算 —— active 筛选锚定真实行，
+    // candidate 筛选断言「诚实空态」（该分类暂无文档，不造数）；搜索锚定真实语料行。
+    await page.getByLabel("状态筛选").selectOption("active");
+    await expect(page.getByRole("cell", { name: "差旅费开支标准" })).toBeVisible({
+      timeout: 10000,
+    });
+    await page.getByLabel("状态筛选").selectOption("candidate");
+    await expect(page.getByText("该分类暂无文档")).toBeVisible({ timeout: 10000 });
     await page.getByLabel("状态筛选").selectOption("all");
     await page.getByLabel("搜索制度名称").fill("费用报销");
-    await expect(page.getByRole("cell", { name: "费用报销制度" })).toBeVisible();
+    await expect(page.getByRole("cell", { name: "费用报销审批流程" })).toBeVisible({
+      timeout: 10000,
+    });
     await page.getByLabel("搜索制度名称").fill("");
   });
-  await step("版本行点击→抽屉三段 tab", async () => {
-    await page.getByRole("cell", { name: "费用报销制度" }).click();
-    await page.getByRole("button", { name: "适用条件" }).click();
-    await expect(page.getByText("适用事件")).toBeVisible();
-    await page.getByRole("button", { name: "阅读范围" }).click();
-    await page.getByRole("button", { name: "原文预览" }).click();
-    await expect(page.getByText("材料缺失不自动视为已批准")).toBeVisible();
+  await step("版本行点击→右侧详情（编号/版本/阅读范围）", async () => {
+    // 测试过期修正（后台真数据化）：行点击由「抽屉三段 tab」改为右侧详情面板
+    // （适用条件/原文预览 tab 已随示例占位清算移除）；改断言真实详情字段：
+    // 文档编号（ZSK-FIN-*）、版本、阅读范围 —— 「点击行可见详情」语义不变。
+    await page.getByRole("cell", { name: "差旅费开支标准" }).click();
+    await expect(page.getByText("文档编号")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("ZSK-FIN-014")).toBeVisible();
+    await expect(page.getByText("阅读范围").first()).toBeVisible();
   });
   await step("抽屉三动作诚实禁用", async () => {
     for (const b of ["编辑候选", "预览切块", "相关回归"]) {
@@ -558,7 +576,10 @@ test("F10 评测与发布全按钮（管理员）", async ({ page }) => {
     }
   });
   await step("查看差异（诚实禁用）", async () => {
-    await expect(page.getByRole("button", { name: "查看差异" })).toBeDisabled();
+    // 测试过期修正（真实数据化改版）：同 F6 —— 「查看差异」不再常驻（缺席=门禁不可用），
+    // 若渲染则必须禁用。
+    const diff = page.getByRole("button", { name: "查看差异" });
+    if (await diff.count()) await expect(diff.first()).toBeDisabled();
   });
 });
 

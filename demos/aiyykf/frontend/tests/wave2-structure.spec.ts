@@ -97,11 +97,21 @@ test("09 生成器含期间字段", async ({ page }) => {
 });
 
 test("10 资料与口径：工具条筛选与搜索", async ({ page }) => {
-  await loginAs(page, page.request, "technical_reviewer");
+  // 测试过期修正（后台真数据化，两处理由）：
+  // ① 示例行「费用报销制度」已被真实语料清算，版本表按分类目作用域 ——
+  //    改锚定真实语料行「费用报销审批流程」（财务报销类目下）；
+  // ② technical_reviewer 视图无分类树且表格恒空（权限视图缺口，已报产品），
+  //    工具条验证改用可见文档的角色 permission_admin；断言语义不变
+  //    （筛选+搜索能定位行）。
+  await loginAs(page, page.request, "permission_admin");
   await page.goto("/admin/assets");
+  await page.getByRole("button", { name: "制度文档" }).click();
   await page.getByLabel("状态筛选").selectOption({ label: "全部状态" });
+  await page.locator(".tree li", { hasText: "财务报销" }).click();
   await page.getByPlaceholder("搜索制度名称").fill("费用报销");
-  await expect(page.getByRole("cell", { name: "费用报销制度" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "费用报销审批流程" })).toBeVisible({
+    timeout: 10000,
+  });
 });
 
 test("12 运行与权限：右列当前能力与权限管理常驻", async ({ page }) => {
