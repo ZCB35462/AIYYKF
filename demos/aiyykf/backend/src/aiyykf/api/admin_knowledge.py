@@ -166,4 +166,101 @@ def build_admin_knowledge_router(
             },
         )
 
+
+    @router.get("/documents")
+    def list_documents(
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """L1：当前活动语料包的文档台账（只读、不含正文）。
+
+        字段来源：frontmatter（doc_id/title/version/status/effective_range/
+        read_scopes/category）+ 包 manifest（doc_type）+ 正文首行「责任部门：」
+        （owner_dept，无则 null）。语料包缺失 → state=missing + 空列表，不编造。
+        """
+        try:
+            _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+
+        import os
+        import re as _re
+        from pathlib import Path
+
+        from ..knowledge.corpus import load_corpus
+        from ..knowledge.pipeline import _app_corpus_dir
+
+        root = Path(_app_corpus_dir(request.app))
+        pack = os.environ.get("AIYYKF_CORPUS_PACK") or root.name
+        if not root.is_dir():
+            return JSONResponse(
+                status_code=200,
+                content={"pack": pack, "state": "missing", "doc_count": 0, "categories": []},
+            )
+
+        # 包 manifest（doc_type 等补充字段；reviewed-corpus 无 manifest → null）
+        manifest_by_id: dict[str, dict] = {}
+        manifest_path = root.parent / "manifest.json"
+        if manifest_path.is_file():
+            try:
+                import json as _json
+
+                raw = _json.loads(manifest_path.read_text(encoding="utf-8"))
+                for entry in raw.get("docs") or []:
+                    if isinstance(entry, dict) and entry.get("doc_id"):
+                        manifest_by_id[str(entry["doc_id"])] = entry
+            except (OSError, ValueError):
+                manifest_by_id = {}
+
+        owner_re = _re.compile(r"责任部门[：:]\s*([^\s（(，。；\n]+)")
+        docs: list[dict] = []
+        try:
+            corpus = load_corpus(root)
+        except Exception:  # noqa: BLE001 — 语料损坏如实报 missing，不编造
+            return JSONResponse(
+                status_code=200,
+                content={"pack": pack, "state": "missing", "doc_count": 0, "categories": []},
+            )
+        for doc in corpus:
+            body = str(getattr(doc, "body", "") or "")
+            owner_match = owner_re.search(body)
+            entry = manifest_by_id.get(str(getattr(doc, "doc_id", "")), {})
+            docs.append(
+                {
+                    "doc_id": getattr(doc, "doc_id", ""),
+                    "title": getattr(doc, "title", ""),
+                    "version": getattr(doc, "version", ""),
+                    "status": entry.get("status") or getattr(doc, "status", ""),
+                    "owner_dept": owner_match.group(1) if owner_match else None,
+                    "effective_range": getattr(doc, "effective_range", ""),
+                    "doc_type": entry.get("doc_type"),
+                    "read_scopes": sorted(getattr(doc, "read_scopes", ()) or ()),
+                    "category": getattr(doc, "category", ""),
+                }
+            )
+        docs.sort(key=lambda d: str(d["doc_id"]))
+
+        by_category: dict[str, list[dict]] = {}
+        for doc in docs:
+            by_category.setdefault(str(doc.get("category") or "未分类"), []).append(doc)
+        categories = [
+            {
+                "category": name,
+                "count": len(items),
+                "docs": [{k: v for k, v in d.items() if k != "category"} for d in items],
+            }
+            for name, items in sorted(by_category.items())
+        ]
+        return JSONResponse(
+            status_code=200,
+            content={
+                "pack": pack,
+                "state": "ok",
+                "doc_count": len(docs),
+                "categories": categories,
+            },
+        )
+
     return router

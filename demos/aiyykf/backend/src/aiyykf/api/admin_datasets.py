@@ -15,7 +15,7 @@ import secrets
 import threading
 from pathlib import Path
 
-from fastapi import APIRouter, Cookie, Header
+from fastapi import APIRouter, Cookie, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
@@ -363,5 +363,146 @@ def build_admin_datasets_router(
             safe_details={"dataset_id": name},
         )
         return JSONResponse(status_code=200, content={"dataset_id": name})
+
+
+    @router.get("/inventory")
+    def dataset_inventory(
+        request: Request,
+        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+        x_csrf_token: str | None = Header(default=None),
+    ) -> JSONResponse:
+        """L1：数据集真实清单（只读）—— 零售（当前激活）+ 企业演示集。
+
+        数值来源：manifest（导入台账）+ sqlite 实际统计；缺库时 present=false，
+        数值留 null —— 不编造。窗口为 sqlite 中日期列的实测覆盖区间。
+        """
+        try:
+            _authorized(session, x_csrf_token)
+        except AccessDenied as exc:
+            status = 401 if exc.code == "UNAUTHORIZED" else 403
+            return _err(exc.code, exc.message, status)
+
+        def _sqlite_stats(db_path) -> dict:
+            import re as _re
+            import sqlite3
+
+            stats = {
+                "sqlite_present": bool(db_path) and Path(str(db_path)).is_file(),
+                "tables": None,
+                "rows_total": None,
+                "window": None,
+            }
+            if not stats["sqlite_present"]:
+                return stats
+            conn = sqlite3.connect(str(db_path))
+            try:
+                names = [
+                    r[0]
+                    for r in conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' "
+                        "AND name NOT LIKE '%_quarantine' AND name NOT LIKE 'sqlite_%'"
+                    ).fetchall()
+                ]
+                stats["tables"] = len(names)
+                total = 0
+                lo: str | None = None
+                hi: str | None = None
+                for table in names:
+                    total += int(
+                        conn.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+                    )
+                    cols = [r[1] for r in conn.execute(f'PRAGMA table_info("{table}")')]
+                    for col in cols:
+                        if not (_re.search(r"日期$|时间$|时间戳$|_at$", col)):
+                            continue
+                        row = conn.execute(
+                            f'SELECT MIN("{col}"), MAX("{col}") FROM "{table}" '
+                            f'WHERE "{col}" GLOB ?',
+                            ("[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*",),
+                        ).fetchone()
+                        if row and row[0]:
+                            lo = row[0][:10] if lo is None else min(lo, row[0][:10])
+                        if row and row[1]:
+                            hi = row[1][:10] if hi is None else max(hi, row[1][:10])
+                stats["rows_total"] = total
+                if lo and hi:
+                    stats["window"] = {"start": lo, "end": hi}
+            finally:
+                conn.close()
+            return stats
+
+        # ---- 零售（当前激活数据集） ----
+        retail_db = getattr(request.app.state, "business_db_path", None)
+        retail_stats = _sqlite_stats(retail_db)
+        retail = {
+            "dataset_id": getattr(request.app.state, "dataset_id", None),
+            "tables": retail_stats["tables"],
+            "rows": retail_stats["rows_total"],
+            "window": retail_stats["window"],
+            "sqlite_present": retail_stats["sqlite_present"],
+            "generated_at": None,
+        }
+
+        # ---- 企业演示集（manifest 台账 + sqlite 实测） ----
+        from ..analysis.enterprise_query import _resolve_source_db
+
+        enterprise_db = None
+        try:
+            resolved = _resolve_source_db(None, None)
+            enterprise_db = resolved if Path(str(resolved)).is_file() else None
+        except Exception:  # noqa: BLE001 — 缺库如实上报，不编造
+            enterprise_db = None
+        ent_stats = _sqlite_stats(enterprise_db)
+        manifest: dict = {}
+        if enterprise_db is not None:
+            manifest_path = Path(str(enterprise_db)).parent / "manifest.json"
+            if manifest_path.is_file():
+                try:
+                    import json as _json
+
+                    parsed = _json.loads(manifest_path.read_text(encoding="utf-8"))
+                    if isinstance(parsed, dict):
+                        manifest = parsed
+                except (OSError, ValueError):
+                    manifest = {}
+        totals = manifest.get("totals") or {}
+
+        index_consistent = None
+        try:
+            from ..knowledge.pipeline import _app_corpus_dir, build_index_material, index_status
+            from .knowledge import _vector_store as resolve_store
+
+            material = build_index_material(
+                _app_corpus_dir(request.app), runtime=runtime_config
+            )
+            status = index_status(
+                chunks=material["chunks"],
+                vector_store=resolve_store(request),
+                runtime=runtime_config,
+                fingerprint="",
+            )
+            index_consistent = bool(status.get("consistent"))
+        except Exception:  # noqa: BLE001 — 测不到如实 null
+            index_consistent = None
+
+        enterprise = {
+            "dataset_id": "enterprise-demo",
+            "tables": totals.get("tables", ent_stats["tables"]),
+            "rows_imported": totals.get("imported"),
+            "rows_quarantined": totals.get("quarantined"),
+            "window": ent_stats["window"],
+            "sqlite_present": ent_stats["sqlite_present"],
+            "index_consistent": index_consistent,
+            "generated_at": manifest.get("generated_at"),
+            "rows_total_actual": ent_stats["rows_total"],
+        }
+        return JSONResponse(
+            status_code=200,
+            content={
+                "state": "ok" if (retail_stats["sqlite_present"] or enterprise_db) else "missing",
+                "retail": retail,
+                "enterprise": enterprise,
+            },
+        )
 
     return router
