@@ -8,7 +8,9 @@ import {
   ApiError,
   fetchEnterpriseSubjectSample,
   fetchEnterpriseSubjects,
+  fetchIndexStatus,
   fetchKnowledgeDocuments,
+  rebuildIndex,
   fetchKnowledgeSettings,
   fetchSemanticModel,
   fetchSemanticModels,
@@ -424,19 +426,6 @@ export function docDetailRows(doc: DocEntryView): Array<[string, string]> {
     ["阅读范围", doc.readScopesText],
   ];
 }
-
-const CHUNK_PROFILES = [
-  {
-    name: "固定窗口",
-    params: "400 tokens · overlap 60",
-    note: "按固定 token 窗口顺序切块",
-  },
-  {
-    name: "结构切块",
-    params: "段落优先 · 长段上限 500 tokens",
-    note: "按标题与段落边界切块",
-  },
-];
 
 // --- P7-B：检索与切片配置（检索 profile / 切片 / 上下文，候选→发布） -----
 // 纯逻辑在 knowledgeConfigView.ts（单测覆盖）；这里只做取数与接线。
@@ -1049,6 +1038,277 @@ function RetrievalConfigTab() {
   );
 }
 
+// --- L4：索引与切块真数据（settings/knowledge + index-status + reindex） --
+// 硬编码切块样例常量已删除；取不到数据显示「未接入」空态。
+
+export const INDEX_EMPTY_TEXT = "未接入";
+
+export type IndexingView = {
+  kind: "loading" | "empty" | "error" | "ready";
+  strategy: string;
+  length: string;
+  overlap: string;
+  headingPath: string;
+  chunksMetric: string;
+  avgChars: string;
+  overlongChunks: string;
+  maxChars: string;
+  fingerprint: string;
+  storedFingerprint: string;
+  consistent: boolean | null;
+  consistencyText: string;
+  consistencyTone: "hit" | "warn" | "neutral";
+  indexChunks: string;
+  points: string;
+  lastBuiltAt: string;
+  lastError: string;
+};
+
+function rec(v: unknown): Record<string, unknown> {
+  return v && typeof v === "object" ? (v as Record<string, unknown>) : {};
+}
+
+function ival(v: unknown): string {
+  return v === null || v === undefined || v === "" ? "—" : String(v);
+}
+
+export function buildIndexingView(
+  chunking: unknown,
+  indexStatus: unknown,
+  error: string,
+  loading: boolean
+): IndexingView {
+  const base: IndexingView = {
+    kind: "loading",
+    strategy: "—",
+    length: "—",
+    overlap: "—",
+    headingPath: "—",
+    chunksMetric: "—",
+    avgChars: "—",
+    overlongChunks: "—",
+    maxChars: "—",
+    fingerprint: "—",
+    storedFingerprint: "—",
+    consistent: null,
+    consistencyText: "未生成",
+    consistencyTone: "neutral",
+    indexChunks: "—",
+    points: "—",
+    lastBuiltAt: "—",
+    lastError: "—",
+  };
+  if (loading) return base;
+  if (error) return { ...base, kind: "error" };
+  const ch = rec(chunking);
+  const active = rec(ch.active);
+  // active 可能嵌套 config（active.config.{strategy,...}）
+  const cfg = rec(active.config);
+  const src = Object.keys(cfg).length ? cfg : active;
+  const metrics = rec(ch.metrics);
+  const st = rec(indexStatus);
+  const hasData = Object.keys(ch).length > 0 || Object.keys(st).length > 0;
+  if (!hasData) return { ...base, kind: "empty" };
+  const consistent =
+    typeof st.consistent === "boolean" ? st.consistent : null;
+  return {
+    kind: "ready",
+    strategy: ival(src.strategy),
+    length: ival(src.length ?? src.chunk_size),
+    overlap: ival(src.overlap),
+    headingPath: ival(src.heading_path),
+    chunksMetric: ival(metrics.chunks),
+    avgChars: ival(metrics.avg_chars),
+    overlongChunks: ival(metrics.overlong_chunks),
+    maxChars: ival(metrics.max_chars),
+    fingerprint: ival(st.fingerprint),
+    storedFingerprint: ival(st.stored_fingerprint),
+    consistent,
+    consistencyText:
+      consistent === null ? "未生成" : consistent ? "一致" : "不一致",
+    consistencyTone:
+      consistent === null ? "neutral" : consistent ? "hit" : "warn",
+    indexChunks: ival(st.chunks),
+    points: ival(st.points),
+    lastBuiltAt: ival(st.last_built_at),
+    lastError: st.last_error ? String(st.last_error) : "—",
+  };
+}
+
+/** 重建结果前后对比（chunks/points/指纹/耗时）。 */
+export function reindexNotice(
+  before: { chunks: string; points: string; fingerprint: string },
+  after: unknown
+): string {
+  const a = rec(after);
+  return (
+    "重建完成：chunks " + before.chunks + " → " + ival(a.chunks) +
+    " · points " + before.points + " → " + ival(a.points) +
+    " · 指纹 " + String(a.fingerprint || "—") +
+    " · 耗时 " + ival(a.duration_ms) + " ms"
+  );
+}
+
+function IndexingTab() {
+  const { me, ready } = useAuth();
+  const csrf = adminRequestCsrf(ready, me?.csrf_token) ?? "";
+  const [chunking, setChunking] = useState<unknown>(null);
+  const [status, setStatus] = useState<unknown>(null);
+  const [err, setErr] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  const load = async () => {
+    if (!csrf) return;
+    setLoading(true);
+    setErr("");
+    try {
+      const [k, s] = await Promise.all([
+        fetchKnowledgeSettings(csrf),
+        fetchIndexStatus(csrf),
+      ]);
+      setChunking((k && (k as { chunking?: unknown }).chunking) ?? null);
+      setStatus(s);
+    } catch (e) {
+      setChunking(null);
+      setStatus(null);
+      setErr(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [csrf]);
+
+  const view = buildIndexingView(chunking, status, err, loading);
+
+  const onReindex = async () => {
+    if (!csrf) return;
+    setBusy(true);
+    setNotice("");
+    try {
+      const before = {
+        chunks: view.indexChunks,
+        points: view.points,
+        fingerprint: view.fingerprint,
+      };
+      const result = await rebuildIndex(csrf);
+      setNotice(reindexNotice(before, result));
+      await load();
+    } catch (e) {
+      setNotice("重建失败：" + (e instanceof ApiError ? e.message : String(e)));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="panel">
+      <h3>索引与切块</h3>
+      {loading ? <p className="muted">加载索引与切块状态…</p> : null}
+      {err ? (
+        <p className="note" role="alert">
+          {err}
+        </p>
+      ) : null}
+      {view.kind === "empty" ? (
+        <div className="state-empty">{INDEX_EMPTY_TEXT}</div>
+      ) : (
+        <>
+          <table>
+            <thead>
+              <tr>
+                <th>切片策略</th>
+                <th>长度</th>
+                <th>overlap</th>
+                <th>heading_path</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{view.strategy}</td>
+                <td>{view.length}</td>
+                <td>{view.overlap}</td>
+                <td>{view.headingPath}</td>
+              </tr>
+            </tbody>
+          </table>
+          <table style={{ marginTop: 12 }}>
+            <thead>
+              <tr>
+                <th>chunks 数</th>
+                <th>平均长度</th>
+                <th>过长块</th>
+                <th>长度上限</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>{view.chunksMetric}</td>
+                <td>{view.avgChars}</td>
+                <td>{view.overlongChunks}</td>
+                <td>{view.maxChars}</td>
+              </tr>
+            </tbody>
+          </table>
+          <table style={{ marginTop: 12 }}>
+            <thead>
+              <tr>
+                <th>索引指纹</th>
+                <th>一致性</th>
+                <th>chunks</th>
+                <th>points</th>
+                <th>最近构建</th>
+                <th>最近错误</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>
+                  <code style={{ fontSize: 11 }}>{view.fingerprint}</code>
+                </td>
+                <td>
+                  <span className={`badge badge-${view.consistencyTone}`}>
+                    {view.consistencyText}
+                  </span>
+                </td>
+                <td>{view.indexChunks}</td>
+                <td>{view.points}</td>
+                <td>{view.lastBuiltAt}</td>
+                <td>{view.lastError}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="form-row" style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => void onReindex()}
+              disabled={busy || !csrf || loading}
+            >
+              {busy ? "重建中…" : "重建索引"}
+            </button>
+            {notice ? (
+              <span role="status" className="hint">
+                {notice}
+              </span>
+            ) : null}
+          </div>
+        </>
+      )}
+      <p className="note note-info" style={{ marginTop: 12 }}>
+        过滤或top-k变化不一律重嵌入；embedding模型或切块变化需兼容索引。
+      </p>
+      {/* M2 O03：检索/打包/生成分段诊断（不做单一总分） */}
+      <StageDiagnosticsView diag={null} />
+    </div>
+  );
+}
+
 export function DocumentsMetricsPage() {
   // K1：后台 API 必须带真实 CSRF（空 csrf 头会被服务端 CSRF_FAILED 403）
   const { me, ready } = useAuth();
@@ -1226,12 +1486,7 @@ export function DocumentsMetricsPage() {
   return (
     <div>
       <div className="page-head">
-        <h2>
-          资料与口径{" "}
-          <span className="badge-demo" style={{ verticalAlign: "middle" }}>
-            设计示例
-          </span>
-        </h2>
+        <h2>资料与口径</h2>
         <p className="page-sub">指标、制度与索引资产按版本核验</p>
       </div>
 
@@ -1743,43 +1998,7 @@ export function DocumentsMetricsPage() {
         </div>
       ) : null}
 
-      {tab === "indexing" ? (
-        <div className="panel">
-          <h3>
-            索引与切块{" "}
-            <span className="badge badge-warn" style={{ marginLeft: 8 }}>
-              当前E2 · 候选E3 尚未验证
-            </span>
-          </h3>
-          <table>
-            <thead>
-              <tr>
-                <th>切块方式</th>
-                <th>参数</th>
-                <th>说明</th>
-                <th>标记</th>
-              </tr>
-            </thead>
-            <tbody>
-              {CHUNK_PROFILES.map((c) => (
-                <tr key={c.name}>
-                  <td>{c.name}</td>
-                  <td>{c.params}</td>
-                  <td className="muted">{c.note}</td>
-                  <td>
-                    <span className="badge badge-neutral">实验参数</span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="note note-info" style={{ marginTop: 12 }}>
-            过滤或top-k变化不一律重嵌入；embedding模型或切块变化需兼容索引。
-          </p>
-          {/* M2 O03：检索/打包/生成分段诊断（不做单一总分） */}
-          <StageDiagnosticsView diag={null} />
-        </div>
-      ) : null}
+      {tab === "indexing" ? <IndexingTab /> : null}
     </div>
   );
 }

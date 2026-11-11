@@ -97,7 +97,12 @@ export function buildChunkingView(c: unknown): ChunkingView {
   const raw = obj(c);
   const active = obj(raw.active);
   const candidate = obj(raw.candidate);
-  const src = Object.keys(active).length ? active : raw;
+  // L4：active 可能嵌套 config（active.config.{strategy,...}），两种形状都认
+  const activeCfg =
+    active.config && typeof active.config === "object"
+      ? obj(active.config)
+      : active;
+  const src = Object.keys(activeCfg).length ? activeCfg : raw;
   const metrics = obj(raw.metrics);
   const metricsText = Object.entries(metrics)
     .filter(([, v]) => v !== null && v !== undefined && typeof v !== "object")

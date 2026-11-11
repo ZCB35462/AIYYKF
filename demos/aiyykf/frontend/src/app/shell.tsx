@@ -1,5 +1,5 @@
 // App shells matching ui-concepts v2: slim top header (AIYYKF +
-// 经营与知识助手 + 设计示例 + role avatar), business nav rail (两工作台 +
+// 经营与知识助手 + role avatar), business nav rail (两工作台 +
 // 三个个人入口) and admin nav rail (六入口 + 返回业务工作台).
 // 计划 T14：菜单由 capabilities 构造，导航用真实路由；服务器负责实际授权。
 
@@ -78,7 +78,6 @@ export function Topbar({ role }: { role: string }) {
     <header className="topbar">
       <span className="brand">AIYYKF</span>
       <span className="brand-sub">经营与知识助手</span>
-      <span className="badge-demo">设计示例</span>
       <span className="spacer" />
       <span className="role-chip">
         <span className="avatar">{role ? role.slice(0, 1) : "?"}</span>

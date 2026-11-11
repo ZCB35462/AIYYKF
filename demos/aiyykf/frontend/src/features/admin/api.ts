@@ -325,6 +325,35 @@ export async function fetchKnowledgeDocuments(
   return apiGet("/api/admin/knowledge/documents", csrf);
 }
 
+// --- L4：索引状态与重建（GET index-status / POST reindex） ---------------
+
+export type IndexStatusPayload = {
+  fingerprint?: string | null;
+  stored_fingerprint?: string | null;
+  consistent?: boolean;
+  chunks?: number | null;
+  points?: number | null;
+  last_error?: string | null;
+  last_built_at?: string | null;
+};
+
+export type ReindexResult = {
+  chunks?: number | null;
+  points?: number | null;
+  fingerprint?: string | null;
+  duration_ms?: number | null;
+};
+
+export async function fetchIndexStatus(
+  csrf: string
+): Promise<IndexStatusPayload> {
+  return apiGet("/api/admin/knowledge/index-status", csrf);
+}
+
+export async function rebuildIndex(csrf: string): Promise<ReindexResult> {
+  return apiPost("/api/admin/knowledge/reindex", csrf, {});
+}
+
 export async function fetchKnowledgeSettings(csrf: string): Promise<KnowledgeSettings> {
   return apiGet("/api/admin/settings/knowledge", csrf);
 }
