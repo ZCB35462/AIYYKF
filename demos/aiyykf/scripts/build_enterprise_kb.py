@@ -222,6 +222,59 @@ def build_transforms(meta: dict, doc_number: str) -> tuple[list, list]:
         rules.append((r"（一般\s*3\s*个月）", "（试用期以劳动合同约定为准，见 ZSK-HR-005）", 0))
         adjs.append("ADJ-F12")
 
+    # —— K3（2026-11-11）补裁决 ADJ-F14..F20：同类不同值收敛 / 适用范围标注 ——
+    if doc_number.startswith("ZSK-FIN-"):
+        if doc_number != "ZSK-FIN-014":
+            # F14/F15：差旅口径唯一真源 ZSK-FIN-014 —— 其余引用不各留数值
+            # 引用写 doc_id、不复述标题 —— 复述标题会在检索里与真源争位
+            # （K3 实测：9 篇复述标题后 kb-fin-014-material 被顶答 013/015/018）。
+            rules.append((
+                r"差旅交通凭票报销，市内交通单日上限 ¥\d+；住宿参照[^差]*?差标执行。",
+                "差旅交通凭票报销；市内交通单日上限与住宿差标基准以 ZSK-FIN-014 为准。",
+                0,
+            ))
+            rules.append((r"单日上限 ¥\d+，", "单日上限见 ZSK-FIN-014，", 0))
+            rules.append((
+                r"参照(成都|西安|广州|上海|深圳)差标执行",
+                "参照 ZSK-FIN-014 差标执行",
+                0,
+            ))
+            adjs.extend(["ADJ-F14", "ADJ-F15"])
+        # F16：费用单笔审批阶梯唯一 ¥3000（真源 ZSK-FIN-013），含会签档复述句
+        rules.append((
+            r"单笔 ≤ ¥\d+ 由部门负责人审批；> ¥\d+ 须财务部会签并报分管副总",
+            "单笔 ≤ ¥3000 由部门负责人审批；> ¥3000 须财务部会签并报分管副总",
+            0,
+        ))
+        rules.append((r"超过 ¥\d+ 的单据由财务部会签", "超过 ¥3000 的单据由财务部会签", 0))
+        rules.append((r"金额超过 ¥\d+ 的，核验", "金额超过 ¥3000 的，核验", 0))
+        rules.append((r"超过 ¥\d+ 的由财务部会签并报分管副总", "超过 ¥3000 的由财务部会签并报分管副总", 0))
+        adjs.append("ADJ-F16")
+    if doc_number.startswith("ZSK-SAL-"):
+        # F17（补 ADJ-F05 覆盖）：折扣阶梯唯一 ¥800（真源 ZSK-SAL-081）
+        rules.append((r"折扣 ≤ \d+ 由销售负责人批", "折扣 ≤ 800 由销售负责人批", 0))
+        adjs.append("ADJ-F17")
+    if doc_number.startswith("ZSK-SEC-"):
+        # F18：抽查样本量下限统一（取现行最大值，风险从严）
+        rules.append((
+            r"每季度抽取不少于 \d+ 份记录进行合规抽查",
+            "每季度抽取不少于 30 份记录进行合规抽查",
+            0,
+        ))
+        adjs.append("ADJ-F18")
+    if doc_number.startswith("ZSK-LEG-"):
+        # F19：保留期写明适用范围 —— 「所有记录」歧义改「本文件所辖记录」
+        rules.append((r"所有记录存档不少于 (\d+) 年", r"本文件所辖记录存档不少于 \1 年", 0))
+        adjs.append("ADJ-F19")
+    if doc_number.startswith("ZSK-ADM-"):
+        # F20：各流程 SLA 适用范围标注（数值保留）
+        rules.append((
+            r"审批链路不超过 (\d+) 个工作日",
+            r"审批链路不超过 \1 个工作日（本流程适用）",
+            0,
+        ))
+        adjs.append("ADJ-F20")
+
     if doc_number.startswith("ZSK-MTG-"):
         # 历史记录：仅注记，不改写正文
         for a in ("ADJ-F07", "ADJ-F08"):
