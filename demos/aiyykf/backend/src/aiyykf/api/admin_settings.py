@@ -895,9 +895,24 @@ def build_admin_settings_router(
     def _chunking_view() -> dict:
         strategy_id, strategy = effective_chunking(runtime)
         active = active_chunking_release(runtime)
-        cfg = {"strategy": strategy_id, "params": {}}
-        if active and active.get("config"):
-            cfg = dict(active["config"])
+        # L5：params 给**真正生效的参数**（资产默认与已发布覆盖合并后的
+        # effective 值）—— 不再是空 {}；字段在策略上缺失时如实省略，不填 0。
+        # 展示别名：length=max_chars、heading_path=keep_heading_path
+        # （前端「长度 / overlap / heading_path」三列）。
+        _MISSING: Any = object()
+        params: dict[str, Any] = {}
+        for src_key, out_keys in (
+            ("max_chars", ("max_chars", "length")),
+            ("overlap", ("overlap",)),
+            ("keep_heading_path", ("keep_heading_path", "heading_path")),
+            ("enabled", ("enabled",)),
+        ):
+            value = getattr(strategy, src_key, _MISSING)
+            if value is _MISSING:
+                continue
+            for out_key in out_keys:
+                params[out_key] = value
+        cfg = {"strategy": strategy_id, "params": params}
         return {
             "active": {
                 "config": cfg,

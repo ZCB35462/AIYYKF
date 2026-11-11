@@ -175,6 +175,41 @@ def test_non_admin_forbidden_403(tmp_path: Path) -> None:
     assert r2.status_code == 403
 
 
+def test_active_params_are_effective_defaults(tmp_path: Path) -> None:
+    """L5：baseline 的 params 是生效值（与 splitters/chunking_config 默认一致），
+    且 length/heading_path 是展示别名；缺失字段省略而非填 0。"""
+    from aiyykf.knowledge.chunking_config import load_chunking_config
+
+    client, csrf = _client(tmp_path)
+    body = client.get(GET, headers=_h(csrf)).json()
+    params = body["chunking"]["active"]["config"]["params"]
+    default = load_chunking_config().default
+    assert params["max_chars"] == default.max_chars == params["length"]
+    assert params["overlap"] == default.overlap
+    assert params["keep_heading_path"] is default.keep_heading_path
+    assert params["heading_path"] is default.keep_heading_path
+    assert params["enabled"] is default.enabled
+    for key, value in params.items():
+        assert value != 0 or key == "overlap"  # 不拿 0 冒充缺失（默认 overlap 恰为 0 除外）
+
+
+def test_published_candidate_params_are_effective(tmp_path: Path) -> None:
+    """发布自定义候选后，active.params 反映候选生效值（未给的字段回落默认）。"""
+    client, csrf = _client(tmp_path)
+    strategy = client.get(GET, headers=_h(csrf)).json()["chunking"]["active"]["config"]["strategy"]
+    client.put(
+        CH,
+        headers=_h(csrf),
+        json={"strategy": strategy, "params": {"max_chars": 256, "overlap": 10, "keep_heading_path": False}},
+    )
+    assert client.post(f"{CH}/publish", headers=_h(csrf)).status_code == 200
+    params = client.get(GET, headers=_h(csrf)).json()["chunking"]["active"]["config"]["params"]
+    assert params["max_chars"] == params["length"] == 256
+    assert params["overlap"] == 10
+    assert params["keep_heading_path"] is False and params["heading_path"] is False
+    assert params["enabled"] is True  # 未覆盖字段：回落默认（不是 0/缺失）
+
+
 def test_fingerprint_changes_with_config(tmp_path: Path) -> None:
     client, csrf = _client(tmp_path)
     before = client.get(GET, headers=_h(csrf)).json()
