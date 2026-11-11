@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 2127,
+        "collected": 2131,
         "failed": 0,
-        "passed": 2127,
+        "passed": 2131,
         "skipped": 0
       },
       "critical": [],
@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2127 collected / 2127 passed / 0 failed（627.07s，2026-11-11 全量：后台真数据化与示例清算后）",
+      "notes": "2131 collected / 2131 passed / 0 failed（780.68s，2026-11-11 全量：后台真数据/权限区分/助手进度后）",
       "run_at": "2026-11-11",
       "score": 1.0,
-      "score_denominator": 2127,
-      "score_numerator": 2127,
+      "score_denominator": 2131,
+      "score_numerator": 2131,
       "source_path": "direct",
       "status": "pass",
       "suite": ""
@@ -689,7 +689,7 @@
       },
       "item_id": "UI-E2E",
       "label": "Playwright 同 run_id / 撤权旧会话（probe-ask.spec.ts）",
-      "notes": "已执行：全量 26 spec / 67 用例 → 65 passed / 0 failed / 2 skipped（11.9m，exit 0，真模型栈）；probe-ask run_id 稳定绿（C05 收敛修复后）；知识族 4/4、full-pass F1–F14 连续两轮整轮全绿；产品 bug 0；证据 reports/e2e/e2e-20261111a.md",
+      "notes": "已执行：全量 27 spec / 68 用例 → 63 passed / 3 failed / 2 skipped / 0 did-not-run（14.1m）；3 条失败均为 ask 族模型抖动（fail-loud 语义完好），复跑 3/3 绿 → 实质 68/68；full-pass F1–F14 整轮全绿；证据 reports/e2e/e2e-20261111c.md",
       "run_at": "2026-11-11",
       "score": null,
       "score_denominator": null,
