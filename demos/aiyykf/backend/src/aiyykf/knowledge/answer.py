@@ -67,6 +67,17 @@ _STOP_GRAMS = frozenset(
         "对于", "这个", "那个", "是什", "为什",
     }
 )
+#: N1/QA-001（2026-11-11）：通用动作/流程词 —— 正文到处是「统一安排在 Day 3」
+#: 这类表达，单凭「安排」一个匹配词放行会把语料外问题（公司年会抽奖怎么安排）
+#: 顶答成「已答」并拼接无关条款。它们不是主题信号：既不计证据也不进覆盖率分母。
+_GENERIC_ACTION_GRAMS = frozenset(
+    {
+        "安排", "处理", "方式", "内容", "统一", "提供", "提交", "完成", "执行", "操作",
+        "通过", "确认", "记录", "信息", "通知", "期间", "部分", "正常", "及时", "有效",
+        "以下", "其中", "涉及", "按照", "根据", "同时", "人员", "部门", "流程",
+    }
+)
+
 _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
 # Calibrated 2026-10-23 against the reviewed corpus. Pass rule (any of):
 #   1. best-hit bigram coverage ≥ 0.3   (in-scope 0.43–1.00 / out 0.00–0.14)
@@ -182,7 +193,7 @@ def _gate_bigrams(question: str) -> set[str]:
     口语简称仍是内容词（rag-dev-017「漏卡」对正文「漏打卡/补卡」继续有效）。
     """
     text = question
-    for w in sorted(_GATE_WEAK_WORDS, key=len, reverse=True):
+    for w in sorted(_GATE_WEAK_WORDS | _GENERIC_ACTION_GRAMS, key=len, reverse=True):
         text = text.replace(w, " ")
     out: set[str] = set()
     for run in _CJK_RUN_RE.findall(text):
@@ -902,10 +913,15 @@ def answer_policy_question(
             or repeat >= _TOPICAL_MIN_REPEATS
             for cov, matched, repeat in relevance
         )
-        # 规则 4：最佳命中至少共享一个**内容**词 —— 域内口语化问句的最低门槛
+        # 规则 4（N1/QA-001 收紧）：最佳命中至少共享一个**主题内容**词 ——
+        # 通用动作/流程词（_GENERIC_ACTION_GRAMS）不算证据：单一匹配词必须是
+        # 主题词才放行。域内口语化问句的主题词照旧生效
         # （rag-dev-017「漏卡」对正文「漏打卡/补卡」继续有效）。
-        best_hit_matched = relevance[0][1] if relevance else 0
-        if not passes and best_hit_matched >= _BEST_HIT_MIN_MATCHED:
+        best_text = hits[0].text if hits else ""
+        topical_matched = [
+            g for g in grams if g in best_text and g not in _GENERIC_ACTION_GRAMS
+        ]
+        if not passes and len(topical_matched) >= _BEST_HIT_MIN_MATCHED:
             passes = True
         if not passes:
             # T55: 弱命中也要说清「检索到了但不够相关」——

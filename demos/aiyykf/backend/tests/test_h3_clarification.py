@@ -70,21 +70,29 @@ def ent_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
 
 def test_missing_period_with_answerable_knowledge_is_partial(ent_env) -> None:
-    """缺期间 + 知识可答 → partial，knowledge 块非空（不整题降级澄清）。"""
+    """N1/QA-002 语义更新：无明确指标的知识问句 → 纯知识 completed（无 data 块）。
+
+    原 H3 语义（组 combined 给 METRIC_REQUIRED/PERIOD_REQUIRED 数据块 → partial）
+    把答全了的知识题拖成「部分可用」，QA-002 判定为产品缺陷并重新定义：
+    数据意图必须有明确指标才成立；缺期间的数据问句仍走 PERIOD_REQUIRED。
+    """
     db, corpus = ent_env
     out = answer("报销需要哪些附件？", _ctx(), database_path=db, corpus_dir=corpus)
-    assert out.status == "partial"
-    assert (out.data or {}).get("error_code") == "PERIOD_REQUIRED"
+    assert out.status == "completed"
+    assert out.data is None
     assert out.knowledge and out.knowledge.get("answer")
     assert out.knowledge.get("citations"), "知识块必须实际作答（带引用）"
 
 
 def test_missing_metric_with_answerable_knowledge_is_partial(ent_env) -> None:
-    """实测问题：缺指标 + 知识可答 → partial（对照组修复目标）。"""
+    """N1/QA-002 语义更新：带期间但无指标的知识问句 → 纯知识 completed。
+
+    期间出现不构成数据意图 —— 数据意图必须有明确指标（QA-002）。
+    """
     db, corpus = ent_env
     out = answer("2026 年 2 月报销需要哪些附件？", _ctx(), database_path=db, corpus_dir=corpus)
-    assert out.status == "partial"
-    assert (out.data or {}).get("error_code") == "METRIC_REQUIRED"
+    assert out.status == "completed"
+    assert out.data is None
     assert out.knowledge and out.knowledge.get("citations")
 
 
@@ -117,13 +125,14 @@ def test_data_and_knowledge_both_success_is_completed(ent_env) -> None:
 
 
 def test_clarification_limitations_carry_actionable_hints(ent_env) -> None:
-    """partial/clarification 的 limitations 含数据侧可操作提示。"""
+    """clarification / 缺期间数据问句的 limitations 含数据侧可操作提示（N1 后
+    知识题不再带数据提示，提示改由澄清路径与缺期间数据路径承载）。"""
     db, corpus = ent_env
-    out = answer("2026 年 2 月报销需要哪些附件？", _ctx(), database_path=db, corpus_dir=corpus)
+    out = answer("2026-02 报销情况怎么样？", _ctx(), database_path=db, corpus_dir=corpus)
     joined = "；".join(out.limitations)
-    assert "数据侧需补充指标" in joined
+    assert "请补充指标" in joined
     assert "可用问法" in joined
-    out2 = answer("报销需要哪些附件？", _ctx(), database_path=db, corpus_dir=corpus)
+    out2 = answer("各部门报销金额是多少？", _ctx(), database_path=db, corpus_dir=corpus)
     joined2 = "；".join(out2.limitations)
     assert "数据侧需补充期间" in joined2
     assert "请给出期间" in joined2

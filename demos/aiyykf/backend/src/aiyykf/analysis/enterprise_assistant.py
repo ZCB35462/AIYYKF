@@ -52,6 +52,31 @@ _SUBJECT_SYNONYMS: dict[str, tuple[str, ...]] = {
 }
 
 
+#: 任务95：量词聚合同义类 —— 词典名的尾缀量词可被同类替换：
+#: 「报销总额/报销合计」=「报销金额」、「报销笔数」=「报销单数」。
+#: 只做**词缀同义替换**（同一指标内部），不做跨指标猜测；
+#: QA-002 红线：无量词组合的纯知识问句（报销需要哪些附件）不得产生数据意图。
+_QUANTIFIER_CLASSES: tuple[tuple[str, ...], ...] = (
+    ("金额", "总额", "合计", "总量", "费用", "成本"),
+    ("笔数", "单数", "数量", "次数", "人数", "件数", "条数"),
+    ("平均", "均值"),
+    ("时长", "学时"),
+    ("率", "占比"),
+)
+
+
+def _quantifier_aliases(name: str) -> list[str]:
+    """词典名的量词同义别名（只在同类内替换尾缀）。"""
+    out: list[str] = []
+    for cls in _QUANTIFIER_CLASSES:
+        for suf in cls:
+            if name.endswith(suf) and len(name) > len(suf):
+                prefix = name[: -len(suf)]
+                out.extend(prefix + alt for alt in cls if alt != suf)
+                break
+    return out
+
+
 def _derive_tables() -> tuple[dict[str, tuple[str, ...]], tuple[tuple[str, str, str], ...]]:
     """从 SUBJECTS 派生主题/指标词表；主题集合漂移（如 P4-B 扩表）自动跟进。"""
     subject_kw: dict[str, tuple[str, ...]] = {}
@@ -61,8 +86,13 @@ def _derive_tables() -> tuple[dict[str, tuple[str, ...]], tuple[tuple[str, str, 
             dict.fromkeys([str(spec.name), *_SUBJECT_SYNONYMS.get(sid, ())])
         )
         for mid, mspec in spec.metrics.items():
-            if str(mspec.name):
-                metric_kw.append((str(mspec.name), str(sid), str(mid)))
+            name = str(mspec.name or "")
+            if not name:
+                continue
+            metric_kw.append((name, str(sid), str(mid)))
+            # 任务95：口语量词组合（「报销总额」等）映射到同一指标
+            for alias in _quantifier_aliases(name):
+                metric_kw.append((alias, str(sid), str(mid)))
     metric_kw.sort(key=lambda item: len(item[0]), reverse=True)  # 长词优先
     return subject_kw, tuple(metric_kw)
 
@@ -276,27 +306,21 @@ def classify(
             0.5,
         )
     if subjects:
-        # H3：数据侧缺指标不吞知识侧 —— 有知识信号（强词，或弱词+话题词）时
-        # 仍组 combined：数据块给 METRIC_REQUIRED 澄清，知识块照常作答，
-        # 顶层 partial。两侧都无法推进（无话题词）才整题澄清。
+        # N1/QA-002（收紧 H3）：数据意图必须有**明确指标**才算数 ——
+        # 只有主题词没有指标时不再组 combined 造 METRIC_REQUIRED 数据块
+        # （那会把答全了的知识题拖成 partial +「部分可用」）。有知识意图就
+        # 纯知识路由（kind=knowledge、completed、无 data 块）；两侧都无法推进
+        # 才整题澄清。缺期间的数据问句仍走数据块 PERIOD_REQUIRED（不回退）。
         usable_knowledge = bool(strong_hits) or (
             bool(knowledge_hits) and _has_topic_words(q)
         )
         if usable_knowledge:
-            data_intent = {
-                "subject": subjects[0],
-                "metrics": [],
-                "period": period,
-                "group_by": group_by,
-                "top_n": top_n,
-                "series": series,
-            }
             return Route(
-                "combined",
-                data_intent,
+                "knowledge",
+                None,
                 knowledge_intent or {"question": q, "keywords": list(knowledge_hits)},
-                tuple(reasons + ["数据侧缺指标（METRIC_REQUIRED），知识侧照常作答"]),
-                0.6,
+                tuple(reasons + ["无明确指标（QA-002）：按知识侧作答，不组数据块"]),
+                0.9,
             )
         return Route(
             "clarification",
@@ -344,7 +368,14 @@ def classify(
                 tuple(reasons),
                 0.4,
             )
-    return Route("unsupported", None, None, tuple(reasons + ["无匹配的受控数据/知识意图"]), 0.9)
+    # 任务95③：两侧都没块时 limitations 必须给可操作提示（unsupported 也一样）
+    return Route(
+        "unsupported",
+        None,
+        None,
+        tuple(reasons + ["无匹配的受控数据/知识意图", _usage_hint([])]),
+        0.9,
+    )
 
 
 def _run_data(
