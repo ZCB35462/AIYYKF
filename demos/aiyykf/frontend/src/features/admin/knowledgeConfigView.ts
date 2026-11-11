@@ -102,7 +102,11 @@ export function buildChunkingView(c: unknown): ChunkingView {
     active.config && typeof active.config === "object"
       ? obj(active.config)
       : active;
-  const src = Object.keys(activeCfg).length ? activeCfg : raw;
+  // L5：生效参数可能在 active.config.params 里（后端 effective_chunking 合并后的值），
+  // 与平铺形状合并；params 优先（它是真正生效值），缺失字段回落平铺/raw。
+  const params = obj(activeCfg.params);
+  const merged = Object.keys(params).length ? { ...activeCfg, ...params } : activeCfg;
+  const src = Object.keys(merged).length ? merged : raw;
   const metrics = obj(raw.metrics);
   const metricsText = Object.entries(metrics)
     .filter(([, v]) => v !== null && v !== undefined && typeof v !== "object")

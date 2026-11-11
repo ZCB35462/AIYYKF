@@ -1102,9 +1102,13 @@ export function buildIndexingView(
   if (error) return { ...base, kind: "error" };
   const ch = rec(chunking);
   const active = rec(ch.active);
-  // active 可能嵌套 config（active.config.{strategy,...}）
+  // active 可能嵌套 config（active.config.{strategy,...}）；L5 起生效参数在
+  // config.params（后端 effective 合并值），需与平铺字段合并，params 优先。
   const cfg = rec(active.config);
-  const src = Object.keys(cfg).length ? cfg : active;
+  const cfgParams = rec(cfg.params);
+  const mergedCfg =
+    Object.keys(cfgParams).length > 0 ? { ...cfg, ...cfgParams } : cfg;
+  const src = Object.keys(mergedCfg).length ? mergedCfg : active;
   const metrics = rec(ch.metrics);
   const st = rec(indexStatus);
   const hasData = Object.keys(ch).length > 0 || Object.keys(st).length > 0;
