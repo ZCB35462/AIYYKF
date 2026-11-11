@@ -86,21 +86,17 @@ function FlowStepper({ states }: { states: ("done" | "pending")[] }) {
 }
 
 /**
- * 回归明细行：内容列优先取 accepted_fix 的真实记录；结果列没有逐条实测
- * 记录，统一显示「示例通过」并在表下方声明非实测成绩。
+ * L3 清算：假成绩结果列与虚构说明列已删除 —— 接口未提供逐条回归
+ * 成绩，只展示 accepted_fix 的真实改写记录；无记录时给明确空态。
  */
-function regressionRows(f: FeedbackView): { type: string; content: string | null; note: string }[] {
+function regressionRows(f: FeedbackView): { type: string; content: string }[] {
   const fix = f.accepted_fix;
-  return [
-    { type: "原问题", content: fix ? fix.original_example : null, note: "与独立复核一致。" },
-    { type: "同义改写", content: fix ? fix.rewrite : null, note: "同条件结果一致。" },
-    {
-      type: "相邻反例",
-      content: fix ? fix.adjacent_counterexample : null,
-      note: "旧订单当期退款已计入。",
-    },
-    { type: "权限边界", content: null, note: "越权请求被拒绝。" },
-  ];
+  if (!fix) return [];
+  const rows: { type: string; content: string }[] = [];
+  if (fix.original_example) rows.push({ type: "原问题", content: fix.original_example });
+  if (fix.rewrite) rows.push({ type: "同义改写", content: fix.rewrite });
+  if (fix.adjacent_counterexample) rows.push({ type: "相邻反例", content: fix.adjacent_counterexample });
+  return rows;
 }
 
 function FeedbackDetail({
@@ -174,7 +170,7 @@ function FeedbackDetail({
             <h5 style={{ marginTop: 0 }}>结果对比</h5>
             <div className="fb-compare">
               <div>
-                <h5>原结果 · 原始示例</h5>
+                <h5>原结果 · 原始示例（真实记录）</h5>
                 <div className="fb-fix-box fb-fix-before">
                   <span
                     className="muted"
@@ -252,38 +248,32 @@ function FeedbackDetail({
       {/* 回归验证 */}
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>回归验证</h3>
-        <table>
-          <thead>
-            <tr>
-              <th style={{ width: 96 }}>类型</th>
-              <th>内容</th>
-              <th style={{ width: 92 }}>结果</th>
-              <th style={{ width: 180 }}>说明</th>
-            </tr>
-          </thead>
-          <tbody>
-            {regressionRows(f).map((row) => (
-              <tr key={row.type}>
-                <td>{row.type}</td>
-                <td>
-                  {row.content ? (
-                    row.content
-                  ) : (
-                    <span className="muted">待核验</span>
-                  )}
-                </td>
-                <td>
-                  <Badge tone="neutral">示例通过</Badge>
-                </td>
-                <td>{row.note}</td>
+        {regressionRows(f).length ? (
+          <table>
+            <thead>
+              <tr>
+                <th style={{ width: 96 }}>类型</th>
+                <th>内容（真实改写记录）</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {regressionRows(f).map((row) => (
+                <tr key={row.type}>
+                  <td>{row.type}</td>
+                  <td>{row.content}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="state-empty">
+            暂无可展示的改写记录（逐条回归成绩接口未接入）。
+          </div>
+        )}
         <p className="hint" style={{ margin: "8px 0 0" }}>
-          示例回归状态，非实测成绩（接口未提供逐条回归记录
+          逐条回归成绩接口未接入，仅示意，非实测：本表只展示改写记录，不含实测成绩
           {f.validation_ids.length ? `；已关联验证任务 ${f.validation_ids.join("、")}` : ""}
-          ）。
+          。
         </p>
       </div>
 
@@ -346,17 +336,6 @@ function FeedbackDetail({
             onClick={() => onReview(f.feedback_id)}
           >
             {busy ? "评审中…" : "完成核验归档"}
-          </button>
-          <button type="button" className="btn-secondary" disabled title="差异视图示例">
-            查看变更差异
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            disabled
-            title="跳转评测与发布（示例入口）"
-          >
-            进入发布审核
           </button>
         </div>
         <p className="hint" style={{ margin: 0 }}>

@@ -1,5 +1,6 @@
 // 后台·资料与口径（效果图 10-documents-metrics）：指标、制度与索引资产按版本核验。
-// 资产管理接口尚未接入，本页为设计示例布局（虚构制度示例），不发起写操作。
+// L2：制度文档 tab 已接真实资产清单（GET /api/admin/knowledge/documents）；
+// 仍不发起写操作（编辑/候选为后续工作，按钮保持禁用）。
 
 import React, { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../app/auth";
@@ -7,6 +8,7 @@ import {
   ApiError,
   fetchEnterpriseSubjectSample,
   fetchEnterpriseSubjects,
+  fetchKnowledgeDocuments,
   fetchKnowledgeSettings,
   fetchSemanticModel,
   fetchSemanticModels,
@@ -302,99 +304,126 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "indexing", label: "索引与切块" },
 ];
 
-const CATEGORIES = [
-  { id: "org", name: "公司组织", count: 3 },
-  { id: "leave", name: "请假休假", count: 2 },
-  { id: "attendance", name: "考勤排班", count: 2 },
-  { id: "expense", name: "报销差旅", count: 3 },
-  { id: "purchase", name: "采购供应商", count: 2 },
-  { id: "warehouse", name: "仓储库存", count: 3 },
-  { id: "fulfillment", name: "销售履约", count: 2 },
-  { id: "aftersale", name: "售后退款", count: 3 },
-  { id: "data", name: "数据使用更正", count: 2 },
-];
+// --- L2：制度文档真数据（GET /api/admin/knowledge/documents） -------------
+// 硬编码假常量（CATEGORIES/DOCS/虚构摘录）已删除：
+// 分类/篇数/文档行/详情全部来自服务端契约。
 
-type DocRow = {
-  id: string;
-  category: string;
-  name: string;
+export type DocEntryView = {
+  doc_id: string;
+  title: string;
   version: string;
   status: string;
-  tone: "hit" | "warn" | "neutral";
-  owner: string;
-  effective: string;
-  excerptHeading?: string;
-  excerptBody?: React.ReactNode;
-  applicable?: string;
-  readers?: string;
-  location?: string;
+  statusTone: "hit" | "warn" | "neutral";
+  owner_dept: string;
+  effective_range: string;
+  doc_type: string;
+  readScopesText: string;
 };
 
-const DOCS: DocRow[] = [
-  {
-    id: "expense-reimburse",
-    category: "expense",
-    name: "费用报销制度",
-    version: "v2",
-    status: "已核验(示例)",
-    tone: "hit",
-    owner: "费用制度负责人",
-    effective: "2026-03-01",
-    excerptHeading: "第三条 材料要求",
-    excerptBody: (
-      <>
-        申请应保留费用明细、业务用途和对应材料；
-        <span className="hl">材料缺失不自动视为已批准</span>。
-      </>
-    ),
-    applicable: "申请日期",
-    readers: "授权员工",
-    location: "第3条",
-  },
-  {
-    id: "travel-standard",
-    category: "expense",
-    name: "差旅标准附表",
-    version: "v1",
-    status: "候选",
-    tone: "warn",
-    owner: "费用制度负责人",
-    effective: "—",
-  },
-  {
-    id: "travel-apply",
-    category: "expense",
-    name: "出差申请材料",
-    version: "v1",
-    status: "生效(示例)",
-    tone: "neutral",
-    owner: "行政负责人",
-    effective: "2026-02-15",
-  },
-  {
-    id: "leave-policy",
-    category: "leave",
-    name: "请假管理办法",
-    version: "v1",
-    status: "生效(示例)",
-    tone: "hit",
-    owner: "人事负责人",
-    effective: "2026-01-10",
-  },
-  {
-    id: "attendance-rule",
-    category: "attendance",
-    name: "考勤排班规则",
-    version: "v1",
-    status: "生效(示例)",
-    tone: "hit",
-    owner: "人事负责人",
-    effective: "2026-01-10",
-  },
-];
+export type DocCategoryView = { id: string; name: string; count: number };
 
-// M1 V01：指标数据来自 /api/admin/config/semantic-models（真实语义模型），
-// 不再维护静态「(示例)」假指标。
+export type DocumentsView = {
+  kind: "loading" | "empty" | "error" | "ready";
+  pack: string;
+  docCount: number;
+  categories: DocCategoryView[];
+  statusOptions: string[];
+};
+
+export const EMPTY_CATEGORY_TEXT = "该分类暂无文档";
+
+export function docStatusTone(status: string): "hit" | "warn" | "neutral" {
+  const s = (status || "").toLowerCase();
+  if (s.includes("生效") || s.includes("publish") || s.includes("effective") || s.includes("active")) {
+    return "hit";
+  }
+  if (s.includes("候选") || s.includes("candidate") || s.includes("draft") || s.includes("待")) {
+    return "warn";
+  }
+  return "neutral";
+}
+
+function docEntry(raw: unknown): DocEntryView {
+  const d = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const status = String(d.status || "—");
+  const scopes = Array.isArray(d.read_scopes)
+    ? (d.read_scopes as unknown[]).map(String)
+    : [];
+  return {
+    doc_id: String(d.doc_id || "—"),
+    title: String(d.title || d.doc_id || "—"),
+    version: String(d.version || "—"),
+    status,
+    statusTone: docStatusTone(status),
+    owner_dept: String(d.owner_dept || "—"),
+    effective_range: String(d.effective_range || "—"),
+    doc_type: String(d.doc_type || "—"),
+    readScopesText: scopes.length ? scopes.join("、") : "—",
+  };
+}
+
+export function buildDocumentsView(
+  payload: unknown,
+  error: string,
+  loading: boolean
+): DocumentsView {
+  const empty: DocumentsView = {
+    kind: "loading",
+    pack: "—",
+    docCount: 0,
+    categories: [],
+    statusOptions: [],
+  };
+  if (loading) return empty;
+  if (error) return { ...empty, kind: "error" };
+  const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+  const rawCats = Array.isArray(p.categories) ? (p.categories as unknown[]) : [];
+  const categories: DocCategoryView[] = rawCats.map((c) => {
+    const g = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
+    const docs = Array.isArray(g.docs) ? (g.docs as unknown[]).map(docEntry) : [];
+    return {
+      id: String(g.category || ""),
+      name: String(g.category || "未命名分类"),
+      count: typeof g.count === "number" ? g.count : docs.length,
+    };
+  });
+  const docs = rawCats
+    .flatMap((c) => (((c as Record<string, unknown>) || {}).docs as unknown[]) || [])
+    .map(docEntry);
+  const statusOptions = [...new Set(docs.map((d) => d.status).filter((s) => s && s !== "—"))];
+  const docCount = typeof p.doc_count === "number" ? p.doc_count : docs.length;
+  const pack = String(p.pack || "—");
+  if (!categories.length) {
+    return { kind: "empty", pack, docCount, categories, statusOptions };
+  }
+  return { kind: "ready", pack, docCount, categories, statusOptions };
+}
+
+export function docsOfCategory(payload: unknown, category: string): DocEntryView[] {
+  const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+  const rawCats = Array.isArray(p.categories) ? (p.categories as unknown[]) : [];
+  const hit = rawCats.find(
+    (c) => String(((c as Record<string, unknown>) || {}).category || "") === category
+  );
+  const docs =
+    hit && Array.isArray((hit as Record<string, unknown>).docs)
+      ? ((hit as Record<string, unknown>).docs as unknown[])
+      : [];
+  return docs.map(docEntry);
+}
+
+/** 右侧真实详情（服务端字段原样投影，不编造摘录）。 */
+export function docDetailRows(doc: DocEntryView): Array<[string, string]> {
+  return [
+    ["文档编号", doc.doc_id],
+    ["版本", doc.version],
+    ["状态", doc.status],
+    ["归口部门", doc.owner_dept],
+    ["有效期", doc.effective_range],
+    ["文档类型", doc.doc_type],
+    ["阅读范围", doc.readScopesText],
+  ];
+}
 
 const CHUNK_PROFILES = [
   {
@@ -1026,14 +1055,15 @@ export function DocumentsMetricsPage() {
   // null（未就绪/空）→ ""，各请求点以 !csrf 守卫不发请求
   const csrf = adminRequestCsrf(ready, me?.csrf_token) ?? "";
   const [tab, setTab] = useState<TabId>("documents");
-  const [category, setCategory] = useState("expense");
-  const [selectedDoc, setSelectedDoc] = useState("expense-reimburse");
-  // 版本表工具条（图10）：状态筛选 + 名称搜索；抽屉三段 tab
+  // L2：制度文档真数据（分类/文档/详情全部来自服务端契约）
+  const [docsPayload, setDocsPayload] = useState<unknown>(null);
+  const [docsErr, setDocsErr] = useState("");
+  const [docsLoading, setDocsLoading] = useState(false);
+  const [category, setCategory] = useState("");
+  const [selectedDoc, setSelectedDoc] = useState("");
+  // 版本表工具条：状态筛选（选项来自真实数据）+ 名称搜索
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
-  const [drawerTab, setDrawerTab] = useState<"原文预览" | "适用条件" | "阅读范围">(
-    "原文预览"
-  );
   // M1 V01：语义模型真实数据（GET 只读，凭会话 Cookie 鉴权）
   const [models, setModels] = useState<SemanticModelEntry[] | null>(null);
   const [modelErr, setModelErr] = useState("");
@@ -1157,12 +1187,41 @@ export function DocumentsMetricsPage() {
     };
   }, [tab, subjects, activeSubject, csrf]);
 
-  const rows = DOCS.filter((d) => d.category === category)
-    .filter((d) =>
-      statusFilter === "all" ? true : d.status.startsWith(statusFilter)
-    )
-    .filter((d) => (search.trim() ? d.name.includes(search.trim()) : true));
-  const doc = DOCS.find((d) => d.id === selectedDoc) || null;
+  // L2：制度文档真数据（K1 CSRF 门禁：未就绪/空 csrf 不发请求）
+  useEffect(() => {
+    if (tab !== "documents" || !csrf) return;
+    let alive = true;
+    setDocsLoading(true);
+    setDocsErr("");
+    fetchKnowledgeDocuments(csrf)
+      .then((body) => {
+        if (alive) setDocsPayload(body);
+      })
+      .catch((e) => {
+        if (alive) {
+          setDocsPayload(null);
+          setDocsErr(e instanceof ApiError ? e.message : String(e));
+        }
+      })
+      .finally(() => {
+        if (alive) setDocsLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, csrf]);
+
+  // L2：真数据视图（纯函数构建）
+  const docsView = buildDocumentsView(docsPayload, docsErr, docsLoading);
+  const activeCategory =
+    docsView.categories.find((c) => c.id === category)?.id ||
+    docsView.categories[0]?.id ||
+    "";
+  const categoryDocs = docsOfCategory(docsPayload, activeCategory);
+  const rows = categoryDocs
+    .filter((d) => (statusFilter === "all" ? true : d.status === statusFilter))
+    .filter((d) => (search.trim() ? d.title.includes(search.trim()) : true));
+  const doc = rows.find((d) => d.doc_id === selectedDoc) || rows[0] || null;
 
   return (
     <div>
@@ -1203,11 +1262,14 @@ export function DocumentsMetricsPage() {
           <div className="panel" style={{ marginBottom: 0 }}>
             <h3>制度分类</h3>
             <ul className="tree">
-              {CATEGORIES.map((c) => (
+              {docsView.categories.map((c) => (
                 <li
                   key={c.id}
-                  className={category === c.id ? "tree-active" : ""}
-                  onClick={() => setCategory(c.id)}
+                  className={activeCategory === c.id ? "tree-active" : ""}
+                  onClick={() => {
+                    setCategory(c.id);
+                    setSelectedDoc("");
+                  }}
                 >
                   <span>{c.name}</span>
                   <span className="tree-count">{c.count}</span>
@@ -1225,9 +1287,11 @@ export function DocumentsMetricsPage() {
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
                 <option value="all">全部状态</option>
-                <option value="已核验">已核验</option>
-                <option value="候选">候选</option>
-                <option value="生效">生效</option>
+                {docsView.statusOptions.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
               </select>
               <input
                 placeholder="搜索制度名称"
@@ -1250,38 +1314,51 @@ export function DocumentsMetricsPage() {
                   <th>文档</th>
                   <th>版本</th>
                   <th>状态</th>
-                  <th>负责人</th>
-                  <th>生效日期</th>
+                  <th>归口部门</th>
+                  <th>有效期</th>
+                  <th>类型</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((d) => (
                   <tr
-                    key={d.id}
-                    onClick={() => setSelectedDoc(d.id)}
+                    key={d.doc_id}
+                    onClick={() => setSelectedDoc(d.doc_id)}
                     style={{ cursor: "pointer" }}
-                    className={selectedDoc === d.id ? "fb-row-active" : ""}
+                    className={doc?.doc_id === d.doc_id ? "fb-row-active" : ""}
                   >
-                    <td>{d.name}</td>
+                    <td>{d.title}</td>
                     <td>{d.version}</td>
                     <td>
-                      <span className={`badge badge-${d.tone}`}>{d.status}</span>
+                      <span className={`badge badge-${d.statusTone}`}>{d.status}</span>
                     </td>
-                    <td>{d.owner}</td>
-                    <td>{d.effective}</td>
+                    <td>{d.owner_dept}</td>
+                    <td>{d.effective_range}</td>
+                    <td>{d.doc_type}</td>
                   </tr>
                 ))}
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="muted">
-                      该分类暂无已登记文档（示例目录）
+                    <td colSpan={6} className="muted">
+                      {EMPTY_CATEGORY_TEXT}
                     </td>
                   </tr>
                 ) : null}
               </tbody>
             </table>
+            {docsView.kind === "loading" ? (
+              <p className="muted" style={{ marginTop: 10 }}>
+                加载制度文档清单…
+              </p>
+            ) : null}
+            {docsView.kind === "error" ? (
+              <p className="note" role="alert" style={{ marginTop: 10 }}>
+                {docsErr}
+              </p>
+            ) : null}
             <p className="hint" style={{ marginTop: 10 }}>
-              点击行查看右侧详情；列表为虚构制度示例。
+              点击行查看右侧详情；分类与文档来自知识包登记（知识包：
+              {docsView.pack}，共 {docsView.docCount} 篇）。
             </p>
           </div>
 
@@ -1289,49 +1366,18 @@ export function DocumentsMetricsPage() {
             {doc ? (
               <>
                 <h3>
-                  {doc.name} {doc.version}{" "}
-                  <span className="badge badge-neutral">虚构制度示例</span>
+                  {doc.title} {doc.version}{" "}
+                  <span className={`badge badge-${doc.statusTone}`}>{doc.status}</span>
                 </h3>
-                {doc.excerptBody ? (
-                  <>
-                    <div className="tabs" style={{ marginBottom: 10 }}>
-                      {(["原文预览", "适用条件", "阅读范围"] as const).map((t) => (
-                        <button
-                          key={t}
-                          type="button"
-                          className={`tab${drawerTab === t ? " tab-active" : ""}`}
-                          onClick={() => setDrawerTab(t)}
-                        >
-                          {t}
-                        </button>
-                      ))}
-                    </div>
-                    {drawerTab === "原文预览" ? (
-                      <div className="excerpt">
-                        <b style={{ fontSize: 13 }}>{doc.excerptHeading}</b>
-                        <div style={{ marginTop: 6 }}>{doc.excerptBody}</div>
-                      </div>
-                    ) : drawerTab === "适用条件" ? (
-                      <dl className="kv">
-                        <dt>适用事件</dt>
-                        <dd>{doc.applicable}</dd>
-                        <dt>原文定位</dt>
-                        <dd>{doc.location}</dd>
-                      </dl>
-                    ) : (
-                      <dl className="kv">
-                        <dt>阅读范围</dt>
-                        <dd>{doc.readers}</dd>
-                      </dl>
-                    )}
-                  </>
-                ) : (
-                  <p className="muted">该文档暂无预览摘录（示例）。</p>
-                )}
-                <h5 style={{ marginTop: 14 }}>相关指标</h5>
-                <p style={{ fontSize: 13 }}>
-                  <code>M03 期间净收款＝当期支付－当期成功退款</code>
-                </p>
+                {/* L2：真实详情（服务端字段原样投影）；原文摘录待文档正文接口，不编造 */}
+                <dl className="kv">
+                  {docDetailRows(doc).map(([k, v]) => (
+                    <React.Fragment key={k}>
+                      <dt>{k}</dt>
+                      <dd>{v}</dd>
+                    </React.Fragment>
+                  ))}
+                </dl>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 14 }}>
                   <button
                     type="button"

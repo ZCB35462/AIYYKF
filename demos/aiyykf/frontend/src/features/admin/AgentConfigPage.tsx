@@ -159,8 +159,8 @@ type TabId = "basic" | "prompt" | "data" | "context" | "budget";
 type RetrievalMode = "E0" | "E1" | "E2" | "E3";
 
 const AGENTS: { id: AgentId; name: string; meta: string }[] = [
-  { id: "analysis", name: "经营分析Agent", meta: "当前v1.2 · 草案v1.3" },
-  { id: "knowledge", name: "制度办理Agent", meta: "当前v1.1" },
+  { id: "analysis", name: "经营分析Agent", meta: "版本信息未接入" },
+  { id: "knowledge", name: "制度办理Agent", meta: "版本信息未接入" },
 ];
 
 const TABS: { id: TabId; label: string }[] = [
@@ -174,16 +174,9 @@ const TABS: { id: TabId; label: string }[] = [
 // 制度办理Agent 的检索候选即「数据与知识」内容，因此默认落在该 tab。
 const DEFAULT_TAB: Record<AgentId, TabId> = { analysis: "basic", knowledge: "data" };
 
-// 仅服务器已注册工具的只读展示（示例布局，随资产目录维护）。
-const TOOLS: Record<AgentId, string[]> = {
-  analysis: ["指标目录", "受控查数", "期间比较", "来源摘要"],
-  knowledge: ["制度检索", "段落引用", "父段补读"],
-};
-
-const PROMPT_REF: Record<AgentId, string> = {
-  analysis: "metrics prompt v1",
-  knowledge: "policy prompt v1",
-};
+// L3 清算：工具清单不再内置示例名单 —— 实时读取服务器注册表
+// （/api/mcp tools/list）；取不到时显示明确「未接入」空态，不留假清单。
+// PROMPT_REF 同理：模板版本接口未提供，不再展示示例版本号。
 
 const RETRIEVAL_MODES: { id: RetrievalMode; label: string }[] = [
   { id: "E0", label: "E0 BM25" },
@@ -550,17 +543,40 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
       setSandboxBusy(false);
     }
   }, [csrf, sandboxQ]);
-  const [evidenceBudget, setEvidenceBudget] = useState("8192");
-  const [parentRead, setParentRead] = useState(false);
-  const [memoryOn, setMemoryOn] = useState(true);
-  const [budget, setBudget] = useState("8192");
-  const [failPolicy, setFailPolicy] = useState<"report" | "clarify">("report");
+
+  // L3 清算：工具清单实时取自服务器注册表（/api/mcp tools/list）；
+  // 取不到时不展示任何示例工具名。
+  const [serverTools, setServerTools] = useState<string[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    if (!csrf) {
+      setServerTools([]);
+      return;
+    }
+    apiPost<{ result?: { tools?: { name?: string }[] } }>("/api/mcp", csrf, {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/list",
+    })
+      .then((r) => {
+        if (!alive) return;
+        setServerTools(
+          (r?.result?.tools || []).map((t) => String(t.name || "")).filter(Boolean)
+        );
+      })
+      .catch(() => {
+        if (alive) setServerTools([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [csrf]);
 
   const agentName = AGENTS.find((a) => a.id === agent)?.name || "";
 
   const load = useCallback(async () => {
     if (!csrf) {
-      setInfo("当前会话未登录：显示示例布局，配置操作需登录。");
+      setInfo("当前会话未登录：未接入真实配置，仅显示示意布局，配置操作需登录。");
       return;
     }
     setLoading(true);
@@ -581,7 +597,7 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
 
   useEffect(() => {
     if (csrf) void load();
-    else setInfo("当前会话未登录：显示示例布局，配置操作需登录。");
+    else setInfo("当前会话未登录：未接入真实配置，仅显示示意布局，配置操作需登录。");
   }, [csrf, load]);
 
   const catchErr = (e: unknown) => {
@@ -782,14 +798,22 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
                 <div className="panel">
                   <h5>允许工具</h5>
                   <div className="form-row" style={{ marginBottom: 6 }}>
-                    {TOOLS[agent].map((t) => (
-                      <span key={t} className="badge badge-hit">
-                        {t}
+                    {serverTools === null ? (
+                      <span className="hint">工具清单读取中…</span>
+                    ) : serverTools.length ? (
+                      serverTools.map((t) => (
+                        <span key={t} className="badge badge-hit">
+                          {t}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="hint">
+                        未接入，仅示意，非实测：服务器注册工具清单不可用（接口未返回工具），不展示示例工具。
                       </span>
-                    ))}
+                    )}
                   </div>
                   <p className="hint" style={{ margin: 0 }}>
-                    仅服务器已注册工具。
+                    只读 · 实时来自服务器注册表（/api/mcp tools/list）。
                   </p>
                 </div>
 
@@ -801,9 +825,6 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
                     disabled={!csrf || !user || saving}
                   >
                     {saving ? "保存中…" : "保存草案"}
-                  </button>
-                  <button type="button" className="btn-ghost" disabled title="差异视图示例">
-                    查看差异
                   </button>
                   <button type="button" disabled title="候选验证由评测与发布维护">
                     验证候选
@@ -820,26 +841,10 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
                   <h3 style={{ margin: 0 }}>沙盒测试</h3>
                   <span className="badge badge-warn">候选尚未验证</span>
                 </div>
-                <div className="excerpt" style={{ marginTop: 10 }}>
-                  问题：上月净收变化主要在哪个渠道？
-                </div>
-                <p className="hint" style={{ marginTop: 6, marginBottom: 0 }}>
-                  范围：华东 · 示例数据
-                </p>
                 <div className="state-empty" style={{ marginTop: 10 }}>
-                  尚未运行
+                  沙盒试跑未接入（候选验证通过前不发起真实模型调用）：
+                  不展示任何示例问题、示例范围与示例结果（未接入，非实测）。
                 </div>
-                <button
-                  type="button"
-                  disabled
-                  title="候选验证通过前不发起真实模型调用，此处仅示例布局"
-                  style={{ marginTop: 10, width: "100%" }}
-                >
-                  运行沙盒
-                </button>
-                <p className="hint" style={{ marginTop: 8, marginBottom: 0 }}>
-                  沙盒结果不作为验证结论。
-                </p>
               </div>
             </div>
           ) : null}
@@ -850,20 +855,27 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
                 <h3 style={{ marginTop: 0 }}>提示词与工具</h3>
                 <div className="form-row">
                   <label>提示词引用</label>
-                  <code style={monoStyle}>{PROMPT_REF[agent]}</code>
-                  <span className="hint">只读 · 随资产版本发布</span>
+                  <span className="muted">未接入，仅示意，非实测：提示词模板版本接口未提供。</span>
                 </div>
                 <div className="form-row">
                   <label>允许工具</label>
-                  {TOOLS[agent].map((t) => (
-                    <label
-                      key={t}
-                      style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}
-                    >
-                      <input type="checkbox" checked disabled />
-                      {t}
-                    </label>
-                  ))}
+                  {serverTools === null ? (
+                    <span className="hint">工具清单读取中…</span>
+                  ) : serverTools.length ? (
+                    serverTools.map((t) => (
+                      <label
+                        key={t}
+                        style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}
+                      >
+                        <input type="checkbox" checked disabled />
+                        {t}
+                      </label>
+                    ))
+                  ) : (
+                    <span className="hint">
+                      未接入，仅示意，非实测：服务器注册工具清单不可用，不展示示例工具。
+                    </span>
+                  )}
                 </div>
               </div>
               <PromptOpsPanel csrf={csrf} />
@@ -991,25 +1003,9 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
                 </p>
 
                 <h5 style={{ marginTop: 14 }}>上下文</h5>
-                <div className="form-row">
-                  <label>证据预算上限</label>
-                  <input
-                    value={evidenceBudget}
-                    onChange={(ev) => setEvidenceBudget(ev.target.value)}
-                    style={{ width: 100 }}
-                  />
-                  <span className="hint">tokens · 受服务器限制</span>
-                </div>
-                <div className="form-row">
-                  <label>父段补读</label>
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
-                    <input
-                      type="checkbox"
-                      checked={parentRead}
-                      onChange={(ev) => setParentRead(ev.target.checked)}
-                    />
-                    授权父段补读
-                  </label>
+                <div className="state-empty">
+                  未接入，仅示意，非实测：证据预算与父段补读配置无独立保存接口
+                  （候选由发布流程写入），暂不展示默认值与可交互控件。
                 </div>
                 <div className="form-row">
                   <label>权限过滤</label>
@@ -1099,49 +1095,20 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
           {tab === "context" ? (
             <div className="panel">
               <h3 style={{ marginTop: 0 }}>上下文与记忆</h3>
-              <div className="form-row">
-                <label>跨会话共享记忆</label>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 13 }}>
-                  <input
-                    type="checkbox"
-                    checked={memoryOn}
-                    onChange={(ev) => setMemoryOn(ev.target.checked)}
-                  />
-                  {memoryOn ? "引用" : "停用"}
-                </label>
-                <span className="hint">不把会话纠正自动写入共享记忆。</span>
+              <div className="state-empty">
+                未接入，仅示意，非实测：跨会话共享记忆配置尚无服务端接口
+                （/api/admin/settings 未提供该字段），暂不可配置。
               </div>
-              <p className="hint" style={{ margin: 0 }}>
-                配置项由服务器注册，此处为示例布局。
-              </p>
             </div>
           ) : null}
 
           {tab === "budget" ? (
             <div className="panel">
               <h3 style={{ marginTop: 0 }}>预算与失败</h3>
-              <div className="form-row">
-                <label>预算上限</label>
-                <input
-                  value={budget}
-                  onChange={(ev) => setBudget(ev.target.value)}
-                  style={{ width: 100 }}
-                />
-                <span className="hint">tokens / 次</span>
+              <div className="state-empty">
+                未接入，仅示意，非实测：预算上限与失败策略尚无服务端接口
+                （/api/admin/settings 未提供该字段），暂不可配置。
               </div>
-              <div className="form-row">
-                <label>失败策略</label>
-                <select
-                  value={failPolicy}
-                  onChange={(ev) => setFailPolicy(ev.target.value === "clarify" ? "clarify" : "report")}
-                >
-                  <option value="report">如实返回失败</option>
-                  <option value="clarify">请求澄清</option>
-                </select>
-              </div>
-              <p className="hint" style={{ margin: 0 }}>
-                配置项由服务器注册，此处为示例布局。
-              </p>
             </div>
           ) : null}
 

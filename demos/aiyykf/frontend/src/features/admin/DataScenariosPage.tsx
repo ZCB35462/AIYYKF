@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ReconciliationPanel } from "../analysis/AnalysisPage";
 import { ApiError, api } from "../../app/api";
 import { useAuth } from "../../app/auth";
+import { adminRequestCsrf } from "./knowledgeConfigView";
 import { statusView } from "../../app/statuses";
 import { QualityRulesPage } from "./QualityRulesPage";
 
@@ -66,34 +67,119 @@ const JOB_STATE_BADGE: Record<string, string> = {
   interrupted: "badge-warn",
 };
 
-const DATASETS = [
-  {
-    name: "retail-demo-v1",
-    status: "生效(示例)",
-    tone: "hit" as const,
-    period: "2026-01-01 ~ 2026-03-31",
-    note: "当前演示数据集（以实际激活为准）",
-  },
-  {
-    name: "toy-lifecycle-v1",
-    status: "演示集",
-    tone: "neutral" as const,
-    period: "全链事件",
-    note: "生命周期 toy 金标准",
-  },
-  {
-    name: "retail-demo-candidate",
-    status: "未生成（草稿）",
-    tone: "warn" as const,
-    period: "—",
-    note: "在生成器提交后可用",
-  },
-];
+// --- L2：数据集库存真数据（GET /api/admin/datasets/inventory） ---------
+// 硬编码假清单（DATASETS）已删除：分组与数字全部来自服务端契约。
+
+export type InventoryRowView = {
+  label: string;
+  value: string;
+  tone: "hit" | "warn" | "neutral";
+};
+
+export type DatasetGroupView = { title: string; rows: InventoryRowView[] };
+
+/** 数字展示：缺失 → 「未生成」（**绝不显示 0**）；有值 → 千分位。 */
+export function inventoryNumber(v: unknown): string {
+  if (v === null || v === undefined || v === "") return "未生成";
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toLocaleString("zh-CN") : "未生成";
+}
+
+function flagText(v: unknown, ok: string, bad: string): string {
+  return v === true ? ok : v === false ? bad : "未生成";
+}
+
+export function buildDatasetGroups(payload: unknown): DatasetGroupView[] {
+  const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
+  const retail = (p.retail && typeof p.retail === "object" ? p.retail : {}) as Record<string, unknown>;
+  const ent = (p.enterprise && typeof p.enterprise === "object" ? p.enterprise : {}) as Record<string, unknown>;
+  const win = (ent.window && typeof ent.window === "object" ? ent.window : {}) as Record<string, unknown>;
+  const retailWin =
+    retail.window && typeof retail.window === "object"
+      ? (retail.window as Record<string, unknown>)
+      : {};
+  const windowText = (w: Record<string, unknown>) =>
+    w.start || w.end ? String(w.start || "—") + " ~ " + String(w.end || "—") : "未生成";
+  return [
+    {
+      title: "零售 ChatBI 数据",
+      rows: [
+        {
+          label: "数据集",
+          value: String(retail.dataset_id || retail.name || "未生成"),
+          tone: "neutral",
+        },
+        {
+          label: "状态",
+          value: String(retail.status || "以激活动作为准"),
+          tone: retail.active === true ? "hit" : "neutral",
+        },
+        {
+          label: "覆盖窗口",
+          value: retail.window ? windowText(retailWin) : String(retail.period || "未生成"),
+          tone: "neutral",
+        },
+        {
+          label: "生成时间",
+          value: String(retail.generated_at || "未生成"),
+          tone: "neutral",
+        },
+      ],
+    },
+    {
+      title: "企业主题数据",
+      rows: [
+        {
+          label: "数据集",
+          value: String(ent.dataset_id || "未生成"),
+          tone: "neutral",
+        },
+        {
+          label: "来源表",
+          value: inventoryNumber(ent.tables),
+          tone: "neutral",
+        },
+        {
+          label: "入库行数",
+          value: inventoryNumber(ent.rows_imported),
+          tone: "neutral",
+        },
+        {
+          label: "隔离行数",
+          value: inventoryNumber(ent.rows_quarantined),
+          tone: "neutral",
+        },
+        {
+          label: "覆盖窗口",
+          value: windowText(win),
+          tone: "neutral",
+        },
+        {
+          label: "数据库",
+          value: flagText(ent.sqlite_present, "已生成", "未生成"),
+          tone: ent.sqlite_present === true ? "hit" : ent.sqlite_present === false ? "warn" : "neutral",
+        },
+        {
+          label: "索引",
+          value: flagText(ent.index_consistent, "一致", "不一致"),
+          tone: ent.index_consistent === true ? "hit" : ent.index_consistent === false ? "warn" : "neutral",
+        },
+        {
+          label: "生成时间",
+          value: String(ent.generated_at || "未生成"),
+          tone: "neutral",
+        },
+      ],
+    },
+  ];
+}
 
 
 export function DataScenariosPage() {
-  const { me } = useAuth();
+  const { me, ready } = useAuth();
   const csrf = me?.csrf_token || "";
+  // L2：库存取数的 CSRF 门禁（K1：未就绪/空 csrf 不发请求）
+  const inventoryCsrf = adminRequestCsrf(ready, me?.csrf_token) ?? "";
   const [tab, setTab] = useState<TabId>("generator");
   const [name, setName] = useState("retail-demo-candidate");
   const [seed, setSeed] = useState("20261024");
@@ -107,6 +193,38 @@ export function DataScenariosPage() {
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  // L2：数据集库存真数据（零售 + 企业主题两组）
+  const [invPayload, setInvPayload] = useState<unknown>(null);
+  const [invErr, setInvErr] = useState("");
+  const [invLoading, setInvLoading] = useState(false);
+
+  useEffect(() => {
+    if (tab !== "datasets" || !inventoryCsrf) return;
+    let alive = true;
+    setInvLoading(true);
+    setInvErr("");
+    api<{ retail?: unknown; enterprise?: unknown }>(
+      "/api/admin/datasets/inventory",
+      { csrf: inventoryCsrf }
+    )
+      .then((body) => {
+        if (alive) setInvPayload(body);
+      })
+      .catch((e) => {
+        if (alive) {
+          setInvPayload(null);
+          setInvErr(e instanceof ApiError ? e.message : String(e));
+        }
+      })
+      .finally(() => {
+        if (alive) setInvLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, inventoryCsrf]);
+
+  const datasetGroups = buildDatasetGroups(invPayload);
   const pollRef = useRef<number | null>(null);
   const jobRef = useRef<string | null>(null);
 
@@ -532,30 +650,36 @@ export function DataScenariosPage() {
       {tab === "datasets" ? (
         <div className="panel">
           <h3>数据集</h3>
-          <table>
-            <thead>
-              <tr>
-                <th>数据集</th>
-                <th>状态</th>
-                <th>期间</th>
-                <th>说明</th>
-              </tr>
-            </thead>
-            <tbody>
-              {DATASETS.map((d) => (
-                <tr key={d.name}>
-                  <td>
-                    <code>{d.name}</code>
-                  </td>
-                  <td>
-                    <span className={`badge badge-${d.tone}`}>{d.status}</span>
-                  </td>
-                  <td>{d.period}</td>
-                  <td className="muted">{d.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          {invLoading ? <p className="muted">加载数据集清单…</p> : null}
+          {invErr ? (
+            <p className="note" role="alert">
+              {invErr}
+            </p>
+          ) : null}
+          {datasetGroups.map((g) => (
+            <div key={g.title} style={{ marginTop: 14 }}>
+              <h4 style={{ margin: "0 0 6px" }}>{g.title}</h4>
+              <table>
+                <tbody>
+                  {g.rows.map((r) => (
+                    <tr key={r.label}>
+                      <td style={{ width: 150 }}>
+                        <b>{r.label}</b>
+                      </td>
+                      <td>{r.value}</td>
+                      <td style={{ width: 110 }}>
+                        {r.tone === "neutral" ? null : (
+                          <span className={`badge badge-${r.tone}`}>
+                            {r.tone === "hit" ? "正常" : "注意"}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ))}
           <p className="hint">
             生成的候选位于 var/&lt;名称&gt;；在生成器完成并激活后生效。
           </p>

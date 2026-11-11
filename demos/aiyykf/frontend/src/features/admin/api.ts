@@ -296,6 +296,35 @@ export type ConfigSaveResult = {
   [key: string]: unknown;
 };
 
+// --- L2：制度文档真实资产清单（GET /api/admin/knowledge/documents） -----
+
+export type KnowledgeDocument = {
+  doc_id: string;
+  title: string;
+  version: string;
+  status: string;
+  owner_dept: string;
+  effective_range: string;
+  doc_type: string;
+  read_scopes: string[];
+};
+
+export type KnowledgeDocumentsPayload = {
+  pack?: string;
+  doc_count?: number;
+  categories?: Array<{
+    category: string;
+    count: number;
+    docs: KnowledgeDocument[];
+  }>;
+};
+
+export async function fetchKnowledgeDocuments(
+  csrf: string
+): Promise<KnowledgeDocumentsPayload> {
+  return apiGet("/api/admin/knowledge/documents", csrf);
+}
+
 export async function fetchKnowledgeSettings(csrf: string): Promise<KnowledgeSettings> {
   return apiGet("/api/admin/settings/knowledge", csrf);
 }

@@ -69,14 +69,6 @@ function stateMeta(state: string): { label: string; tone: BadgeTone; group: stri
   return STATE_META[state] || { label: state, tone: "neutral", group: "历史版本" };
 }
 
-/** 界面示例回归明细：接口未提供逐条回归记录时的占位内容（非实测成绩）。 */
-const SAMPLE_REGRESSION: { type: string; question: string; note: string }[] = [
-  { type: "原问题", question: "历史订单本月退款，为什么没有算进去？", note: "与独立复核一致。" },
-  { type: "同义改写", question: "本月成功退款是否包含历史订单？", note: "同条件结果一致。" },
-  { type: "相邻跨期反例", question: "上月下单、本月退款应计入哪期？", note: "按退款成功发生期核对。" },
-  { type: "权限边界", question: "无权账号能否读取退款明细？", note: "越权请求被拒绝。" },
-];
-
 const SAMPLE_COMPAT_KEYS = ["数据快照", "指标版本", "工具版本", "相关验证"];
 
 function formatTime(unixSeconds: number): string {
@@ -796,35 +788,11 @@ export function ReleasesPage({ csrf, user }: Props) {
 
           {!evalRun?.report && selected ? (
             <div className="panel">
-              <h3 style={{ marginTop: 0 }}>
-                示例回归明细 <Badge tone="neutral">非实测成绩</Badge>
-              </h3>
-              <table>
-                <thead>
-                  <tr>
-                    <th style={{ width: 110 }}>类型</th>
-                    <th>问题</th>
-                    <th style={{ width: 92 }}>结果</th>
-                    <th style={{ width: 170 }}>说明</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {SAMPLE_REGRESSION.map((row) => (
-                    <tr key={row.type}>
-                      <td>{row.type}</td>
-                      <td>{row.question}</td>
-                      <td>
-                        <Badge tone="neutral">示例通过</Badge>
-                      </td>
-                      <td>{row.note}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="hint" style={{ margin: "8px 0 0" }}>
-                仅为界面状态示例，非实测成绩 <Badge tone="neutral">非实测成绩</Badge>
-                （该接口未提供逐条回归记录）。
-              </p>
+              <h3 style={{ marginTop: 0 }}>回归明细</h3>
+              <div className="state-empty">
+                未接入，仅示意，非实测：该接口未提供逐条回归记录，
+                不展示虚构回归明细与假成绩状态。
+              </div>
             </div>
           ) : null}
 
@@ -971,14 +939,6 @@ export function ReleasesPage({ csrf, user }: Props) {
               </p>
             ) : null}
             <div className="form-row">
-              <button
-                type="button"
-                className="btn-secondary"
-                disabled
-                title="差异视图示例"
-              >
-                查看差异
-              </button>
               <button
                 type="button"
                 disabled={!csrf || !candidateHash || busy}

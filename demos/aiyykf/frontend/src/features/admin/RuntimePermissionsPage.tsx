@@ -301,25 +301,10 @@ export function RuntimePermissionsPage() {
                 </dl>
 
                 <h5 style={{ marginTop: 14 }}>预算与计数</h5>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>项目</th>
-                      <th>数值</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {["模型请求", "工具调用", "实际SQL", "缓存命中"].map((k) => (
-                      <tr key={k}>
-                        <td>{k}</td>
-                        <td className="muted">—</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="hint" style={{ marginTop: 6 }}>
-                  示例计数仅为布局演示，非实测。
-                </p>
+                <div className="state-empty">
+                  未接入，仅示意，非实测：运行计数接口未提供
+                  （模型请求/工具调用/实际SQL/缓存命中均无实测数据），不展示任何计数。
+                </div>
 
                 <details style={{ marginTop: 10 }}>
                   <summary style={{ cursor: "pointer", fontSize: 13 }}>脱敏SQL（只读）</summary>
@@ -482,13 +467,14 @@ export function RuntimePermissionsPage() {
               <div className="form-row">
                 <label>编辑权限</label>
                 <span className="badge badge-warn">未授予</span>
-                <button type="button" disabled title="需要权限管理能力（示例布局）">
+                <button type="button" disabled title="权限管理接口接入后启用">
                   编辑权限
                 </button>
               </div>
               <p className="note note-info">密钥仅显示配置状态，不回显密钥值。</p>
-              <p style={{ marginBottom: 0 }}>
-                <span className="badge badge-danger">越权请求已拒绝（状态示例）</span>
+              <p className="hint" style={{ marginBottom: 0 }}>
+                未接入，仅示意，非实测：越权拦截状态示例已移除，
+                实际拦截以审计日志为准（接口未接入）。
               </p>
             </div>
           </div>
@@ -545,7 +531,10 @@ export function RuntimePermissionsPage() {
             <p className="note note-info" style={{ marginTop: 0 }}>
               密钥仅显示配置状态，不回显密钥值。
             </p>
-            <span className="badge badge-danger">越权请求已拒绝（状态示例）</span>
+            <p className="hint" style={{ margin: "8px 0 0" }}>
+              未接入，仅示意，非实测：越权拦截状态示例已移除，
+              实际拦截以审计日志为准（接口未接入）。
+            </p>
           </div>
         </div>
       </div>
