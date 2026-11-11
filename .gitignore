@@ -52,6 +52,14 @@ credentials/
 .git-nested-backup/
 .git-old/
 
+# ---- 输入法/外部工具在仓库里留下的垃圾（运行浏览器探针时产生）----
+**/sgim_*
+**/inputstat.dat
+**/share.config
+**/user.config
+**/*user.config
+**/*.stat
+
 # ---- 模型/工具产物 ----
 *.log
 .DS_Store
