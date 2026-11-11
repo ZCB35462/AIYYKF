@@ -95,6 +95,29 @@ def build_admin_knowledge_router(
         authorize(identity, "publish_config")
         return identity
 
+    def _authorized_read(session: str | None, x_csrf_token: str | None):
+        """只读鉴权（documents 目录）：view_documents 或 publish_config 任一即可。
+
+        写操作类接口（reindex 等）维持 publish_config 不变；两者都没有时
+        403 FORBIDDEN 且 message 明确告知所需能力。
+        """
+        identity = store.identity_for_session(session)
+        if identity is None:
+            raise AccessDenied("UNAUTHORIZED", "未登录或会话已失效")
+        sess = store.get_session(session)
+        if (
+            not sess
+            or not x_csrf_token
+            or not secrets.compare_digest(x_csrf_token, sess.csrf_token)
+        ):
+            raise AccessDenied("CSRF_FAILED", "CSRF 校验失败")
+        caps = frozenset(getattr(identity, "capabilities", ()) or ())
+        if "view_documents" not in caps and "publish_config" not in caps:
+            raise AccessDenied(
+                "FORBIDDEN", "需要「查看文档」或「发布配置」能力才能查看文档目录"
+            )
+        return identity
+
     def _material(request: Request) -> dict[str, Any]:
         from ..knowledge.pipeline import _app_corpus_dir, build_index_material
 
@@ -207,9 +230,12 @@ def build_admin_knowledge_router(
         字段来源：frontmatter（doc_id/title/version/status/effective_range/
         read_scopes/category）+ 包 manifest（doc_type）+ 正文首行「责任部门：」
         （owner_dept，无则 null）。语料包缺失 → state=missing + 空列表，不编造。
+
+        鉴权（只读）：view_documents 或 publish_config 任一即可（L5-2：评审角色
+        看文档目录属合理只读需求）；写接口维持 publish_config。
         """
         try:
-            _authorized(session, x_csrf_token)
+            _authorized_read(session, x_csrf_token)
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)

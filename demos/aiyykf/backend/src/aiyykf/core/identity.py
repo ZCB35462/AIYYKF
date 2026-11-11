@@ -250,6 +250,22 @@ class AccountStore:
                         _encode_set(DEMO_DOC_SCOPES[user_id]),
                     ),
                 )
+            # L5-2：存量库能力补授（只增不减）—— 演示夹具账号的能力随
+            # _expand_caps 演进（如 technical_reviewer += view_documents）；
+            # ON CONFLICT DO NOTHING 不会更新旧行，这里做并集同步。
+            for user_id in demo:
+                row = conn.execute(
+                    "SELECT capabilities FROM accounts WHERE user_id=?", (user_id,)
+                ).fetchone()
+                if row is None:
+                    continue
+                stored_caps = _decode_set(row["capabilities"])
+                merged = stored_caps | _expand_caps(user_id)
+                if merged != stored_caps:
+                    conn.execute(
+                        "UPDATE accounts SET capabilities=? WHERE user_id=?",
+                        (_encode_set(frozenset(merged)), user_id),
+                    )
             conn.execute(
                 "INSERT OR REPLACE INTO app_meta(key,value) VALUES ('seeded_at', datetime('now'))"
             )
@@ -560,6 +576,8 @@ def _expand_caps(user_id: str) -> set[str]:
             "review_feedback",
             "view_technical_meta",
             "run_evaluations",
+            # L5-2：只读看文档目录是评审的合理需求（仍无编辑/发布能力）
+            "view_documents",
         },
         "permission_admin": {
             "manage_identities",

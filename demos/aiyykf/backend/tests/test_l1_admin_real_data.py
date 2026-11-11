@@ -225,6 +225,55 @@ def test_index_consistent_false_when_stored_fingerprint_tampered(tmp_path: Path)
         assert inv["index_consistent"] == st["consistent"]
 
 
+def test_reviewer_can_read_documents_directory(tmp_path: Path) -> None:
+    """technical_reviewer（只读评审）可 200 拿文档目录。"""
+    client = _app(tmp_path)
+    t = client.post(
+        "/api/auth/login",
+        json={"username": "technical_reviewer", "password": "demo-tech"},
+    )
+    r = client.get(DOCS_URL, headers={"X-CSRF-Token": t.json()["csrf_token"]})
+    assert r.status_code == 200, r.text
+    assert r.json()["doc_count"] > 0
+
+
+def test_no_relevant_capability_gets_clear_403(tmp_path: Path) -> None:
+    """无 view_documents/publish_config 任一能力 → 403 FORBIDDEN 且 message 明确。"""
+    client = _app(tmp_path)
+    t = client.post(
+        "/api/auth/login", json={"username": "ops_east", "password": "demo-ops-east"}
+    )
+    r = client.get(DOCS_URL, headers={"X-CSRF-Token": t.json()["csrf_token"]})
+    assert r.status_code == 403
+    err = r.json()["error"]
+    assert err["code"] == "FORBIDDEN"
+    assert "查看文档" in err["message"] and "发布配置" in err["message"]
+
+
+def test_write_endpoints_still_require_publish_config(tmp_path: Path) -> None:
+    """只读放宽不外溢：写操作（reindex）对 technical_reviewer 仍 403。"""
+    client = _app(tmp_path)
+    t = client.post(
+        "/api/auth/login",
+        json={"username": "technical_reviewer", "password": "demo-tech"},
+    )
+    h = {"X-CSRF-Token": t.json()["csrf_token"]}
+    assert client.post("/api/admin/knowledge/reindex", headers=h).status_code == 403
+    assert client.get("/api/admin/knowledge/index-status", headers=h).status_code == 403
+
+
+def test_permission_admin_and_demo_unchanged(tmp_path: Path) -> None:
+    """permission_admin / demo 行为不变（200）。"""
+    for user, password in (
+        ("permission_admin", "demo-admin"),
+        ("demo", "demo"),
+    ):
+        client = _app(tmp_path)
+        t = client.post("/api/auth/login", json={"username": user, "password": password})
+        r = client.get(DOCS_URL, headers={"X-CSRF-Token": t.json()["csrf_token"]})
+        assert r.status_code == 200, (user, r.text)
+
+
 def test_no_body_text_or_sql_leaks(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AIYYKF_CORPUS_PACK", "enterprise-demo")
     client = _app(tmp_path)
