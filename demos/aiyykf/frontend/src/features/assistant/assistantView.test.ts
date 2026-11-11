@@ -4,7 +4,9 @@ import {
   buildAssistantView,
   buildErrorView,
   chartKindForHint,
+  dedupeLimitations,
   displayValue,
+  progressStage,
   resolveDimensionLabel,
   rowsToChart,
   rowsToSeriesChart,
@@ -17,6 +19,49 @@ import {
 import { resolveChartKind } from "../../app/chartSpec";
 import { adminRequestCsrf } from "../admin/knowledgeConfigView";
 import { CHART_TYPE_WHITELIST } from "../personal/PreferencesPage";
+
+describe("M1 progressStage：进度分段文案", () => {
+  it("0-3s 正在解析问题", () => {
+    expect(progressStage(0)).toBe("正在解析问题…");
+    expect(progressStage(2999)).toBe("正在解析问题…");
+  });
+  it("3-10s 正在查询受控数据 / 检索制度", () => {
+    expect(progressStage(3000)).toBe("正在查询受控数据 / 检索制度…");
+    expect(progressStage(9999)).toBe("正在查询受控数据 / 检索制度…");
+  });
+  it(">10s 仍在处理", () => {
+    expect(progressStage(10000)).toBe("仍在处理…");
+    expect(progressStage(120000)).toBe("仍在处理…");
+  });
+});
+
+describe("M1 dedupeLimitations：顶层限制去重", () => {
+  it("顶层只保留块内没有的条目（块内已渲染过的不再重复）", () => {
+    const top = ["期间按左闭右开", "来源表非权威", "仅顶层独有"];
+    const blocks = [["期间按左闭右开"], ["来源表非权威"]];
+    expect(dedupeLimitations(top, blocks)).toEqual(["仅顶层独有"]);
+  });
+  it("保持顶层原序，且不去动块内条目", () => {
+    const top = ["A", "B", "C"];
+    expect(dedupeLimitations(top, [["C"]])).toEqual(["A", "B"]);
+    expect(dedupeLimitations([], [["A"]])).toEqual([]);
+    expect(dedupeLimitations(["A"], [])).toEqual(["A"]);
+  });
+  it("buildAssistantView：顶层 limitations 与块内重复项只显示一次", () => {
+    const resp = {
+      status: "completed",
+      answer_run_id: "ans-1",
+      blocks: {
+        data: { ...DATA_BLOCK, limitations: ["期间按 Asia/Shanghai 左闭右开"] },
+        knowledge: null,
+      },
+      limitations: ["期间按 Asia/Shanghai 左闭右开", "顶层独有条目"],
+    };
+    const view = buildAssistantView(resp);
+    expect(view.data?.limitations).toEqual(["期间按 Asia/Shanghai 左闭右开"]);
+    expect(view.limitations).toEqual(["顶层独有条目"]); // 不与 data 块重复
+  });
+});
 
 const DATA_BLOCK = {
   status: "completed",

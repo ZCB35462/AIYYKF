@@ -103,7 +103,7 @@ function LoginRoute() {
       </div>
     );
   }
-  if (me) return <Navigate to="/analysis" replace />;
+  if (me) return <Navigate to="/assistant" replace />;
   return <LoginPage />;
 }
 
@@ -139,8 +139,9 @@ function AppRoutes() {
           </RequireAuth>
         }
       />
-      <Route path="/" element={<Navigate to="/analysis" replace />} />
-      <Route path="*" element={<Navigate to="/analysis" replace />} />
+      {/* M1：默认落地页 = 企业助手 */}
+      <Route path="/" element={<Navigate to="/assistant" replace />} />
+      <Route path="*" element={<Navigate to="/assistant" replace />} />
     </Routes>
   );
 }

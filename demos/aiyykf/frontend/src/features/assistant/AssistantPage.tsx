@@ -6,7 +6,7 @@
 //   - 渲染层零泄漏：SQL/物理表名/路径/凭据不出现（视图层已清洗）；
 //   - 请求失败只显示 code + 安全文案（不带堆栈）。
 
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../app/api";
 import { Badge, type BadgeTone } from "../../app/Badge";
 import { useAuth } from "../../app/auth";
@@ -15,6 +15,7 @@ import { pieAvailability } from "../../app/chartSpec";
 import {
   buildAssistantView,
   buildErrorView,
+  progressStage,
   type AssistantView,
 } from "./assistantView";
 
@@ -44,7 +45,19 @@ export function AssistantPage() {
   const csrf = me?.csrf_token || "";
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
+  // M1 进度指示：提问后显示 state-loading（脉冲点+分段文案+已用时），响应/出错即消失
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const startedRef = useRef<number | null>(null);
   const [view, setView] = useState<AssistantView | null>(null);
+
+  useEffect(() => {
+    if (!asking) return;
+    const tick = () =>
+      setElapsedMs(startedRef.current ? Date.now() - startedRef.current : 0);
+    tick();
+    const id = window.setInterval(tick, 250);
+    return () => window.clearInterval(id);
+  }, [asking]);
   // G1-C：图表类型（null = 跟随 chart_hint 三态映射的默认）
   const [chartKind, setChartKind] = useState<ChartViewKind | null>(null);
 
@@ -52,6 +65,8 @@ export function AssistantPage() {
     async () => {
       const q = question.trim();
       if (!q || asking) return;
+      startedRef.current = Date.now();
+      setElapsedMs(0);
       setAsking(true);
       try {
         const resp = await api<unknown>("/api/assistant/ask", {
@@ -106,6 +121,27 @@ export function AssistantPage() {
           </button>
         </div>
       </div>
+
+      {asking ? (
+        <div
+          className="state-loading"
+          role="status"
+          aria-live="polite"
+          data-testid="assistant-progress"
+        >
+          <span className="dot" />
+          <span className="dot" />
+          <span className="dot" />
+          <span data-testid="assistant-progress-text">{progressStage(elapsedMs)}</span>
+          <span
+            className="muted"
+            data-testid="assistant-progress-elapsed"
+            style={{ marginLeft: "auto", fontSize: 12 }}
+          >
+            已用时 {(elapsedMs / 1000).toFixed(1)}s
+          </span>
+        </div>
+      ) : null}
 
       {view ? (
         <div className="panel">

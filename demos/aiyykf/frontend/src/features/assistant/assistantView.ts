@@ -373,6 +373,28 @@ function buildKnowledgeBlock(raw: unknown): KnowledgeBlockView | null {
   };
 }
 
+/**
+ * M1 进度指示（与经营分析同款 state-loading）：按已用时分段给文案。
+ * 0-3s 正在解析问题… → 3-10s 正在查询受控数据 / 检索制度… → >10s 仍在处理…
+ */
+export function progressStage(elapsedMs: number): string {
+  if (elapsedMs < 3000) return "正在解析问题…";
+  if (elapsedMs < 10000) return "正在查询受控数据 / 检索制度…";
+  return "仍在处理…";
+}
+
+/**
+ * M1 限制去重：顶层聚合 limitations 会与块内重复（后端聚合时并入块级条目）。
+ * 顶层只保留块内没有的条目；顺序按顶层原序。
+ */
+export function dedupeLimitations(top: string[], blockLists: string[][]): string[] {
+  const inBlocks = new Set<string>();
+  for (const list of blockLists) {
+    for (const item of list) inBlocks.add(item);
+  }
+  return top.filter((item) => !inBlocks.has(item));
+}
+
 /**200 响应 → 视图模型。*/
 export function buildAssistantView(resp: unknown): AssistantView {
   const body = resp && typeof resp === "object" ? (resp as Record<string, unknown>) : {};
@@ -398,7 +420,11 @@ export function buildAssistantView(resp: unknown): AssistantView {
     }
   }
 
-  const limitations = strList(body.limitations);
+  // M1 去重：顶层只显示块内没有的条目（块内已渲染过的不再重复展示）
+  const limitations = dedupeLimitations(strList(body.limitations), [
+    data?.limitations ?? [],
+    knowledge?.limitations ?? [],
+  ]);
   const kind: AssistantView["kind"] =
     status === "clarification" ? "clarification" : "answer";
   return {
