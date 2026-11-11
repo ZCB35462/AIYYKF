@@ -553,7 +553,8 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
       setServerTools([]);
       return;
     }
-    apiPost<{ result?: { tools?: { name?: string }[] } }>("/api/mcp", csrf, {
+    // MCP 路由挂载在根前缀 /mcp（api/mcp.py: APIRouter(prefix="/mcp")），不在 /api 下
+    apiPost<{ result?: { tools?: { name?: string }[] } }>("/mcp", csrf, {
       jsonrpc: "2.0",
       id: 1,
       method: "tools/list",

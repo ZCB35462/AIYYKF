@@ -89,7 +89,7 @@ function FlowStepper({ states }: { states: ("done" | "pending")[] }) {
  * L3 清算：假成绩结果列与虚构说明列已删除 —— 接口未提供逐条回归
  * 成绩，只展示 accepted_fix 的真实改写记录；无记录时给明确空态。
  */
-function regressionRows(f: FeedbackView): { type: string; content: string }[] {
+export function regressionRows(f: FeedbackView): { type: string; content: string }[] {
   const fix = f.accepted_fix;
   if (!fix) return [];
   const rows: { type: string; content: string }[] = [];

@@ -469,18 +469,11 @@ def build_admin_datasets_router(
 
         index_consistent = None
         try:
-            from ..knowledge.pipeline import _app_corpus_dir, build_index_material, index_status
-            from .knowledge import _vector_store as resolve_store
+            # 与 /api/admin/knowledge/index-status **同源**（唯一判定入口）——
+            # 修 L1 退回：此前此处自算且指纹传空，导致恒 False 与 index-status 矛盾
+            from .admin_knowledge import knowledge_index_status_payload
 
-            material = build_index_material(
-                _app_corpus_dir(request.app), runtime=runtime_config
-            )
-            status = index_status(
-                chunks=material["chunks"],
-                vector_store=resolve_store(request),
-                runtime=runtime_config,
-                fingerprint="",
-            )
+            status = knowledge_index_status_payload(request, runtime_config)
             index_consistent = bool(status.get("consistent"))
         except Exception:  # noqa: BLE001 — 测不到如实 null
             index_consistent = None

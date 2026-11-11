@@ -5,14 +5,20 @@
   （DocumentsMetricsPage 与 L2 冲突部分让行；不动后端接口；未 commit）
 - 原则：**不许留无标注的假数据** —— 逐条判定「接真接口 / 删除 / 保留但明确未接入并禁用」；
   删块一律配空态说明（「未接入，仅示意，非实测」）。
-- 验证：vitest 新增 7 条护栏（adminPlaceholder.test.ts）；npm test **251/251 通过**
-  （28 个测试文件）；npm run build **通过**（仅既有 chunk-size 提示）。
+- 验证（应 lead 要求拆为两层）：
+  - **源码扫描**：独立脚本 `scripts/check_admin_placeholders.mjs`（node 直跑，
+    7 组检查全过，exit 0）—— 前端 tsconfig 未开 node types，扫描不放 vitest；
+  - **行为测试**：vitest `adminPlaceholder.test.ts` 5 条**纯函数**断言
+    （regressionRows：无记录走空态、只出真实改写行、不造权限边界行、
+    行结构无假结果/虚构说明字段、缺失不补占位）；
+  - `npm test -- --run` **249/249 全绿**（28 个测试文件）；
+    `npm run build` **通过**（仅既有 chunk-size 提示）。
 
 ## 1. 清算清单（22 条）
 
 | # | 位置 | 性质 | 处理 | 理由 |
 |---|---|---|---|---|
-| 1 | AgentConfigPage「允许工具」清单（指标目录/受控查数/期间比较/来源摘要、制度检索/段落引用/父段补读） | 假工具清单 | **接真** | 实时读服务器注册表（POST /api/mcp tools/list）；取不到时显示「未接入」空态，不回退示例名单 |
+| 1 | AgentConfigPage「允许工具」清单（指标目录/受控查数/期间比较/来源摘要、制度检索/段落引用/父段补读） | 假工具清单 | **接真** | 实时读服务器注册表（**POST /mcp** tools/list，MCP 挂根前缀 /mcp 而非 /api/mcp；已实测返回 5 个注册工具）；取不到时显示「未接入」空态，不回退示例名单 |
 | 2 | AgentConfigPage 提示词引用「metrics prompt v1」 | 假版本号 | 删除+标注 | 模板版本无接口 → 「未接入，仅示意，非实测」 |
 | 3 | AgentConfigPage Agent 列表 meta「当前v1.2 · 草案v1.3」 | 假版本 | 标注 | 版本无接口 → 「版本信息未接入」 |
 | 4 | AgentConfigPage「查看差异」按钮（差异视图示例） | 死按钮 | 删除 | 无差异接口 |
@@ -38,26 +44,40 @@
 **统计：接真 1、删除 13、标注/改写 6、保留（已合规）2。**
 补全发现（原清单未列，已一并处理）：#2、#3、#7、#8、#9、#11、#15、#22。
 
-## 2. 测试护栏（vitest 7 条，`frontend/src/features/admin/adminPlaceholder.test.ts`）
+## 2. 测试护栏（两层）
 
-1. 四页均不再出现清单内 15 项无标注假数据字面量；
+**A. 源码扫描 —— `scripts/check_admin_placeholders.mjs`（独立 node 脚本，7 组检查）**
+
+1. 清单 17 项假数据字面量禁令（范围：华东、示例通过、示例回归明细、差异视图示例、
+   示例计数、越权状态示例、8192、虚构说明等）；
 2. 保留的「示例/占位」字样必须紧邻「未接入/非实测/示意/真实」标注（注释行豁免）；
 3. 每页均有「未接入」空态说明（state-empty）；
-4. Agent 工具清单已接真（tools/list + serverTools），不再内置 TOOLS/PROMPT_REF 假名单；
-5. FeedbackPage 回归表只留真实改写记录，虚构说明已删；
+4. Agent 工具清单已接真（tools/list + serverTools），无 TOOLS/PROMPT_REF 假名单；
+5. FeedbackPage 只留真实改写记录（accepted_fix），虚构说明已删；
 6. RuntimePermissionsPage 无假计数表与假状态徽标；
 7. ReleasesPage 仅保留已标注「待检查接口」的占位，SAMPLE_REGRESSION 已删。
 
-> 注：该测试文件不在原 writeScopes 五件套内，但为任务要求的「vitest ≥5」产出，已补充；
-> 类型上以 @ts-ignore 引 node:fs（仅测试期使用，构建通过）。
+用法：`node scripts/check_admin_placeholders.mjs`（exit 0/1）。
+> 说明：源码级扫描**不放 vitest** —— 前端 tsconfig 未开 node types、vitest 测试
+> 不得 import node:fs/process（按 lead 指示改为独立脚本 + 报告证据）。
+
+**B. 行为测试 —— vitest `adminPlaceholder.test.ts`（5 条纯函数断言）**
+
+regressionRows（FeedbackPage 已导出的纯函数）：无记录返回空数组走空态；
+只输出原问题/同义改写/相邻反例真实行；不虚构「权限边界」行；
+行结构仅 type/content（无假结果列/虚构说明字段）；缺失字段不补占位。
+`npm test -- --run` 全绿（249/249，28 文件）。
 
 ## 3. 仍缺口（如实记录）
 
 1. **差异视图、发布审核入口无接口** —— 相关按钮已删；接口就绪后再补（不可先放示例）。
 2. **运行计数/审计日志/权限管理编辑无接口** —— 相关区块改空态；接入后恢复。
 3. **提示词模板版本、Agent 配置版本无接口** —— 已标「未接入」。
-4. **工具清单依赖 run_analysis 能力**：permission_admin 等无该能力的账号登录时
-   会显示「未接入」空态（不回退假名单）—— 如需全员可见需后端提供只读注册表接口。
+4. **工具清单依赖 run_analysis 能力**：实测 demo 账号 POST /mcp tools/list 返回
+   5 个注册工具（query_metrics、list_metrics、find_metric_periods、
+   list_caliber_versions、list_data_products）；permission_admin 返回
+   JSON-RPC -32001 ACCESS_DENIED → 前端按设计显示「未接入」空态（不回退假名单）。
+   如需全员可见需后端提供只读注册表接口。
 5. **范围外示例占位移交**：DocumentsMetricsPage（「生效(示例)」「虚构制度示例」
    「该文档暂无预览摘录（示例）」等，L2 处理）、DataScenariosPage（「生效(示例)」
    「演示集」）—— 本轮未动（不在 writeScopes / 与 L2 冲突让行）。

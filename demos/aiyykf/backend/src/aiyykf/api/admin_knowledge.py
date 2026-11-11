@@ -37,6 +37,42 @@ def _err(code: str, message: str, status: int, **details: Any) -> JSONResponse:
     )
 
 
+
+
+def knowledge_index_status_payload(request: Request, runtime_config: Any) -> dict[str, Any]:
+    """H5 索引一致性判定的**唯一入口**（/index-status 与 datasets/inventory 共用）。
+
+    指纹 = compute_index_fingerprint(包标识 + doc content_hash 汇总 + chunking
+    指纹 + embedding profile_id)，与 ensure_index 同一条计算路径 ——
+    任何调用方不得自带指纹/语料目录口径（曾经因此出现两接口自相矛盾）。
+    """
+    from ..core.runtime_config import resolve_embedding_settings
+    from ..knowledge.embeddings import get_embedding_provider
+    from ..knowledge.pipeline import (
+        _app_corpus_dir,
+        build_index_material,
+        compute_index_fingerprint,
+        index_status,
+    )
+
+    from .knowledge import _vector_store as resolve_store
+
+    material = build_index_material(_app_corpus_dir(request.app), runtime=runtime_config)
+    provider = get_embedding_provider(settings=resolve_embedding_settings(runtime_config))
+    fingerprint = compute_index_fingerprint(
+        pack_id=material["pack_id"],
+        docs=material["docs"],
+        chunking_fp=material["chunking_fp"],
+        embedding_profile=str(getattr(provider, "profile_id", "") or ""),
+    )
+    return index_status(
+        chunks=material["chunks"],
+        vector_store=resolve_store(request),
+        runtime=runtime_config,
+        fingerprint=fingerprint,
+    )
+
+
 def build_admin_knowledge_router(
     store: AccountStore,
     audit: AuditLog,
@@ -97,17 +133,10 @@ def build_admin_knowledge_router(
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
-        from ..knowledge.pipeline import index_status as build_status
-
-        material = _material(request)
-        provider = _provider()
-        status = build_status(
-            chunks=material["chunks"],
-            vector_store=_vector_store(request),
-            runtime=runtime_config,
-            fingerprint=_fingerprint(material, provider),
+        # 同源判定：唯一入口 knowledge_index_status_payload（inventory 共用）
+        return JSONResponse(
+            status_code=200, content=knowledge_index_status_payload(request, runtime_config)
         )
-        return JSONResponse(status_code=200, content=status)
 
     @router.post("/reindex")
     def reindex(

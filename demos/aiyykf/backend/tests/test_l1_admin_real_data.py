@@ -148,6 +148,83 @@ def test_auth_required_401_403_200(tmp_path: Path) -> None:
     assert admin.get(INV_URL, headers=h).status_code == 200
 
 
+class FakeVectorStore:
+    """内存向量店（与 H5 测试同形）：隔离宿主 Qdrant。"""
+
+    def __init__(self) -> None:
+        self.points: dict = {}
+
+    def available(self) -> bool:
+        return True
+
+    def ensure_collection(self, dim: int) -> bool:
+        return False
+
+    def upsert(self, points) -> None:
+        for pid, vec, meta in points:
+            self.points[pid] = (vec, meta)
+
+    def replace_all(self, points) -> dict:
+        self.points = {}
+        self.upsert(points)
+        return {"deleted": 0, "upserted": len(points)}
+
+    def count(self) -> int:
+        return len(self.points)
+
+    def search(self, qvec, k: int):
+        return [(pid, 1.0, meta) for pid, (_v, meta) in list(self.points.items())[:k]]
+
+    def delete_points(self, keys) -> int:
+        return 0
+
+
+def _app_with_store(tmp_path: Path):
+    db = build_fixture("toy-lifecycle-v1", tmp_path).database_path
+    store = AccountStore(db_path=tmp_path / "var" / "app_state.sqlite")
+    store.seed_demo_accounts()
+    settings = Settings.for_test(tmp_path, dependencies_ready=True)
+    app = create_app(settings, account_store=store)
+    app.state.business_db_path = db
+    app.state.dataset_id = "toy-lifecycle-v1"
+    app.state.vector_store = FakeVectorStore()
+    return app
+
+
+def test_index_consistent_true_matches_index_status(tmp_path: Path) -> None:
+    """一致时 inventory.index_consistent=true，且与 index-status 同源同值。"""
+    from fastapi.testclient import TestClient as TC
+
+    app = _app_with_store(tmp_path)
+    with TC(app) as client:
+        h = {"X-CSRF-Token": _admin(client)}
+        r = client.post("/api/admin/knowledge/reindex", headers=h)
+        assert r.status_code == 200, r.text
+        inv = client.get(INV_URL, headers=h).json()["enterprise"]
+        st = client.get("/api/admin/knowledge/index-status", headers=h).json()
+        assert st["consistent"] is True
+        assert inv["index_consistent"] is True
+        assert inv["index_consistent"] == st["consistent"]
+
+
+def test_index_consistent_false_when_stored_fingerprint_tampered(tmp_path: Path) -> None:
+    """人为制造不一致（改 stored fingerprint）→ 两接口同为 false。"""
+    from fastapi.testclient import TestClient as TC
+
+    app = _app_with_store(tmp_path)
+    with TC(app) as client:
+        h = {"X-CSRF-Token": _admin(client)}
+        assert client.post("/api/admin/knowledge/reindex", headers=h).status_code == 200
+        client.app.state.runtime_config.set(
+            "knowledge.index.fingerprint", "tampered-not-a-real-fingerprint"
+        )
+        inv = client.get(INV_URL, headers=h).json()["enterprise"]
+        st = client.get("/api/admin/knowledge/index-status", headers=h).json()
+        assert st["consistent"] is False
+        assert inv["index_consistent"] is False
+        assert inv["index_consistent"] == st["consistent"]
+
+
 def test_no_body_text_or_sql_leaks(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("AIYYKF_CORPUS_PACK", "enterprise-demo")
     client = _app(tmp_path)
