@@ -241,13 +241,24 @@ export function metricRowView(m: EnterpriseMetricView): SubjectMetricRowView {
 
 export function buildSubjectsView(
   subjects: EnterpriseSubjectView[] | null,
-  error: string,
+  error: AdminErrorLike,
   loading: boolean
-): { kind: "loading" | "empty" | "error" | "ready"; subjects: SubjectRowView[] } {
-  if (loading) return { kind: "loading", subjects: [] };
-  if (error) return { kind: "error", subjects: [] };
-  if (!subjects) return { kind: "loading", subjects: [] };
-  if (!subjects.length) return { kind: "empty", subjects: [] };
+): {
+  kind: "loading" | "empty" | "error" | "forbidden" | "ready";
+  subjects: SubjectRowView[];
+  notice: string;
+} {
+  if (loading) return { kind: "loading", subjects: [], notice: "" };
+  // 403 = 权限不足（显式说，不显示成空列表）
+  const err = normalizeAdminError(error);
+  if (err.status === 403) {
+    return { kind: "forbidden", subjects: [], notice: SUBJECTS_FORBIDDEN_TEXT };
+  }
+  if (err.message) return { kind: "error", subjects: [], notice: err.message };
+  if (!subjects) return { kind: "loading", subjects: [], notice: "" };
+  if (!subjects.length) {
+    return { kind: "empty", subjects: [], notice: "暂无企业主题" };
+  }
   return {
     kind: "ready",
     subjects: subjects.map((s) => ({
@@ -260,6 +271,7 @@ export function buildSubjectsView(
       limitations: Array.isArray(s.limitations) ? s.limitations.map(String) : [],
       metrics: Array.isArray(s.metrics) ? s.metrics.map(metricRowView) : [],
     })),
+    notice: "",
   };
 }
 
@@ -325,14 +337,39 @@ export type DocEntryView = {
 export type DocCategoryView = { id: string; name: string; count: number };
 
 export type DocumentsView = {
-  kind: "loading" | "empty" | "error" | "ready";
+  kind: "loading" | "empty" | "error" | "forbidden" | "ready";
   pack: string;
   docCount: number;
   categories: DocCategoryView[];
   statusOptions: string[];
+  /** 非 ready 态的提示文案（403=无权限 / 200 空=暂无文档 / 错误=原文） */
+  notice: string;
 };
 
 export const EMPTY_CATEGORY_TEXT = "该分类暂无文档";
+
+// --- 小修：403 ≠ 无数据 —— 权限不足必须显式说，绝不能显示成空目录 -------
+
+export type AdminErrorLike =
+  | string
+  | { status?: number | null; message?: string }
+  | null;
+
+export const DOC_FORBIDDEN_TEXT =
+  "无权查看制度目录（需要「查看文档」或「发布配置」权限）";
+export const SUBJECTS_FORBIDDEN_TEXT = "无权查看主题与指标（需要管理权限）";
+export const RETRIEVAL_FORBIDDEN_TEXT = "无权查看检索与切片配置（需要管理权限）";
+export const INDEX_FORBIDDEN_TEXT = "无权查看索引与切块状态（需要管理权限）";
+
+/** 错误归一：字符串（旧调用/测试）无状态 → 按普通错误处理。 */
+export function normalizeAdminError(err: AdminErrorLike): {
+  status: number | null;
+  message: string;
+} {
+  if (!err) return { status: null, message: "" };
+  if (typeof err === "string") return { status: null, message: err };
+  return { status: err.status ?? null, message: String(err.message || "") };
+}
 
 export function docStatusTone(status: string): "hit" | "warn" | "neutral" {
   const s = (status || "").toLowerCase();
@@ -366,18 +403,24 @@ function docEntry(raw: unknown): DocEntryView {
 
 export function buildDocumentsView(
   payload: unknown,
-  error: string,
+  error: AdminErrorLike,
   loading: boolean
 ): DocumentsView {
-  const empty: DocumentsView = {
+  const base: DocumentsView = {
     kind: "loading",
     pack: "—",
     docCount: 0,
     categories: [],
     statusOptions: [],
+    notice: "",
   };
-  if (loading) return empty;
-  if (error) return { ...empty, kind: "error" };
+  if (loading) return base;
+  // 403 = 权限不足（显式说，不显示成空目录）；其他错误照原文
+  const err = normalizeAdminError(error);
+  if (err.status === 403) {
+    return { ...base, kind: "forbidden", notice: DOC_FORBIDDEN_TEXT };
+  }
+  if (err.message) return { ...base, kind: "error", notice: err.message };
   const p = (payload && typeof payload === "object" ? payload : {}) as Record<string, unknown>;
   const rawCats = Array.isArray(p.categories) ? (p.categories as unknown[]) : [];
   const categories: DocCategoryView[] = rawCats.map((c) => {
@@ -396,9 +439,24 @@ export function buildDocumentsView(
   const docCount = typeof p.doc_count === "number" ? p.doc_count : docs.length;
   const pack = String(p.pack || "—");
   if (!categories.length) {
-    return { kind: "empty", pack, docCount, categories, statusOptions };
+    // 200 但分类为空 —— 才是「暂无文档」
+    return {
+      kind: "empty",
+      pack,
+      docCount,
+      categories,
+      statusOptions,
+      notice: EMPTY_CATEGORY_TEXT,
+    };
   }
-  return { kind: "ready", pack, docCount, categories, statusOptions };
+  return {
+    kind: "ready",
+    pack,
+    docCount,
+    categories,
+    statusOptions,
+    notice: "",
+  };
 }
 
 export function docsOfCategory(payload: unknown, category: string): DocEntryView[] {
@@ -479,7 +537,7 @@ function RetrievalConfigTab() {
   // null（未就绪/空）→ ""，各请求点以 !csrf 守卫不发请求
   const csrf = adminRequestCsrf(ready, me?.csrf_token) ?? "";
   const [cfg, setCfg] = useState<KnowledgeSettings | null>(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<AdminErrorLike>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState("");
   // 草稿只在首次加载时初始化：保存成功/失败、重拉配置都不清空表单
@@ -512,7 +570,7 @@ function RetrievalConfigTab() {
   const load = async () => {
     if (!csrf) return; // 未就绪/无 CSRF 不发请求
     setLoading(true);
-    setErr("");
+    setErr(null);
     try {
       const body = await fetchKnowledgeSettings(csrf);
       setCfg(body);
@@ -541,7 +599,11 @@ function RetrievalConfigTab() {
         });
       }
     } catch (e) {
-      setErr(e instanceof ApiError ? e.message : String(e));
+      setErr(
+          e instanceof ApiError
+            ? { status: e.status, message: e.message }
+            : { status: null, message: String(e) }
+        );
     } finally {
       setLoading(false);
     }
@@ -779,10 +841,18 @@ function RetrievalConfigTab() {
       ) : null}
       {err ? (
         <p className="note" role="alert">
-          {err}
+          {normalizeAdminError(err).message}
         </p>
       ) : null}
 
+      {normalizeAdminError(err).status === 403 ? (
+        <div className="panel">
+          <p className="note" role="alert">
+            {RETRIEVAL_FORBIDDEN_TEXT}
+          </p>
+        </div>
+      ) : (
+        <>
       <div className="panel">
         <h3 style={{ marginTop: 0 }}>检索 profile</h3>
         {rView.candidatePending ? (
@@ -1034,6 +1104,8 @@ function RetrievalConfigTab() {
           <OutcomeBadge outcome={xOut} />
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -1044,7 +1116,8 @@ function RetrievalConfigTab() {
 export const INDEX_EMPTY_TEXT = "未接入";
 
 export type IndexingView = {
-  kind: "loading" | "empty" | "error" | "ready";
+  kind: "loading" | "empty" | "error" | "forbidden" | "ready";
+  notice: string;
   strategy: string;
   length: string;
   overlap: string;
@@ -1075,11 +1148,12 @@ function ival(v: unknown): string {
 export function buildIndexingView(
   chunking: unknown,
   indexStatus: unknown,
-  error: string,
+  error: AdminErrorLike,
   loading: boolean
 ): IndexingView {
   const base: IndexingView = {
     kind: "loading",
+    notice: "",
     strategy: "—",
     length: "—",
     overlap: "—",
@@ -1099,7 +1173,12 @@ export function buildIndexingView(
     lastError: "—",
   };
   if (loading) return base;
-  if (error) return { ...base, kind: "error" };
+  // 403 = 权限不足（显式说，不显示成「未接入」）
+  const err = normalizeAdminError(error);
+  if (err.status === 403) {
+    return { ...base, kind: "forbidden", notice: INDEX_FORBIDDEN_TEXT };
+  }
+  if (err.message) return { ...base, kind: "error", notice: err.message };
   const ch = rec(chunking);
   const active = rec(ch.active);
   // active 可能嵌套 config（active.config.{strategy,...}）；L5 起生效参数在
@@ -1112,7 +1191,9 @@ export function buildIndexingView(
   const metrics = rec(ch.metrics);
   const st = rec(indexStatus);
   const hasData = Object.keys(ch).length > 0 || Object.keys(st).length > 0;
-  if (!hasData) return { ...base, kind: "empty" };
+  if (!hasData) {
+    return { ...base, kind: "empty", notice: INDEX_EMPTY_TEXT };
+  }
   const consistent =
     typeof st.consistent === "boolean" ? st.consistent : null;
   return {
@@ -1136,6 +1217,7 @@ export function buildIndexingView(
     points: ival(st.points),
     lastBuiltAt: ival(st.last_built_at),
     lastError: st.last_error ? String(st.last_error) : "—",
+    notice: "",
   };
 }
 
@@ -1158,7 +1240,7 @@ function IndexingTab() {
   const csrf = adminRequestCsrf(ready, me?.csrf_token) ?? "";
   const [chunking, setChunking] = useState<unknown>(null);
   const [status, setStatus] = useState<unknown>(null);
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState<AdminErrorLike>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -1166,7 +1248,7 @@ function IndexingTab() {
   const load = async () => {
     if (!csrf) return;
     setLoading(true);
-    setErr("");
+    setErr(null);
     try {
       const [k, s] = await Promise.all([
         fetchKnowledgeSettings(csrf),
@@ -1177,7 +1259,11 @@ function IndexingTab() {
     } catch (e) {
       setChunking(null);
       setStatus(null);
-      setErr(e instanceof ApiError ? e.message : String(e));
+      setErr(
+          e instanceof ApiError
+            ? { status: e.status, message: e.message }
+            : { status: null, message: String(e) }
+        );
     } finally {
       setLoading(false);
     }
@@ -1216,12 +1302,12 @@ function IndexingTab() {
       {loading ? <p className="muted">加载索引与切块状态…</p> : null}
       {err ? (
         <p className="note" role="alert">
-          {err}
+          {normalizeAdminError(err).message}
         </p>
       ) : null}
-      {view.kind === "empty" ? (
-        <div className="state-empty">{INDEX_EMPTY_TEXT}</div>
-      ) : (
+      {view.kind === "forbidden" || view.kind === "empty" ? (
+        <div className="state-empty">{view.notice}</div>
+      ) : view.kind === "ready" ? (
         <>
           <table>
             <thead>
@@ -1303,7 +1389,7 @@ function IndexingTab() {
             ) : null}
           </div>
         </>
-      )}
+      ) : null}
       <p className="note note-info" style={{ marginTop: 12 }}>
         过滤或top-k变化不一律重嵌入；embedding模型或切块变化需兼容索引。
       </p>
@@ -1321,7 +1407,7 @@ export function DocumentsMetricsPage() {
   const [tab, setTab] = useState<TabId>("documents");
   // L2：制度文档真数据（分类/文档/详情全部来自服务端契约）
   const [docsPayload, setDocsPayload] = useState<unknown>(null);
-  const [docsErr, setDocsErr] = useState("");
+  const [docsErr, setDocsErr] = useState<AdminErrorLike>(null);
   const [docsLoading, setDocsLoading] = useState(false);
   const [category, setCategory] = useState("");
   const [selectedDoc, setSelectedDoc] = useState("");
@@ -1338,7 +1424,7 @@ export function DocumentsMetricsPage() {
   const [previewOpen, setPreviewOpen] = useState(false);
   // P6-B：主题与指标（GET /api/admin/enterprise/subjects + sample）
   const [subjects, setSubjects] = useState<EnterpriseSubjectView[] | null>(null);
-  const [subjectsErr, setSubjectsErr] = useState("");
+  const [subjectsErr, setSubjectsErr] = useState<AdminErrorLike>(null);
   const [subjectsLoading, setSubjectsLoading] = useState(false);
   const [activeSubject, setActiveSubject] = useState("");
   const [sampleRows, setSampleRows] = useState<Record<string, unknown>[] | null>(null);
@@ -1397,7 +1483,7 @@ export function DocumentsMetricsPage() {
     if (tab !== "subjects" || !csrf) return; // K1：无 CSRF 不发请求
     let alive = true;
     setSubjectsLoading(true);
-    setSubjectsErr("");
+    setSubjectsErr(null);
     fetchEnterpriseSubjects(csrf)
       .then((body) => {
         if (alive) setSubjects(Array.isArray(body.subjects) ? body.subjects : []);
@@ -1405,7 +1491,11 @@ export function DocumentsMetricsPage() {
       .catch((e) => {
         if (alive) {
           setSubjects(null);
-          setSubjectsErr(e instanceof ApiError ? e.message : String(e));
+          setSubjectsErr(
+            e instanceof ApiError
+              ? { status: e.status, message: e.message }
+              : { status: null, message: String(e) }
+          );
         }
       })
       .finally(() => {
@@ -1456,7 +1546,7 @@ export function DocumentsMetricsPage() {
     if (tab !== "documents" || !csrf) return;
     let alive = true;
     setDocsLoading(true);
-    setDocsErr("");
+    setDocsErr(null);
     fetchKnowledgeDocuments(csrf)
       .then((body) => {
         if (alive) setDocsPayload(body);
@@ -1464,7 +1554,11 @@ export function DocumentsMetricsPage() {
       .catch((e) => {
         if (alive) {
           setDocsPayload(null);
-          setDocsErr(e instanceof ApiError ? e.message : String(e));
+          setDocsErr(
+            e instanceof ApiError
+              ? { status: e.status, message: e.message }
+              : { status: null, message: String(e) }
+          );
         }
       })
       .finally(() => {
@@ -1510,6 +1604,7 @@ export function DocumentsMetricsPage() {
       {tab === "retrieval" ? <RetrievalConfigTab /> : null}
 
       {tab === "documents" ? (
+        docsView.kind === "ready" ? (
         <div
           style={{
             display: "grid",
@@ -1605,16 +1700,6 @@ export function DocumentsMetricsPage() {
                 ) : null}
               </tbody>
             </table>
-            {docsView.kind === "loading" ? (
-              <p className="muted" style={{ marginTop: 10 }}>
-                加载制度文档清单…
-              </p>
-            ) : null}
-            {docsView.kind === "error" ? (
-              <p className="note" role="alert" style={{ marginTop: 10 }}>
-                {docsErr}
-              </p>
-            ) : null}
             <p className="hint" style={{ marginTop: 10 }}>
               点击行查看右侧详情；分类与文档来自知识包登记（知识包：
               {docsView.pack}，共 {docsView.docCount} 篇）。
@@ -1662,9 +1747,25 @@ export function DocumentsMetricsPage() {
             </p>
           </div>
         </div>
+        ) : docsView.kind === "loading" ? (
+          <p className="muted">加载制度文档清单…</p>
+        ) : (
+          <div className="panel">
+            <p className="note" role="alert">
+              {docsView.notice}
+            </p>
+          </div>
+        )
       ) : null}
 
       {tab === "subjects" ? (
+        subjectsView.kind === "forbidden" ? (
+          <div className="panel">
+            <p className="note" role="alert">
+              {subjectsView.notice}
+            </p>
+          </div>
+        ) : (
         <div className="cols-list-detail">
           <div>
             <ul className="pick-list">
@@ -1696,11 +1797,11 @@ export function DocumentsMetricsPage() {
             ) : null}
             {subjectsView.kind === "error" ? (
               <p className="note" role="alert">
-                {subjectsErr}
+                {subjectsView.notice}
               </p>
             ) : null}
             {subjectsView.kind === "empty" ? (
-              <p className="muted">暂无企业主题。</p>
+              <p className="muted">{subjectsView.notice}</p>
             ) : null}
           </div>
           <div style={{ minWidth: 0 }}>
@@ -1788,6 +1889,7 @@ export function DocumentsMetricsPage() {
             )}
           </div>
         </div>
+        )
       ) : null}
 
       {tab === "metrics" ? (
