@@ -571,9 +571,9 @@
     {
       "command": "python -m pytest -q",
       "counts": {
-        "collected": 2107,
+        "collected": 2114,
         "failed": 0,
-        "passed": 2107,
+        "passed": 2114,
         "skipped": 0
       },
       "critical": [],
@@ -594,11 +594,11 @@
       },
       "item_id": "REG-ALL",
       "label": "后端全量回归",
-      "notes": "2107 collected / 2107 passed / 0 failed（870.01s，2026-11-11 全量：C05 run_id 收敛后）",
+      "notes": "2114 collected / 2114 passed / 0 failed（759.16s，2026-11-11 全量：人肉 E2E 修复后）",
       "run_at": "2026-11-11",
       "score": 1.0,
-      "score_denominator": 2107,
-      "score_numerator": 2107,
+      "score_denominator": 2114,
+      "score_numerator": 2114,
       "source_path": "direct",
       "status": "pass",
       "suite": ""
