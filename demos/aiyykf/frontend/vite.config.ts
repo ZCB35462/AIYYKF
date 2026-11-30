@@ -8,7 +8,8 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     proxy: {
-      "/api": "http://127.0.0.1:8765",
+      "/api": process.env.AIYYKF_DEV_API_TARGET || "http://127.0.0.1:8765",
+      "/health": process.env.AIYYKF_DEV_API_TARGET || "http://127.0.0.1:8765",
     },
   },
 });

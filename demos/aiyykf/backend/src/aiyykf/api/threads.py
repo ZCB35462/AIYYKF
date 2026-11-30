@@ -10,7 +10,7 @@ import secrets
 
 from pathlib import Path
 
-from fastapi import APIRouter, Cookie
+from fastapi import APIRouter, Cookie, Request
 from fastapi.responses import JSONResponse
 
 from ..core.audit import AuditLog
@@ -76,6 +76,7 @@ def build_threads_router(
 
     @router.get("/threads")
     def list_threads(
+        request: Request,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> JSONResponse:
         try:
@@ -83,14 +84,26 @@ def build_threads_router(
         except AccessDenied as exc:
             return _err(exc.code, exc.message, 401)
         threads = store.list_threads(identity.user_id)
+        entries = []
+        from ..core.conversation_access import read_conversation
+        for thread in threads:
+            try:
+                read_conversation(request.app, identity, thread["thread_id"])
+            except (AccessDenied, KeyError, OSError, ValueError):
+                entry = _public_thread(thread)
+                entry.update(title=REAUTH_PLACEHOLDER, question="", needs_reauth=True)
+            else:
+                entry = _public_thread(thread)
+            entries.append(entry)
         return JSONResponse(
             status_code=200,
-            content={"threads": [_list_entry(t, identity) for t in threads]},
+            content={"threads": entries},
         )
 
     @router.post("/threads/{thread_id}/restore")
     def restore_thread(
         thread_id: str,
+        request: Request,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> JSONResponse:
         """检查后恢复（图05/T04 诚实版）：服务端校验归属、能力与数据集在位，
@@ -102,7 +115,7 @@ def build_threads_router(
         thread = store.get_thread(thread_id, identity.user_id)
         if thread is None:
             return _err("NOT_FOUND", "记录不存在", 404)
-        if not _access_ok(thread, identity):
+        if not _readable(request, thread_id, identity):
             # 旧/缺依赖历史：409，响应不携带旧答案
             return _err("HISTORY_REAUTH_REQUIRED", "历史需要重新核验，请重新提问", 409)
         if thread["workspace"] == "analysis":
@@ -138,6 +151,7 @@ def build_threads_router(
     @router.get("/threads/{thread_id}")
     def get_thread(
         thread_id: str,
+        request: Request,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
     ) -> JSONResponse:
         try:
@@ -147,9 +161,43 @@ def build_threads_router(
         thread = store.get_thread(thread_id, identity.user_id)
         if thread is None:
             return _err("NOT_FOUND", "记录不存在", 404)
-        if not _access_ok(thread, identity):
+        if not _readable(request, thread_id, identity):
             # 旧/缺依赖历史：409，响应不携带旧答案
             return _err("HISTORY_REAUTH_REQUIRED", "历史需要重新核验，请重新提问", 409)
         return JSONResponse(status_code=200, content={"thread": _public_thread(thread)})
+
+    def _readable(request, thread_id, identity):
+        from ..core.conversation_access import read_conversation
+        try:
+            read_conversation(request.app, identity, thread_id)
+        except (AccessDenied, KeyError, OSError, ValueError):
+            return False
+        return True
+
+    @router.get("/threads/{thread_id}/messages")
+    def messages(thread_id: str, request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)):
+        from ..core.conversation_access import read_conversation
+        try:
+            identity = _identity(session)
+            result = read_conversation(request.app, identity, thread_id)
+            return JSONResponse(result)
+        except KeyError:
+            return _err("NOT_FOUND", "记录不存在", 404)
+        except AccessDenied as exc:
+            return _err(exc.code, exc.message, 401 if exc.code == "UNAUTHORIZED" else 409)
+
+    @router.get("/results/{result_id}")
+    def result(result_id: str, request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)):
+        from ..core.conversation_access import read_conversation
+        try:
+            identity = _identity(session)
+            thread_id = request.app.state.conversation_store.result_thread(result_id, identity)
+            conversation = read_conversation(request.app, identity, thread_id)
+            message = next(m for m in conversation["messages"] if m["result_id"] == result_id)
+            return JSONResponse({"result_id": result_id, "result": message["result"]})
+        except (KeyError, StopIteration):
+            return _err("NOT_FOUND", "记录不存在", 404)
+        except AccessDenied as exc:
+            return _err(exc.code, exc.message, 401 if exc.code == "UNAUTHORIZED" else 409)
 
     return router

@@ -2,8 +2,8 @@
 
 Global Constraints（14 计划）：真实模板不许臆造 —— 注册模板必须渲染出
 analysis/graph.py、knowledge/answer.py、knowledge/procedure.py 的现有真实
-模板文本（单一真源）；build_system_prompt() 做兼容快照，不破坏
-test_six_part_prompt.py 的字面断言；运行记录只落模板/上下文指纹与层数，
+模板文本（单一真源）；build_system_prompt() 与注册投影保持一致，
+六段式格式已由紧凑回答取代；运行记录只落模板/上下文指纹与层数，
 不落正文。
 
 本文件固定的行为：

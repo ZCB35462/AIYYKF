@@ -125,8 +125,36 @@ class PublicationStore:
             "INSERT OR IGNORE INTO pub_meta(key,value) VALUES ('revision','0')"
         )
         self._conn.commit()
+        self._recover_switch()
 
     # --- 基础读写 -------------------------------------------------------
+
+    def _switch_journal(self):
+        return self.active_dir.parent / (self.active_dir.name + '.switch.json')
+
+    def _prepare_switch(self, temporary, trash):
+        self._switch_journal().write_text(json.dumps({'revision':self.revision,'temporary':temporary.name,
+            'trash':trash.name,'had_active':self.active_dir.exists()}),encoding='utf-8')
+
+    def _recover_switch(self):
+        journal=self._switch_journal()
+        if not journal.is_file():
+            return
+        info=json.loads(journal.read_text(encoding='utf-8'))
+        parent=self.active_dir.parent.resolve()
+        trash=(parent/info['trash']).resolve()
+        temporary=(parent/info['temporary']).resolve()
+        if trash.parent!=parent or temporary.parent!=parent or not trash.name.startswith(self.active_dir.name+'.old-') or not temporary.name.startswith(self.active_dir.name+'.tmp-'):
+            raise RuntimeError('invalid publication recovery paths')
+        if self.revision<=info['revision']:
+            if trash.exists():
+                if self.active_dir.exists():shutil.rmtree(self.active_dir)
+                os.rename(trash,self.active_dir)
+            elif not info['had_active'] and not temporary.exists() and self.active_dir.exists():
+                shutil.rmtree(self.active_dir)
+        shutil.rmtree(temporary,ignore_errors=True)
+        shutil.rmtree(trash,ignore_errors=True)
+        journal.unlink()
 
     @property
     def revision(self) -> int:
@@ -203,7 +231,7 @@ class PublicationStore:
             self._conn.commit()
         return candidate_id
 
-    def validate_candidate(self, candidate_id: str, *, reviewer: str = "") -> dict[str, Any]:
+    def validate_candidate(self, candidate_id: str, *, reviewer: str = "", supersede: bool = False) -> dict[str, Any]:
         """验证候选：元数据/生效区间冲突/切块 —— 任一不过即阻断（不改活动库）。"""
         row = self._candidate_row(candidate_id)
         if row is None:
@@ -244,6 +272,11 @@ class PublicationStore:
                 str(meta.get("effective_range", "")),
                 other_range,
             ):
+                if supersede:
+                    new_start = parse_effective_range(meta['effective_range']).start
+                    old_start = parse_effective_range(other_range).start
+                    if new_start and (old_start is None or new_start > old_start):
+                        continue
                 blocking.append(
                     f"生效区间冲突: {row['doc_id']} v{row['version']} 与已发布 v{other['version']} 区间重叠"
                 )
@@ -296,12 +329,15 @@ class PublicationStore:
         expected_revision: int,
         base_dir: Path | str,
         indexer: Callable[[DocumentMeta], None] | None = None,
+        preserve_versions: bool = False,
+        snapshot_indexer: Callable[[Path], None] | None = None,
     ) -> dict[str, Any]:
         """发布候选：合并快照 → 校验/切块/索引 → 原子切换。
 
         任何一步失败：旧快照原样保留（不清空全库），修订号不变。
         """
-        authorize(identity, "publish_config")
+        if 'publish_config' not in identity.capabilities:
+            authorize(identity, 'publish_documents')
         with self._lock:
             if self.revision != int(expected_revision):
                 raise PublicationConflict(
@@ -317,6 +353,15 @@ class PublicationStore:
                 )
             meta = json.loads(row["meta_json"])
             doc = build_document(meta, row["body"], source=f"<published:{candidate_id}>")
+            if 'publish_config' not in identity.capabilities and ('*' not in identity.doc_scopes and not set(doc.read_scopes) <= identity.doc_scopes):
+                from ..core.identity import AccessDenied
+                raise AccessDenied('SCOPE_DENIED', '无权发布该可读范围')
+            if 'publish_config' not in identity.capabilities and '*' not in identity.doc_scopes:
+                from ..core.identity import AccessDenied
+                source = self.active_dir if self.active_dir.is_dir() and any(self.active_dir.glob('*.md')) else Path(base_dir)
+                for old in load_corpus(source):
+                    if old.doc_id == doc.doc_id and not set(old.read_scopes) <= identity.doc_scopes:
+                        raise AccessDenied('SCOPE_DENIED', '不能替换不在当前完整维护范围内的制度')
 
             active_docs = [
                 r
@@ -326,8 +371,12 @@ class PublicationStore:
             tmp = self.active_dir.parent / f"{self.active_dir.name}.tmp-{uuid.uuid4().hex[:8]}"
             trash = self.active_dir.parent / f"{self.active_dir.name}.old-{uuid.uuid4().hex[:8]}"
             tmp.mkdir(parents=True, exist_ok=True)
+            swapped = False
             try:
-                self._build_snapshot(tmp, base_dir, active_docs, row)
+                if preserve_versions:
+                    self._build_versioned_snapshot(tmp, base_dir, row)
+                else:
+                    self._build_snapshot(tmp, base_dir, active_docs, row)
                 # 校验合并快照：九类完整 + 可切块（发布物进检索的前提）
                 merged = load_corpus(tmp)
                 from .chunking_config import load_chunking_config
@@ -342,6 +391,8 @@ class PublicationStore:
                             "CHUNK_FAILED", f"切块结果为空: {d.doc_id} —— 不切换索引"
                         )
                     index_parts.append(f"{d.doc_id}:{d.version}:{d.content_hash}")
+                if snapshot_indexer is not None:
+                    snapshot_indexer(tmp)
                 # 索引钩子：真实索引服务失败也必须保旧快照
                 if indexer is not None:
                     try:
@@ -360,42 +411,31 @@ class PublicationStore:
                     (str(Path(base_dir).resolve()),),
                 )
                 # 原子切换：旧目录先挪开，新目录就位；失败回滚
-                swapped = False
+                self._prepare_switch(tmp,trash)
                 if self.active_dir.exists():
                     os.rename(self.active_dir, trash)
-                try:
-                    os.rename(tmp, self.active_dir)
-                    swapped = True
-                finally:
-                    if swapped and trash.exists():
-                        shutil.rmtree(trash, ignore_errors=True)
-                    elif not swapped and trash.exists() and not self.active_dir.exists():
-                        os.rename(trash, self.active_dir)
+                os.rename(tmp, self.active_dir)
+                swapped = True
+                self._conn.execute(
+                    "INSERT OR REPLACE INTO doc_active(doc_id, version, candidate_id, content_hash,"
+                    " fingerprint, published_at, reviewer, retired, retired_at)"
+                    " VALUES (?,?,?,?,?,?,?,?, '')",
+                    (row['doc_id'], row['version'], candidate_id, row['content_hash'], row['fingerprint'], _now(), row['reviewer'], 0),
+                )
+                self._conn.execute("UPDATE doc_candidates SET status='published' WHERE candidate_id=?", (candidate_id,))
+                self._bump_revision()
+                self._conn.commit()
             except Exception:
+                self._conn.rollback()
+                if swapped and self.active_dir.exists():
+                    shutil.rmtree(self.active_dir)
+                if trash.exists():
+                    os.rename(trash,self.active_dir)
                 shutil.rmtree(tmp, ignore_errors=True)
+                self._switch_journal().unlink(missing_ok=True)
                 raise
-
-            self._conn.execute(
-                "INSERT OR REPLACE INTO doc_active(doc_id, version, candidate_id, content_hash,"
-                " fingerprint, published_at, reviewer, retired, retired_at)"
-                " VALUES (?,?,?,?,?,?,?,?, '')",
-                (
-                    row["doc_id"],
-                    row["version"],
-                    candidate_id,
-                    row["content_hash"],
-                    row["fingerprint"],
-                    _now(),
-                    row["reviewer"],
-                    0,
-                ),
-            )
-            self._conn.execute(
-                "UPDATE doc_candidates SET status='published' WHERE candidate_id=?",
-                (candidate_id,),
-            )
-            self._bump_revision()
-            self._conn.commit()
+            shutil.rmtree(trash, ignore_errors=True)
+            self._switch_journal().unlink(missing_ok=True)
             return {
                 "candidate_id": candidate_id,
                 "doc_id": row["doc_id"],
@@ -407,10 +447,15 @@ class PublicationStore:
             }
 
     def retire_version(
-        self, doc_id: str, version: str, *, identity: Identity
+        self, doc_id: str, version: str, *, identity: Identity,
+        preserve_versions: bool = False, base_dir: Path | str | None = None,
+        snapshot_indexer: Callable[[Path], None] | None = None,
     ) -> dict[str, Any]:
         """废止版本：新问答不再召回；记录保留（历史按当前授权另行处理）。"""
-        authorize(identity, "publish_config")
+        if 'publish_config' not in identity.capabilities:
+            authorize(identity, 'publish_documents')
+        if preserve_versions:
+            return self._retire_versioned(doc_id, version, identity=identity, base_dir=base_dir, snapshot_indexer=snapshot_indexer)
         with self._lock:
             row = self._conn.execute(
                 "SELECT * FROM doc_active WHERE doc_id=? AND version=?",
@@ -420,6 +465,12 @@ class PublicationStore:
                 raise PublicationError(
                     "VERSION_NOT_FOUND", f"未找到已发布版本: {doc_id} v{version}"
                 )
+            if 'publish_config' not in identity.capabilities:
+                from ..core.identity import AccessDenied
+                source = self._candidate_row(row['candidate_id'])
+                scopes = set(json.loads(source['meta_json'])['read_scopes'])
+                if '*' not in identity.doc_scopes and not scopes <= identity.doc_scopes:
+                    raise AccessDenied('SCOPE_DENIED', '无权下线该可读范围')
             self._conn.execute(
                 "UPDATE doc_active SET retired=1, retired_at=? WHERE doc_id=? AND version=?",
                 (_now(), doc_id, version),
@@ -537,6 +588,83 @@ class PublicationStore:
                 "SELECT * FROM doc_active WHERE doc_id=?", (doc_id,)
             )
         )
+
+    def _build_versioned_snapshot(self, tmp, base_dir, new_row=None, retire=None):
+        from datetime import timedelta
+        from .versions import version_identity
+        source = self.active_dir if self.active_dir.is_dir() and any(self.active_dir.glob('*.md')) else Path(base_dir)
+        docs = load_corpus(source)
+        replacement = build_document(json.loads(new_row['meta_json']), new_row['body']) if new_row else None
+        if replacement:
+            for old in docs:
+                if old.doc_id != replacement.doc_id:
+                    continue
+                if old.version == replacement.version:
+                    raise PublicationError('VERSION_EXISTS', '同一制度版本已存在，请使用新版本号')
+                if effective_ranges_overlap(old.effective_range, replacement.effective_range):
+                    new_range = parse_effective_range(replacement.effective_range)
+                    old_range = parse_effective_range(old.effective_range)
+                    if not new_range.start or (old_range.start and new_range.start <= old_range.start):
+                        raise PublicationError('VERSION_CONFLICT', '新版本生效日需晚于被替代版本')
+        found = False
+        for doc in [*docs, *([replacement] if replacement else [])]:
+            meta = {key: getattr(doc, key) for key in ('doc_id','version','title','category','status','effective_range','applicability_event','transition_rule')}
+            meta['read_scopes'] = list(doc.read_scopes)
+            if replacement and doc is not replacement and doc.doc_id == replacement.doc_id and effective_ranges_overlap(doc.effective_range, replacement.effective_range):
+                old_range, new_range = parse_effective_range(doc.effective_range), parse_effective_range(replacement.effective_range)
+                meta['effective_range'] = f"{old_range.start.isoformat() if old_range.start else ''}/{(new_range.start-timedelta(days=1)).isoformat()}"
+            if retire == (doc.doc_id, doc.version):
+                meta['status'] = 'retired'
+                found = True
+            safe_name = hashlib.sha256(version_identity(doc).encode()).hexdigest() + '.md'
+            (tmp/safe_name).write_text('---\n'+json.dumps(meta, ensure_ascii=False)+'\n---\n'+doc.body, encoding='utf-8')
+        if retire and not found:
+            raise PublicationError('VERSION_NOT_FOUND', '未找到此制度版本')
+        load_corpus(tmp)
+
+    def _retire_versioned(self, doc_id, version, *, identity, base_dir, snapshot_indexer=None):
+        from ..core.identity import AccessDenied
+        with self._lock:
+            base = Path(base_dir or self._base_dir or self.active_dir)
+            source = self.active_dir if self.active_dir.is_dir() and any(self.active_dir.glob('*.md')) else base
+            doc = next((d for d in load_corpus(source) if d.doc_id==doc_id and d.version==version), None)
+            if doc is None:
+                raise PublicationError('VERSION_NOT_FOUND', '未找到此制度版本')
+            if '*' not in identity.doc_scopes and not set(doc.read_scopes)<=identity.doc_scopes:
+                raise AccessDenied('SCOPE_DENIED', '无权下线此制度')
+            tmp = self.active_dir.parent / f'{self.active_dir.name}.tmp-{uuid.uuid4().hex[:8]}'
+            trash = self.active_dir.parent / f'{self.active_dir.name}.old-{uuid.uuid4().hex[:8]}'
+            tmp.mkdir(parents=True)
+            swapped = False
+            try:
+                self._build_versioned_snapshot(tmp, base, retire=(doc_id,version))
+                if snapshot_indexer is not None:
+                    snapshot_indexer(tmp)
+                self._conn.execute('BEGIN IMMEDIATE')
+                self._conn.execute('CREATE TABLE IF NOT EXISTS doc_retirements(doc_id TEXT,version TEXT,retired_by TEXT,retired_at TEXT,PRIMARY KEY(doc_id,version))')
+                self._conn.execute('INSERT OR REPLACE INTO doc_retirements VALUES (?,?,?,?)', (doc_id,version,identity.user_id,_now()))
+                self._conn.execute('UPDATE doc_active SET retired=1,retired_at=? WHERE doc_id=? AND version=?', (_now(),doc_id,version))
+                self._bump_revision()
+                # Journal stores the pre-transaction revision for crash recovery.
+                current_revision=self.revision
+                self._switch_journal().write_text(json.dumps({'revision':current_revision-1,'temporary':tmp.name,'trash':trash.name,'had_active':self.active_dir.exists()}),encoding='utf-8')
+                if self.active_dir.exists():
+                    os.rename(self.active_dir,trash)
+                os.rename(tmp,self.active_dir)
+                swapped = True
+                self._conn.commit()
+            except Exception:
+                self._conn.rollback()
+                if swapped and self.active_dir.exists():
+                    shutil.rmtree(self.active_dir)
+                if trash.exists():
+                    os.rename(trash,self.active_dir)
+                shutil.rmtree(tmp,ignore_errors=True)
+                self._switch_journal().unlink(missing_ok=True)
+                raise
+            shutil.rmtree(trash,ignore_errors=True)
+            self._switch_journal().unlink(missing_ok=True)
+            return {'doc_id':doc_id,'version':version,'retired':True,'revision':self.revision}
 
     def _build_snapshot(
         self,

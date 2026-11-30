@@ -175,8 +175,12 @@ def test_the_toy_template_leaves_the_dimension_tables_empty(tmp_path: Path) -> N
 # ---------------------------------------------------------------------------
 
 
-def test_the_generated_database_has_the_four_layers(tmp_path: Path) -> None:
-    """ODS/DWD/DWS/ADS 四层表必须建出来。"""
+def test_the_generated_database_has_the_wide_tables(tmp_path: Path) -> None:
+    """明细宽表 + 维表 + 清单必须建出来（没有加工链的中间层）。
+
+    计划 25：口径的可执行形态住指标目录（computation/excludes_rules），
+    caliber_change_points / caliber_excludes / caliber_settings 三表已删除。
+    """
     db = _gen(tmp_path / "a").database_path
     conn = sqlite3.connect(db)
     try:
@@ -189,12 +193,15 @@ def test_the_generated_database_has_the_four_layers(tmp_path: Path) -> None:
     for table in (
         "cash_events",
         "inventory_events",
-        "dwd_cash_fact",
-        "dwd_inventory_fact",
-        "ads_cash_metric",
-        "ads_inventory_metric",
+        "dim_region",
+        "dim_branch",
+        "dim_store",
+        "dim_sku",
+        "dataset_manifest",
     ):
         assert table in names, table
+    for table in ("caliber_change_points", "caliber_excludes", "caliber_settings"):
+        assert table not in names, table
 
 
 def test_regenerating_over_an_existing_database_replaces_it(tmp_path: Path) -> None:

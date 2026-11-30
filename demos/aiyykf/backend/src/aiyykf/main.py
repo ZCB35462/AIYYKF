@@ -25,7 +25,14 @@ def create_app(
     store = account_store or AccountStore(db_path=db_path)
     if account_store is None:
         store.seed_demo_accounts()
-    audit_log = audit or AuditLog()
+    db_path = store._db_path or db_path
+    from .core.account_admin import initialize_accounts
+    from .core.maintenance import MaintenanceStore
+    initialize_accounts(store)
+    maintenance_store = MaintenanceStore(db_path)
+    from .core.conversations import ConversationStore
+    conversation_store = ConversationStore(db_path)
+    audit_log = audit or AuditLog(db_path=db_path)
     from .core.runtime_config import RuntimeConfigStore
 
     runtime_config = RuntimeConfigStore(db_path=db_path)
@@ -35,6 +42,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        maintenance_store.recover(getattr(app.state,'publication_store',None))
         app.state.settings = settings
         app.state.account_store = store
         app.state.audit = audit_log
@@ -57,6 +65,18 @@ def create_app(
         runtime_config.close()
 
     app = FastAPI(title="AIYYKF", lifespan=lifespan)
+    from .api.product_boundary import install_product_boundary
+    install_product_boundary(app,store,settings)
+    app.state.conversation_store = conversation_store
+    app.state.account_store = store
+    app.state.audit = audit_log
+    app.state.maintenance_store = maintenance_store
+    app.state.runtime_config = runtime_config
+    publication_path = Path(db_path).parent / "knowledge_publication.sqlite"
+    if publication_path.is_file():
+        from .knowledge.publication import PublicationStore
+        app.state.publication_store = PublicationStore(
+            publication_path, active_dir=Path(db_path).parent / "active-corpus")
     # 挂在 lifespan 之外：TestClient 直用（不进 lifespan）时也可见
     app.state.fewshot_store = fewshot_store
 
@@ -131,8 +151,8 @@ def create_app(
         evaluation_store, settings.root / "reports" / "eval", settings.root / "eval"
     )
     release_service = ReleaseService(evaluation_store=evaluation_store)
-    feedback_service = FeedbackService()
-    preference_service = PreferenceService()
+    feedback_service = FeedbackService(db_path=db_path)
+    preference_service = PreferenceService(db_path=db_path)
     app.state.evaluation_store = evaluation_store
     app.state.release_service = release_service
     app.state.feedback_service = feedback_service
@@ -140,8 +160,12 @@ def create_app(
 
     app.include_router(build_auth_router(store, audit_log))
     app.include_router(build_runs_router(store, audit_log))
+    from .api.analysis_actions import build_analysis_actions_router
+    app.include_router(build_analysis_actions_router(store))
     app.include_router(build_analysis_router(store, audit_log))
     app.include_router(build_knowledge_router(store, audit_log))
+    from .api.knowledge_library import build_knowledge_library_router
+    app.include_router(build_knowledge_library_router(store))
     # P4-D：统一企业助手入口（数据/知识双块应答，复用同一条鉴权链）
     from .api.assistant import build_assistant_router
 
@@ -185,6 +209,10 @@ def create_app(
         app.state.business_db_path = db_path
         app.state.dataset_id = dataset_id
 
+    from .api.admin_workspace import build_admin_workspace_router, restore_maintenance_dataset
+    app.include_router(build_admin_workspace_router(app, store, audit_log, runtime_config, maintenance_store, _switch_dataset))
+    restore_maintenance_dataset(app, runtime_config)
+
     app.include_router(
         build_admin_datasets_router(
             store, audit_log, job_store, runtime_config, settings.root, _switch_dataset
@@ -217,6 +245,10 @@ def create_app_factory() -> FastAPI:
     from .core.runtime_config import RuntimeConfigStore
 
     rc = RuntimeConfigStore(root / "var" / "app_state.sqlite")
+    from .api.admin_workspace import restore_maintenance_dataset
+    if restore_maintenance_dataset(app, rc):
+        rc.close()
+        return app
     active = rc.get("active_dataset")
     rc.close()
     candidates = ([active] if active else []) + ["retail-demo-v1", "toy-lifecycle-v1"]

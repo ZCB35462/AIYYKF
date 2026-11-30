@@ -194,13 +194,13 @@ def test_ai_product_with_dm_views_loads(tmp_path: Path) -> None:
         tmp_path,
         "  - id: dp-good\n"
         "    name: 合规的卡\n"
-        "    serving_table: ads_cash_metric\n"
-        "    serving_views: [dm_payment_daily]\n"
+        "    serving_table: cash_events\n"
+        "    serving_views: [dm_cash]\n"
         "    metrics: [M01]\n"
         "    consumers: [ai-application:aiyykf-agent]\n",
     )
     registry = load_data_products(path=path, strict=True)
-    assert registry.products["dp-good"].serving_views == ("dm_payment_daily",)
+    assert registry.products["dp-good"].serving_views == ("dm_cash",)
 
 
 # ---------------------------------------------------------------------------
@@ -208,25 +208,28 @@ def test_ai_product_with_dm_views_loads(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _rewrite_payment_view(db: Path, *, drop: bool) -> None:
+def _rewrite_cash_view(db: Path, *, drop: bool) -> None:
     with sqlite3.connect(db) as conn:
-        conn.execute("DROP VIEW dm_payment_daily")
+        conn.execute("DROP VIEW dm_cash")
         if drop:
             return
-        # 名字一样、口径不一样：把支付侧的 WHERE 过滤整个去掉。
+        # 名字一样、口径不一样：归属日期被悄悄换掉（行级视图被改写）。
         conn.execute(
-            "CREATE VIEW dm_payment_daily AS "
-            "SELECT business_date, region_code, channel, branch_code, store_code, "
-            "sku_code, metric_id, metric_value, event_count, caliber_version "
-            "FROM ads_cash_metric"
+            "CREATE VIEW dm_cash AS "
+            "SELECT event_id, event_type, amount_cent, source_ref, "
+            "substr(occurred_at, 1, 10) AS business_date, occurred_at, region_code, "
+            "channel, branch_code, store_code, sku_code, "
+            "substr(occurred_at, 1, 7) AS attributed_period, "
+            "substr(occurred_at, 1, 7) AS attributed_date "
+            "FROM cash_events"
         )
 
 
 def test_view_definition_drift_is_rejected(retail_db: Path, ctx, catalog) -> None:
-    _rewrite_payment_view(retail_db, drop=False)
+    _rewrite_cash_view(retail_db, drop=False)
     with sqlite3.connect(retail_db) as conn:
         problems = verify_published_views(conn)
-    assert "dm_payment_daily" in problems
+    assert "dm_cash" in problems
 
     spec = QuerySpec(metric_ids=["M01"], period=FEB)
     with pytest.raises(ExecutionError) as exc:
@@ -237,7 +240,7 @@ def test_view_definition_drift_is_rejected(retail_db: Path, ctx, catalog) -> Non
 
 
 def test_missing_view_still_fails_closed(retail_db: Path, ctx, catalog) -> None:
-    _rewrite_payment_view(retail_db, drop=True)
+    _rewrite_cash_view(retail_db, drop=True)
     spec = QuerySpec(metric_ids=["M01"], period=FEB)
     with pytest.raises(CompileError) as exc:
         query_metrics(
@@ -259,7 +262,7 @@ def test_business_projection_hides_physical_tables(retail_db: Path, ctx, catalog
     projected = json.dumps(
         project_business_result(result, ctx.identity), ensure_ascii=False
     )
-    for leaked in ("ads_cash_metric", "dwd_cash_fact", "dm_payment_daily"):
+    for leaked in ("ads_cash_metric", "dwd_cash_fact", "dm_cash", "dm_inventory"):
         assert leaked not in projected, f"业务投影泄漏了内部数据对象: {leaked}"
 
 
@@ -281,15 +284,31 @@ def test_ai_card_with_wrong_view_for_its_metric_is_rejected(tmp_path: Path) -> N
 def test_unprocessed_dataset_limitation_leaks_no_table_names(
     retail_db: Path, ctx, catalog
 ) -> None:
-    """「未加工」的降级提示会原样进业务投影 —— 它只能说业务语言，不能报物理表名。"""
+    """「未发布」的降级提示会原样进业务投影 —— 它只能说业务语言，不能报物理表名。
+
+    计划 25 (c)：空视图伪造 = DROP VIEW + CREATE 同列 WHERE 1=0。
+    查询路径对**用到的**视图先被 DM_VIEW_DRIFT 失败关闭（见上一组用例）；
+    本例把未产出的视图留在数据集里（dm_inventory），现金查询照常出结果，
+    但结果必须自己承认「DM 视图未发布」—— 且提示文本不得泄漏表名。
+    """
     with sqlite3.connect(retail_db) as conn:
-        conn.execute("DELETE FROM ads_cash_metric")
+        conn.execute("DROP VIEW dm_inventory")
+        conn.execute(
+            "CREATE VIEW dm_inventory AS "
+            "SELECT event_id, event_type, sku_id, location_id, qty, "
+            "substr(occurred_at, 1, 10) AS business_date, occurred_at, source_ref, "
+            "region_code, substr(occurred_at, 1, 7) AS attributed_period "
+            "FROM inventory_events WHERE 1=0"
+        )
+        conn.commit()
 
     spec = QuerySpec(metric_ids=["M01"], period=FEB)
     result = query_metrics(
         spec, ctx, database_path=retail_db, dataset_id="unprocessed", catalog=catalog
     )
-    assert any("未加工" in item for item in result.limitations), result.limitations
+    assert any("未发布" in item or "不等于业务为 0" in item for item in result.limitations), (
+        result.limitations
+    )
     projected = json.dumps(
         project_business_result(result, ctx.identity), ensure_ascii=False
     )

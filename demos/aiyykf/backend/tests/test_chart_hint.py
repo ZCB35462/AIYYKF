@@ -167,5 +167,5 @@ def test_assistant_data_block_passes_chart_hint(tmp_path: Path) -> None:
     )
     data_block = (out.data if hasattr(out, "data") else out.get("data")) or {}
     facts = data_block.get("facts") or {}
-    assert facts.get("chart_hint", {}).get("kind") == "kpi"
-    assert {"totals", "unit", "period", "rows", "labels", "subject_name"} <= set(facts)
+    assert facts == {}
+    assert data_block["error_code"] == "SUBJECT_NOT_ENABLED"

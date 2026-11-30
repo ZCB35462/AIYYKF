@@ -150,14 +150,19 @@ def _word_index(
     active_model: Any,
     ctx: Any,
     release: Any,
+    available_metric_ids: set[str] | None = None,
 ) -> dict[str, dict[str, str]]:
     """词 → {metric_id: basis}：只收**当前权限可见且已注册**的词。"""
     words: dict[str, dict[str, str]] = {}
     for word, mid in (getattr(active_model, "terms", None) or {}).items():
+        if available_metric_ids is not None and str(mid) not in available_metric_ids:
+            continue
         word = str(word).strip()
         if word and _visible(active_model, ctx, str(mid), release):
             words.setdefault(word, {})[str(mid)] = "term"
     for mid in active_model.metric_bindings:
+        if available_metric_ids is not None and mid not in available_metric_ids:
+            continue
         if not _visible(active_model, ctx, mid, release):
             continue
         metric = _metric_of(catalog, mid)
@@ -197,6 +202,7 @@ def discover_assets(
     catalog: Any = None,
     fewshot: Any = None,
     release: Any = None,
+    available_metric_ids: set[str] | None = None,
 ) -> DiscoveryResult:
     """M1-S02 入口：业务词发现与歧义澄清。
 
@@ -223,8 +229,10 @@ def discover_assets(
         catalog = load_catalog(catalog_path())
     rel = release if release is not None else _ACTIVE_MODEL_SENTINEL
 
-    words = _word_index(catalog, active_model, ctx, rel)
+    words = _word_index(catalog, active_model, ctx, rel, available_metric_ids)
     registered = set(active_model.metric_bindings)
+    if available_metric_ids is not None:
+        registered &= available_metric_ids
 
     # —— 维度值别名（限定作用域）；地区值按数据范围过滤，不可见=当它不存在 ——
     dimension_values: list[DimensionValue] = []

@@ -32,7 +32,7 @@ from ..analysis.render import (
     build_export_payload,
     render_analysis,
 )
-from ..core.audit import AuditLog
+from ..core.audit import AuditLog, log_error_response
 from ..core.dependencies import get_model_gateway
 from ..core.identity import AccessDenied, AccountStore
 from ..core.metrics import MetricsCollector
@@ -62,10 +62,12 @@ class AnalysisQueryIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     metric_ids: list[str]
+    thread_id: str | None = None
     period: PeriodModel | None = None
     as_of: str | None = None
     group_by: list[str] = Field(default_factory=list)
     filters: list[dict[str, Any]] = Field(default_factory=list)
+    order_by: list[dict[str, Any]] = Field(default_factory=list)
     claims: list[ClaimIn] = Field(default_factory=list)
     limit: int = 20
     # V03 理解卡「比较方式」：业务字段，服务端重新校验（不一致明确拒绝）
@@ -192,18 +194,18 @@ def _default_catalog_path() -> Path:
 
 
 def _err(code: str, message: str, status: int) -> JSONResponse:
-    return JSONResponse(
-        status_code=status,
-        content={
-            "error": {
-                "code": code,
-                "message": message,
-                "trace_id": secrets.token_hex(8),
-                "retryable": False,
-                "safe_details": {},
-            }
-        },
-    )
+    """错误体：code + 安全文案。返回前落服务端日志。"""
+    body = {
+        "error": {
+            "code": code,
+            "message": message,
+            "trace_id": secrets.token_hex(8),
+            "retryable": False,
+            "safe_details": {},
+        }
+    }
+    log_error_response(body)
+    return JSONResponse(status_code=status, content=body)
 
 
 class HistoryTurn(BaseModel):
@@ -215,6 +217,7 @@ class AskIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: str
+    thread_id: str | None = None
     # 指代消解：最近问答（≤6 轮），注入模型上下文
     history: list[HistoryTurn] = Field(default_factory=list)
     # None (omitted) → follow resolved admin/env config; False → force stub;
@@ -400,7 +403,7 @@ def _ask_work_package(
             "events": [],
         }
     run_id = getattr(result, "result_id", "") or "no-run"
-    spec = _harvest_spec(final) or {}
+    spec = _harvest_spec(final, getattr(result, "result_id", None)) or {}
     mids = list(spec.get("metric_ids") or [])
     kind = _work_kind(None, spec) if mids else "unsupported"
     units = {
@@ -466,7 +469,7 @@ def _ask_work_package(
     }
 
 
-def _harvest_spec(final: dict[str, Any]) -> dict[str, Any] | None:
+def _harvest_spec(final: dict[str, Any], result_id: str | None = None) -> dict[str, Any] | None:
     """从成功 ask 的工具轨迹提取最后一次 query_metrics 的意图参数（few-shot 回收）。"""
     for o in reversed(final.get("observations") or []):
         if not isinstance(o, dict) or o.get("tool") != "query_metrics":
@@ -476,6 +479,8 @@ def _harvest_spec(final: dict[str, Any]) -> dict[str, Any] | None:
         try:
             data = json.loads(str(o.get("summary") or ""))
         except json.JSONDecodeError:
+            continue
+        if result_id is not None and data.get('result_id') != result_id:
             continue
         spec = data.get("spec")
         if isinstance(spec, dict) and spec.get("metric_ids"):
@@ -642,6 +647,14 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
 
             from ..core.contracts import RequestContext
+            if payload.thread_id:
+                from ..core.conversation_access import read_conversation
+                try:
+                    read_conversation(request.app, identity, payload.thread_id, workspace="analysis")
+                except KeyError:
+                    return _err("NOT_FOUND", "记录不存在", 404)
+                except AccessDenied as exc:
+                    return _err(exc.code, exc.message, 409)
 
             # T31: one collector per request; /query runs no model call, so
             # only the SQL stages are populated.
@@ -664,7 +677,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "metric_ids": payload.metric_ids,
                 "group_by": payload.group_by,
                 "filters": payload.filters,
-                "order_by": [],
+                "order_by": payload.order_by,
                 "limit": payload.limit,
             }
             if payload.period:
@@ -672,12 +685,17 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             if payload.as_of:
                 spec["as_of"] = payload.as_of
 
+            from ..core.conversation_access import analysis_dependencies
+            db_path = _db_path(request)
+            dataset_id = str(getattr(request.app.state, "dataset_id", "unknown"))
+            # Execution and saved history must use the same dataset snapshot.
+            dependencies = analysis_dependencies(request.app, database_path=db_path, dataset_id=dataset_id)
             q_started = time.perf_counter()
             result = query_metrics(
                 spec,
                 ctx,
-                database_path=_db_path(request),
-                dataset_id=getattr(request.app.state, "dataset_id", "unknown"),
+                database_path=db_path,
+                dataset_id=dataset_id,
             )
             q_events: list[dict[str, Any]] = [
                 {
@@ -745,10 +763,8 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                         sres = query_metrics(
                             {**spec, "period": per},
                             ctx,
-                            database_path=_db_path(request),
-                            dataset_id=getattr(
-                                request.app.state, "dataset_id", "unknown"
-                            ),
+                            database_path=db_path,
+                            dataset_id=dataset_id,
                         )
                         q_events.append(
                             {
@@ -861,10 +877,10 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "totals": result.totals,
                 # 2026-10-24 产品裁定：技术核对区展示真实执行 SQL（只读、过守卫）；
                 # contains_sql=False 语义不变——模型回答正文仍禁止出现 SQL
-                "sql": result.compiled_sql,
+                "sql": result.compiled_sql if "view_technical_meta" in identity.capabilities else None,
                 # T42b：答案挂上数据产品契约 —— 口径版本 / 质量门禁 / 新鲜度。
                 # 模型不会质疑数字，所以契约必须随数字一起给出去。
-                "data_products": _products_for(payload.metric_ids),
+                "data_products": _products_for(payload.metric_ids, identity),
                 # T43：答案挂上需求追溯 —— 这次查询满足了哪条业务需求。
                 "requirements": _trace_requirements(payload.metric_ids),
                 # T32：答案挂上本次实际生效的口径版本 ——
@@ -878,6 +894,30 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "result_evidence": _result_evidence(result),
                 "work_package": work_package,
             }
+            body["query_spec"] = {"metric_ids": payload.metric_ids,
+                "period": result.period_or_as_of if payload.period else None, "as_of": payload.as_of,
+                "group_by": payload.group_by, "filters": payload.filters, "limit": payload.limit}
+            body["query_spec"]["order_by"] = payload.order_by
+            body["answer_result_id"] = result.result_id
+            body["state"] = result.status
+            body["answer"] = "已按更新后的条件查询，结果如下。"
+            body["facts"] = {"result_id": result.result_id, "totals": result.totals,
+                "metric_ids": list(result.metric_definitions), "rows": result.rows,
+                "period_or_as_of": result.period_or_as_of, "caliber": [c.model_dump() for c in result.caliber],
+                "metric_versions": result.metric_versions, "spec": body["query_spec"], "limitations": result.limitations}
+            body["history_saved"], body["thread_id"] = False, None
+            try:
+                from ..core.history_access import ThreadAccess
+                body["thread_id"] = request.app.state.conversation_store.append_turn(
+                    identity=identity, workspace="analysis", question="、".join(result.metric_definitions.values()) + "条件查询", answer=body["answer"],
+                    response=body, access=ThreadAccess(grant_revision=identity.grant_revision,
+                        data_scopes=sorted(identity.data_scopes), dependencies_complete=True),
+                    turn_id=ctx.trace_id, thread_id=payload.thread_id, dataset_id=result.dataset_id,
+                    result_id=result.result_id, dependencies=dependencies)
+                body["history_saved"] = True
+            except Exception:
+                import logging
+                logging.getLogger("aiyykf.history").warning("query history save failed", exc_info=True)
             collector.record_total((time.perf_counter() - turn_started) * 1000.0)
             turn_metrics = collector.snapshot()
             audit.record(
@@ -921,6 +961,16 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             if "run_analysis" not in identity.capabilities:
                 raise AccessDenied("ACCESS_DENIED", "缺少分析能力")
 
+            from ..core.conversation_access import read_conversation, history_messages, analysis_dependencies
+            server_history = [h.model_dump() for h in payload.history][-6:]
+            if payload.thread_id:
+                try:
+                    server_history = history_messages(read_conversation(request.app, identity, payload.thread_id, workspace="analysis"))
+                except KeyError:
+                    return _err("NOT_FOUND", "记录不存在", 404)
+                except AccessDenied as exc:
+                    return _err(exc.code, exc.message, 409)
+
             from ..agents.registry import ToolRegistry
             from ..analysis.graph import run_analysis
             from ..analysis.tools import register_analysis_tools
@@ -939,6 +989,8 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             )
             turn_started = time.perf_counter()
             db_path = _db_path(request)
+            dataset_id = str(getattr(request.app.state, "dataset_id", "unknown"))
+            dependencies = analysis_dependencies(request.app, database_path=db_path, dataset_id=dataset_id)
             catalog = None
             try:
                 from ..analysis.catalog import load_catalog
@@ -958,7 +1010,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 registry,
                 ctx=ctx,
                 database_path=db_path,
-                dataset_id=getattr(request.app.state, "dataset_id", "unknown"),
+                dataset_id=dataset_id,
                 catalog=catalog,
                 fact_ids=answer_fact_ids,
             )
@@ -984,7 +1036,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             # 交付包 V1.1 规则7 + 灰度建议：个人偏好关闭业务推演 → prompt 整块移除推演指令；
             # 未显式设置时按角色取默认（运营/门店岗默认开，分析师/风控类默认关——
             # 演示账号无 roles 字段，按 ops_* 约定判运营岗）
-            deduction_enabled = identity.user_id.startswith("ops_")
+            deduction_enabled = False
             pref_svc = getattr(request.app.state, "preference_service", None)
             if pref_svc is not None:
                 try:
@@ -992,7 +1044,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     if pv is not None:
                         deduction_enabled = pv.value != "off"
                 except Exception:  # noqa: BLE001 — 偏好读取失败不阻塞问答
-                    deduction_enabled = identity.user_id.startswith("ops_")
+                    deduction_enabled = False
             from ..core.prompt_assets import render_template, reviewed_fewshot_examples
 
             # few-shot 飞轮（Vanna/SuperSonic 验证的设计）：问句相似的历史
@@ -1042,7 +1094,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 context_layers += 1  # 语义投影：维度业务口径
             if fewshot_examples:
                 context_layers += 1  # 已审例问
-            if payload.history:
+            if server_history:
                 context_layers += 1  # 历史
             prompt_record = {
                 **rendered_prompt.fingerprint(),
@@ -1053,40 +1105,51 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             # （候选未发布不生效：无活动模型 → None，走旧路径）
             release_service = getattr(request.app.state, "release_service", None)
             active_semantic_model = release_service.active_model() if release_service else None
-            final = run_analysis(
-                gateway,
-                registry,
-                ctx=ctx,
-                question=payload.question,
-                history=[h.model_dump() for h in payload.history][-6:],
-                system_prompt=system_prompt,
-                semantic_model=active_semantic_model,
-            )
-            # 收割：成功回答 + 有受控查询意图 → 入例库（按问句去重）
-            if final.get("status") == "completed" and fewshot_store is not None:
-                try:
-                    spec = _harvest_spec(final)
-                    if spec:
-                        fewshot_store.add(payload.question, spec, source="auto")
-                except Exception:  # noqa: BLE001 — 回收失败不影响问答
-                    pass
+            from ..analysis.request_refusal import request_refusal, region_names
+            refusal=request_refusal(payload.question,identity,region_names(db_path),catalog)
+            if refusal:
+                final={'status':'needs_clarification','content':refusal['answer'],'error_code':refusal['code'],
+                    'retryable':False,'observations':[],'facts':{},'discovery_status':'request_refused'}
+            else:
+                final = run_analysis(
+                    gateway,
+                    registry,
+                    ctx=ctx,
+                    question=payload.question,
+                    history=server_history,
+                    system_prompt=system_prompt,
+                    semantic_model=active_semantic_model,
+                )
             answer = (
                 final.get("display_text")
                 or final.get("content")
                 or ""
             )
             # C05：同一答案的事实/证据/工作包共享同一锚点结果（one run_id）
-            anchor_result = (
-                result_store.get(answer_fact_ids[-1])
-                if answer_fact_ids and answer_fact_ids[-1] in result_store
-                else next(reversed(result_store.values()), None)
-            )
+            from ..analysis.answer_anchor import select_answer_anchor
+            anchor_result = select_answer_anchor(final, result_store, answer_fact_ids,
+                payload.question, server_history, catalog)
+            # Candidate examples must bind the same query as the displayed result.
+            if final.get("status") == "completed" and fewshot_store is not None and anchor_result is not None:
+                try:
+                    spec = _harvest_spec(final, anchor_result.result_id)
+                    if spec:
+                        fewshot_store.add(payload.question, spec, source="auto")
+                except Exception:
+                    pass
             # P7-E fail-loud：任何最终答案为空都必须有稳定错误码 + 可重试，
             # 顶层暴露 error_code/retryable（无论 graph 返回何状态）。
             body_state = final.get("status") or final.get("state") or "completed"
             error_text = _scrub_error(final.get("error"))
             error_code = final.get("error_code")
             retryable = bool(final.get("retryable"))
+            if anchor_result is None and result_store and final.get('status') == 'completed':
+                body_state = 'ungrounded'
+                error_code = 'ANSWER_RESULT_MISMATCH'
+                error_text = '本轮查询结果未匹配所问指标或期间，请明确指标和日期后重试。'
+                retryable = True
+                answer = error_text
+                final = {**final, 'facts': {}, 'discovery_status': 'answer_result_mismatch', 'content': error_text}
             if not answer.strip():
                 error_code = error_code or (
                     "MODEL_EMPTY_ANSWER"
@@ -1102,9 +1165,20 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             # tool_summaries 只保留一个 result_id，其余退居 related_result_id（值保留）。
             answer_result_id = str(getattr(anchor_result, "result_id", "") or "")
             summaries, related_result_ids = _converge_summaries(final, answer_result_id)
-            facts_out = dict(final.get("facts") or {})
+            facts_out = dict(final.get("facts") or {}) if anchor_result is not None else {}
             if answer_result_id:
                 facts_out["result_id"] = answer_result_id
+                facts_out.update(totals=anchor_result.totals, rows=anchor_result.rows,
+                    metric_ids=list(anchor_result.metric_definitions), period_or_as_of=anchor_result.period_or_as_of,
+                    caliber=[c.model_dump() for c in anchor_result.caliber], metric_versions=anchor_result.metric_versions,
+                    limitations=anchor_result.limitations)
+            if "view_technical_meta" not in identity.capabilities:
+                from ..core.conversations import business_snapshot
+                for summary in summaries:
+                    try:
+                        summary["summary"] = json.dumps(business_snapshot(json.loads(summary["summary"])), ensure_ascii=False)
+                    except (ValueError, TypeError):
+                        pass
             body = {
                 "state": body_state,
                 "answer": answer,
@@ -1112,6 +1186,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "error_code": error_code,
                 "retryable": retryable,
                 "answer_result_id": answer_result_id or None,
+                "query_spec": _harvest_spec(final, answer_result_id) if answer_result_id else None,
                 "related_result_ids": related_result_ids,
                 "facts": facts_out,
                 "tool_summaries": summaries,
@@ -1159,25 +1234,26 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 latency_ms=turn_metrics.total_ms,
                 usage=turn_metrics.usage,
             )
-            # 本人历史（/api/threads）：记录失败不影响问答主流程
+            # Store the actual answer and structured evidence atomically, never a fabricated replay.
+            body["history_saved"] = False
+            body["thread_id"] = None
             try:
-                store.record_thread(
-                    thread_id=ctx.trace_id,
-                    user_id=identity.user_id,
+                from ..core.history_access import ThreadAccess
+                body["thread_id"] = request.app.state.conversation_store.append_turn(
+                    identity=identity, thread_id=payload.thread_id, turn_id=ctx.trace_id,
                     workspace="analysis",
-                    title=payload.question.strip()[:24],
                     question=payload.question,
-                    answer=answer,
-                    state=body["state"],
-                    dataset_id=str(
-                        getattr(request.app.state, "dataset_id", "")
-                    ),
-                    # P7-E：失败归因落线程记录（可空、向后兼容；不记敏感内容）
-                    error_code=error_code or None,
-                    retryable=(retryable if error_code else None),
+                    answer=answer, response=body,
+                    access=ThreadAccess(
+                        grant_revision=identity.grant_revision, data_scopes=sorted(identity.data_scopes), dependencies_complete=True),
+                    result_id=answer_result_id or None,
+                    dataset_id=dataset_id,
+                    dependencies=dependencies,
                 )
+                body["history_saved"] = True
             except Exception:
-                pass
+                import logging
+                logging.getLogger("aiyykf.history").warning("analysis history save failed", exc_info=True)
             return JSONResponse(status_code=200, content=body)
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
@@ -1187,6 +1263,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
 
     @router.get("/catalog")
     def catalog(
+        request: Request,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
         x_csrf_token: str | None = Header(default=None),
     ) -> JSONResponse:
@@ -1202,6 +1279,13 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             cat = load_catalog(_default_catalog_path())
         except Exception as exc:  # noqa: BLE001 — 目录缺失如实报错
             return _err("CATALOG_UNAVAILABLE", f"指标目录不可用: {exc}", 503)
+        from ..analysis.capabilities import resolve_capabilities
+        try:
+            database_path = _db_path(request)
+        except RenderError as exc:
+            return _err(exc.code, exc.message, 503)
+        available = {c.metric_id: c.dimensions for c in resolve_capabilities(
+            catalog=cat, database_path=database_path, identity=identity) if c.available}
         return JSONResponse(
             status_code=200,
             content={
@@ -1212,12 +1296,46 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                         "name": m.name,
                         "unit": m.unit,
                         "grain": m.grain,
+                        "supported_dimensions": list(available[m.metric_id]),
                     }
                     for m in cat.metrics.values()
+                    if m.metric_id in available
                 ],
-                "dimensions": sorted(cat.dimensions.keys()),
+                "dimensions": sorted({d for dims in available.values() for d in dims}),
             },
         )
+
+    @router.get("/context")
+    def workspace_context(request: Request, session: str | None = Cookie(default=None, alias=SESSION_COOKIE)):
+        from ..analysis.capabilities import resolve_capabilities
+        from ..analysis.catalog import load_catalog
+        from ..analysis.executor import _open_readonly, _manifest_evidence
+        from contextlib import closing
+        import sqlite3
+        try:
+            identity = _identity(session)
+            if "run_analysis" not in identity.capabilities or not identity.data_scopes:
+                raise AccessDenied("ACCESS_DENIED", "无权查看经营数据")
+            path = _db_path(request)
+            cat = load_catalog(_default_catalog_path())
+            caps = [c for c in resolve_capabilities(catalog=cat, database_path=path, identity=identity) if c.available]
+            if not any(c.metric_id == "M01" for c in caps):
+                return _err("DATASET_UNAVAILABLE", "当前数据尚未就绪，请联系管理员", 503)
+            with closing(_open_readonly(path)) as conn:
+                scopes = sorted(identity.data_scopes)
+                where = "" if {"CN-ALL", "*"} & set(scopes) else " WHERE region_code IN (" + ",".join("?" for _ in scopes) + ")"
+                params = [] if not where else scopes
+                lo, hi = conn.execute("SELECT MIN(business_date),MAX(business_date) FROM dm_cash" + where, params).fetchone()
+                evidence = _manifest_evidence(conn)
+                row = conn.execute("SELECT value FROM dataset_manifest WHERE key='meta'").fetchone()
+                meta = json.loads(row[0]) if row else {}
+            return JSONResponse({"coverage": {"start": lo, "end": hi}, "data_cutoff": evidence.get("data_cutoff"),
+                "last_successful_batch_at": evidence.get("last_successful_batch_at"),
+                "is_demo": bool(meta.get("template_version")), "scope": sorted(identity.data_scopes)})
+        except AccessDenied as exc:
+            return _err(exc.code, exc.message, 401 if exc.code == "UNAUTHORIZED" else 403)
+        except (sqlite3.Error, OSError, ValueError, RenderError):
+            return _err("DATASET_UNAVAILABLE", "当前数据尚未就绪，请联系管理员", 503)
 
     @router.get("/semantic-model")
     def semantic_model_entry(
@@ -1558,7 +1676,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             },
         )
 
-    def _products_for(metric_ids: list[str]) -> list[dict]:
+    def _products_for(metric_ids: list[str], identity) -> list[dict]:
         """查出覆盖这些指标的数据产品契约（供 /query 响应挂载）。
 
         加载失败时返回空列表 —— 数据产品目录不可用不应该让查询挂掉。
@@ -1567,7 +1685,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             registry = _data_product_registry()
         except Exception:  # noqa: BLE001
             return []
-        return [p.summary() for p in registry.for_metrics(metric_ids)]
+        return [_product_card(p, identity) for p in registry.for_metrics(metric_ids)]
 
     def _product_card(product, identity) -> dict:
         """产品卡对外字段：没有技术元数据能力的账号看不到物理落点。
@@ -1967,6 +2085,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
 
     @router.get("/semantic/domains")
     def semantic_domains(
+        request: Request,
         session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
         x_csrf_token: str | None = Header(default=None),
     ) -> JSONResponse:
@@ -1976,7 +2095,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         每个域带归口责任人与审批人，域下列出该域的指标与口径卡摘要。
         """
         try:
-            _identity(session)
+            identity = _identity(session)
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403
             return _err(exc.code, exc.message, status)
@@ -1987,12 +2106,21 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         except Exception as exc:  # noqa: BLE001
             return _err("CATALOG_UNAVAILABLE", f"指标目录不可用: {exc}", 503)
 
+        from ..analysis.capabilities import resolve_capabilities
+        try:
+            database_path = _db_path(request)
+        except RenderError as exc:
+            return _err(exc.code, exc.message, 503)
+        available = {c.metric_id for c in resolve_capabilities(
+            catalog=cat, database_path=database_path, identity=identity) if c.available}
         owners = cat.domain_owners()
         domains = []
         for domain, metric_ids in cat.domains().items():
             gov = owners.get(domain) or {}
             metrics = []
             for mid in metric_ids:
+                if mid not in available:
+                    continue
                 m = cat.get(mid)
                 metrics.append(
                     {
@@ -2022,19 +2150,21 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                                 "fact_table": m.lineage.fact_table,
                                 "serving_table": m.lineage.serving_table,
                             }
-                            if m.lineage
+                            if m.lineage and "view_technical_meta" in identity.capabilities
                             else None
                         ),
                         "upstream_systems": list(m.upstream_systems),
                         "refresh": m.refresh,
                     }
                 )
+            if not metrics:
+                continue
             domains.append(
                 {
                     "domain": domain,
                     "owner": gov.get("owner", ""),
                     "steward": gov.get("steward", ""),
-                    "metric_count": len(metric_ids),
+                    "metric_count": len(metrics),
                     "metrics": metrics,
                 }
             )
@@ -2044,7 +2174,7 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             {
                 "version": cat.version,
                 "domains": domains,
-                "metric_count": len(cat.metrics),
+                "metric_count": len(available),
             },
         )
 
@@ -2095,21 +2225,5 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
         except ComparabilityError as exc:
             # 混合单位/币种、非法期间模式等 —— 显式拒绝（400），不给结论
             return _err(exc.code, exc.message, 400)
-
-    @router.post("/export")
-    def export(
-        request: Request,
-        session: str | None = Cookie(default=None, alias=SESSION_COOKIE),
-        x_csrf_token: str | None = Header(default=None),
-    ) -> JSONResponse:
-        try:
-            identity = _identity(session)
-            if "run_analysis" not in identity.capabilities:
-                raise AccessDenied("ACCESS_DENIED", "无权导出")
-            # re-run last query is client's job; export expects view in body-less GET-like
-            return _err("NOT_IMPLEMENTED", "请通过 /query 获取视图后由前端序列化", 501)
-        except AccessDenied as exc:
-            status = 401 if exc.code == "UNAUTHORIZED" else 403
-            return _err(exc.code, exc.message, status)
 
     return router

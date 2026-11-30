@@ -59,6 +59,10 @@ def _app(tmp_path: Path) -> tuple[TestClient, str]:
     db = build_fixture("toy-lifecycle-v1", tmp_path).database_path
     store = AccountStore(db_path=tmp_path / "var" / "app_state.sqlite")
     store.seed_demo_accounts()
+    # This fixture contains global synthetic events; the test identity is global.
+    conn = store._require_conn()
+    conn.execute("UPDATE accounts SET data_scopes='CN-ALL' WHERE user_id='ops_east'")
+    conn.commit()
     settings = Settings.for_test(tmp_path, dependencies_ready=True)
     app = create_app(settings, account_store=store)
     app.state.business_db_path = db

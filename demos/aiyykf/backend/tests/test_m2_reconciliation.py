@@ -316,7 +316,6 @@ def test_marketing_topic_sections_tags_and_no_roi() -> None:
 
 def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Path:
     from aiyykf.data.generator import GeneratorConfig, generate
-    from aiyykf.data.transform import build_all, caliber_rules_from_catalog
 
     manifest = generate(
         GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
@@ -324,13 +323,7 @@ def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Pa
     )
     db = manifest.database_path
     conn = sqlite3.connect(str(db))
-    for table in (
-        "cash_events", "inventory_events",
-        "ods_cash_events", "ods_inventory_events",
-        "dwd_cash_fact", "dwd_inventory_fact",
-        "dws_cash_daily_dim", "dws_inventory_daily_dim",
-        "ads_cash_metric", "ads_inventory_metric",
-    ):
+    for table in ("cash_events", "inventory_events"):
         conn.execute(f"DELETE FROM {table}")
     rows = []
     for eid, amount, occurred, channel in payments:
@@ -343,8 +336,6 @@ def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Pa
         " VALUES (?,?,?,?,?,?,?,?,?,?)",
         rows,
     )
-    conn.commit()
-    build_all(conn, caliber_rules_from_catalog())
     conn.commit()
     conn.close()
     return db

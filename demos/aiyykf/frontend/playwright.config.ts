@@ -8,7 +8,7 @@ export default defineConfig({
   // 后端为单活动任务设计（JobStore one-active）且 sqlite 共享，串行执行避免互扰
   workers: 1,
   use: {
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: process.env.AIYYKF_E2E_BASE_URL || "http://127.0.0.1:5173",
     locale: "zh-CN",
     viewport: { width: 1440, height: 900 },
   },

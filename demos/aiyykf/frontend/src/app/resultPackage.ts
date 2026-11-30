@@ -168,8 +168,7 @@ export type ResultBlock =
       data_cutoff_display: string;
       last_successful_batch_at: string | null;
       batch_display: string;
-    }
-  | { kind: "notice"; run_id: string; code: string; text: string };
+    };
 
 /** 未知值显示 —（缺失/未加工 ≠ 0）。 */
 export const UNDEFINED_DISPLAY = "—";
@@ -293,7 +292,7 @@ export function buildResultBlocks(result: ResultInput): ResultBlock[] {
     }
   }
 
-  // —— 差值块：跨版本不出裸差值；未知差值显示 — ——
+  // —— 差值块：跨版本不出裸差值（防御性契约，单版化后不触发）；未知差值显示 — ——
   const change = result.change || null;
   if (change) {
     const b = change.base_cents ?? null;
@@ -313,14 +312,6 @@ export function buildResultBlocks(result: ResultInput): ResultBlock[] {
           (change.current_version || "?") + "），不出裸差值"
         : undefined,
     });
-    if (cross) {
-      blocks.push({
-        kind: "notice",
-        run_id: run,
-        code: "cross_version",
-        text: "两期口径版本不同，差值无意义：不显示差值，也不以 0 代替。",
-      });
-    }
   }
 
   // —— 证据块：水位未知显示 —，绝不以查询时刻冒充 ——

@@ -39,7 +39,6 @@ import yaml
 from ..data.dm_views import (
     DM_CASH_VIEWS,
     DM_INVENTORY_VIEWS,
-    DM_RECORD_VIEWS,
     view_for_metric,
 )
 
@@ -56,7 +55,7 @@ __all__ = [
 
 # D0 Task 5：ChatBI 的唯一合法数据对象 = 已发布 DM 视图。
 CHATBI_DM_VIEWS: frozenset[str] = frozenset(
-    (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS, *DM_RECORD_VIEWS)
+    (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS)
 )
 
 
@@ -287,7 +286,7 @@ def load_data_products(
                 if view not in CHATBI_DM_VIEWS:
                     violations.append(ContractViolation(pid, "DM 服务视图", view))
             # 「卡上写了视图」还不够：每个指标必须落在服务它的那张视图里。
-            # M02 挂 dm_payment_daily 会被全部门禁放行，但数字是错的 —— 这就是伪装。
+            # M02 挂 dm_cash 会被全部门禁放行，但数字是错的 —— 这就是伪装。
             for metric_id in product.metrics:
                 needed = view_for_metric(metric_id)
                 if needed and needed not in product.serving_views:

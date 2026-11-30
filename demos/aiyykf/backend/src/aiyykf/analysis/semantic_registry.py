@@ -26,7 +26,7 @@ import yaml
 from ..core.assets import resolve_asset_dir
 from ..core.data_products import CHATBI_DM_VIEWS, DataProductRegistry, load_data_products
 from ..data.dm_views import _VIEW_COLUMNS, published_view_fingerprints, view_for_metric
-from .catalog import MetricCatalog, load_catalog
+from .catalog import MetricCatalog, load_catalog, render_aggregation, render_excludes
 
 __all__ = [
     "SUPPORTED_OPERATORS",
@@ -96,6 +96,10 @@ class MetricBinding:
     entity_key: str | None = None
     # 全口径版本链（M02/M03 有两版）
     caliber_chain: tuple[tuple[str, str, str | None, str], ...] = ()
+    # 计划 25 R2：查询时聚合表达式（注册时从指标目录 computation 渲染）。
+    agg_sql: str = ""
+    # 计划 25 R2：结构化排除的 WHERE 片段（注册时从目录 excludes_rules 渲染）。
+    excludes_where: str = ""
 
 
 @dataclass(frozen=True)
@@ -134,6 +138,24 @@ def semantic_model_path(name: str = "semantic-model-v1.yaml") -> Path:
 
 def _fail(code: str, message: str) -> None:
     raise SemanticRegistryError(code, message)
+
+
+def _render_agg_sql(catalog: MetricCatalog, metric_id: str) -> str:
+    """计划 25 R2：从指标目录 computation 渲染查询时聚合表达式。
+
+    派生指标（无 computation）返回空串 —— 它们在程序侧合成。
+    """
+    metric = catalog.metrics.get(metric_id)
+    comp = metric.computation if metric else None
+    if comp is None or comp.kind == "snapshot_balance":
+        return ""
+    return render_aggregation(comp)
+
+
+def _render_excludes_where(catalog: MetricCatalog, metric_id: str) -> str:
+    """计划 25 R2：从目录 excludes_rules 渲染结构化排除 WHERE 片段。"""
+    metric = catalog.metrics.get(metric_id)
+    return render_excludes(metric.excludes_rules if metric else None)
 
 
 def _project_authority(
@@ -343,6 +365,8 @@ def load_semantic_model(
             bases=bases,
             entity_key=entity_key,
             caliber_chain=authority["caliber_chain"],
+            agg_sql=_render_agg_sql(catalog, metric_id),
+            excludes_where=_render_excludes_where(catalog, metric_id),
         )
 
     # 派生绑定的 bases 必须都在本模型里注册（分别聚合后才相减）

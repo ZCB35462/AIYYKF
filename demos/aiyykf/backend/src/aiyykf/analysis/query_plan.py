@@ -15,7 +15,7 @@
 * 算子白名单：sum / derived_subtract（去重、比率、库存时点余额
   一律拒绝 —— 不支持的组合不猜）；
 * 编译产物逐条过 D0 DM AST 白名单（guard_chatbi_compiled），
-  只落在 dm_payment_daily / dm_refund_daily；
+  只落在 dm_cash / dm_refund_daily；
 * 权限范围强制进 SQL（region_code IN ...），不靠调用方自觉。
 """
 
@@ -45,7 +45,7 @@ __all__ = [
 ]
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_DM_VIEWS = ("dm_payment_daily", "dm_refund_daily")
+_DM_VIEWS = ("dm_cash", "dm_inventory")
 
 
 class PlanError(ValueError):
@@ -67,6 +67,12 @@ class ViewQuery:
     dimensions: tuple[tuple[str, str], ...]  # (维度名, 列名)
     filters: tuple[tuple[str, str], ...]  # (列名, 等值参数值)
     period: tuple[str, str]  # (start, end) 左闭右开
+    # 计划 25 R2：查询时聚合表达式（来自指标目录 computation，注册时渲染）。
+    agg_sql: str = ""
+    # 计划 25 R3：当前口径版本（随行返回）。
+    caliber_version: str = ""
+    # 计划 25 R2：结构化排除 WHERE 片段（空串 = 不排除）。
+    excludes_where: str = ""
 
 
 @dataclass(frozen=True)
@@ -106,7 +112,7 @@ def _model_hash(model: Any) -> str:
         "id": model.id,
         "revision": model.revision,
         "bindings": sorted(
-            (mid, b.operator, b.source_view, b.source_column, b.caliber_version)
+            (mid, b.operator, b.source_view, b.source_column, b.caliber_version, b.agg_sql)
             for mid, b in model.metric_bindings.items()
         ),
         "dimensions": sorted((d.name, d.column) for d in model.dimensions.values()),
@@ -270,6 +276,10 @@ def build_plan(
             raise PlanError(
                 "UNSUPPORTED_COMBINATION", f"{mid} 缺少可聚合的安全来源绑定"
             )
+        if not binding.agg_sql:
+            raise PlanError(
+                "UNSUPPORTED_COMBINATION", f"{mid} 缺少查询时聚合定义（目录 computation）"
+            )
         if binding.source_view not in _DM_VIEWS:
             raise PlanError(
                 "NON_DM_SOURCE", f"{mid} 的来源不是已发布 DM 视图 —— 拒绝"
@@ -282,6 +292,9 @@ def build_plan(
                 dimensions=tuple(dim_columns),
                 filters=filter_items,
                 period=(start.isoformat(), end.isoformat()),
+                agg_sql=binding.agg_sql,
+                caliber_version=binding.caliber_version,
+                excludes_where=binding.excludes_where,
             )
         )
 
@@ -317,17 +330,17 @@ def compile_plan(plan: ControlledPlan) -> tuple[CompiledQuery, ...]:
     out: list[CompiledQuery] = []
     for vq in plan.view_queries:
         _ident(vq.view)
-        _ident(vq.source_column)
         selects = [f"{_ident(col)} AS {_ident(name)}" for name, col in vq.dimensions]
-        selects.append("caliber_version")
-        selects.append(f"SUM({_ident(vq.source_column)}) AS value")
+        selects.append(":cv AS caliber_version")
+        selects.append(f"{vq.agg_sql} AS value")
         where = [
-            "metric_id = :metric",
             "business_date >= :period_start",
             "business_date < :period_end",
         ]
+        if vq.excludes_where:
+            where.append(f"({vq.excludes_where})")
         params: dict[str, Any] = {
-            "metric": vq.metric_id,
+            "cv": vq.caliber_version,
             "period_start": vq.period[0],
             "period_end": vq.period[1],
         }
@@ -342,10 +355,12 @@ def compile_plan(plan: ControlledPlan) -> tuple[CompiledQuery, ...]:
                 names.append(f":perm{i}")
                 params[f"perm{i}"] = scope
             where.append("region_code IN (" + ", ".join(names) + ")")
-        group = [col for _name, col in vq.dimensions] + ["caliber_version"]
+        group = [col for _name, col in vq.dimensions]
+        # 无维度 = 全量聚合一行；GROUP BY 空列表是 SQL 语法错误（与 compiler 一致）。
+        group_sql = f" GROUP BY {', '.join(group)}" if group else ""
         sql = (
             f"SELECT {', '.join(selects)} FROM {_ident(vq.view)} "
-            f"WHERE {' AND '.join(where)} GROUP BY {', '.join(group)}"
+            f"WHERE {' AND '.join(where)}{group_sql}"
         )
         out.append(
             CompiledQuery(

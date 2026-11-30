@@ -408,6 +408,10 @@ def diagnose_retrieval(
 
 
 
+def _vector_key(chunk: Chunk) -> str:
+    return f"{chunk.version_id}#{chunk.ordinal}" if chunk.version_id else chunk.chunk_id
+
+
 def _dense_ranked(
     query: str,
     pool: Sequence[Chunk],
@@ -416,12 +420,22 @@ def _dense_ranked(
     vector_store: QdrantVectorStore | None = None,
 ) -> list[tuple[str, float]]:
     if vector_store is not None and vector_store.available():
+        if getattr(vector_store, 'read_only', False):
+            if getattr(vector_store,'embedding_profile',provider.profile_id)!=provider.profile_id:
+                return _dense_ranked(query,pool,provider,vector_store=None)
+            keys = {(_vector_key(c) if getattr(vector_store, 'versioned_keys', False) else c.chunk_id): c.chunk_id for c in pool}
+            allowed = list(keys)
+            qvec = provider.embed([query])[0]
+            raw = vector_store.search(qvec, k=len(pool), allowed_ids=allowed)
+            allowed_set = set(allowed)
+            return [(keys[cid],float(score)) for cid,score,_meta in raw if cid in allowed_set]
         # H5：全量替换语义收敛到 rebuild_vector_index（清旧包残留点），
         # _dense_ranked 复用它 —— 索引与当前池一致后本地排序。
         rebuild_vector_index(pool, provider, vector_store)
         qvec = provider.embed([query])[0]
         raw = vector_store.search(qvec, k=len(pool))
-        return [(cid, float(score)) for cid, score, _meta in raw]
+        keys = {_vector_key(c): c.chunk_id for c in pool}
+        return [(keys[cid], float(score)) for cid, score, _meta in raw if cid in keys]
     vectors = provider.embed([c.text for c in pool])
     qvec = provider.embed([query])[0]
     scored = [
@@ -498,13 +512,14 @@ def rebuild_vector_index(
         dim = len(provider.embed([""])[0])
     vector_store.ensure_collection(dim=dim)
     points = [
-        (c.chunk_id, vec, {"doc_id": c.doc_id})
+        (_vector_key(c), vec, {"doc_id": c.doc_id, "version_id": c.version_id, "chunk_id": c.chunk_id})
         for c, vec in zip(chunks, vectors)
     ]
     if hasattr(vector_store, "replace_all"):
         vector_store.replace_all(points)
     else:  # 兼容只支持 upsert 的旧 store：先删已知旧点再写
         vector_store.upsert(points)
+    vector_store.versioned_keys = True
     count = vector_store.count()
     return {"chunks": len(points), "points": int(count) if count is not None else len(points)}
 
@@ -677,12 +692,18 @@ def startup_index_self_heal(app: Any, runtime: Any) -> dict[str, Any] | None:
     import os
 
     log = logging.getLogger("aiyykf.knowledge.index")
+    from .publication_index import snapshot_marker, published_vector_store
+    marker = snapshot_marker(app)
+    if getattr(app.state, 'knowledge_local_only', False) or (marker and marker['mode']=='local'):
+        return {'rebuilt': False, 'reason': 'explicit_local_search'}
     try:
         from ..core.runtime_config import resolve_embedding_settings
         from .embeddings import get_embedding_provider
 
         provider = get_embedding_provider(settings=resolve_embedding_settings(runtime))
         vector_store = getattr(app.state, "vector_store", None)
+        if marker:
+            vector_store = published_vector_store(app)
         if vector_store is None:
             from .vector import QdrantVectorStore
 

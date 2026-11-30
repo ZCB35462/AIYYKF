@@ -6,9 +6,9 @@
 # data-products-v1.yaml 投影（单一真源）；本文件不复制口径、不写自由公式，
 # 也不执行任何 YAML 公式 —— 声明 formula/未知键会被注册表直接拒绝。
 #
-# 只登记 D0 两张现金 DM 已能安全查询的指标：
-#   M01 支付成功金额 -> dm_payment_daily（退款不混入）
-#   M02 成功退款金额 -> dm_refund_daily（从自己的来源独立聚合）
+# 只登记现金 DM 已能安全查询的指标（计划 25：行级视图 + 查询时聚合）：
+#   M01 支付成功金额 -> dm_cash（退款不混入）
+#   M02 成功退款金额 -> dm_cash（从自己的来源独立聚合）
 #   M03 期间净收款   = M01 − M02，derived_subtract 在分别聚合后相减，
 #                      DM 不伪造第三份事实
 # M05 等去重人数指标在现金 DM 上缺稳定实体键，不注册 ——
@@ -19,8 +19,7 @@ revision: 1
 subject: 现金域（支付/退款）双 DM 语义模型
 
 view_refs:
-  - dm_payment_daily
-  - dm_refund_daily
+  - dm_cash
 
 # 公共维度：日期/地区/渠道（列名以 DM 视图契约为准）
 dimensions:
@@ -36,14 +35,14 @@ terms:
 
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date, region, channel]
 
   - metric_id: M02
-    source_view: dm_refund_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date, region, channel]
 

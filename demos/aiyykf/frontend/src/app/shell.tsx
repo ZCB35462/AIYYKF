@@ -1,6 +1,6 @@
 // App shells matching ui-concepts v2: slim top header (AIYYKF +
 // 经营与知识助手 + role avatar), business nav rail (两工作台 +
-// 三个个人入口) and admin nav rail (六入口 + 返回业务工作台).
+// 三个个人入口) and admin nav rail (四项任务 + 返回业务工作台).
 // 计划 T14：菜单由 capabilities 构造，导航用真实路由；服务器负责实际授权。
 
 import React from "react";
@@ -8,6 +8,7 @@ import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "./auth";
 import { canAccess } from "./access";
 import { roleLabel } from "./roles";
+import { defaultWorkspace } from "./navigation";
 
 // Minimal 18px stroke icon set (mockup-style outline icons).
 function Icon({ name }: { name: string }) {
@@ -88,10 +89,8 @@ export function Topbar({ role }: { role: string }) {
 }
 
 const BUSINESS_NAV: { to: string; label: string; icon: string }[] = [
-  // P5-A：企业助手置首（统一提问入口）
-  { to: "/assistant", label: "企业助手", icon: "chat" },
   { to: "/analysis", label: "经营分析", icon: "chart" },
-  { to: "/knowledge", label: "制度办理", icon: "doc" },
+  { to: "/knowledge", label: "制度问答", icon: "doc" },
 ];
 
 const PERSONAL_NAV: { to: string; label: string; icon: string }[] = [
@@ -162,12 +161,10 @@ export function BusinessShell({
 }
 
 const ADMIN_NAV: { to: string; label: string; icon: string }[] = [
-  { to: "/admin/agents", label: "Agent配置", icon: "gear" },
-  { to: "/admin/datasets", label: "数据与场景", icon: "chart" },
-  { to: "/admin/assets", label: "资料与口径", icon: "doc" },
-  { to: "/admin/feedback", label: "反馈与纠错", icon: "chat" },
-  { to: "/admin/releases", label: "评测与发布", icon: "clock" },
-  { to: "/admin/runtime", label: "运行与权限", icon: "search" },
+  { to: "/admin/data", label: "数据与指标", icon: "chart" },
+  { to: "/admin/documents", label: "制度资料", icon: "doc" },
+  { to: "/admin/feedback", label: "问题反馈", icon: "chat" },
+  { to: "/admin/settings", label: "系统设置", icon: "gear" },
 ];
 
 export function AdminShell({
@@ -178,7 +175,7 @@ export function AdminShell({
   const { me, logout } = useAuth();
   const navigate = useNavigate();
   return (
-    <div>
+    <div className="admin-shell">
       <Topbar role={roleLabel(me)} />
       <div className="app-frame">
         <aside className="sidenav">
@@ -199,7 +196,7 @@ export function AdminShell({
             <button
               type="button"
               className="nav-item"
-              onClick={() => navigate("/analysis")}
+              onClick={() => navigate(defaultWorkspace(me))}
             >
               <Icon name="back" />
               返回业务工作台

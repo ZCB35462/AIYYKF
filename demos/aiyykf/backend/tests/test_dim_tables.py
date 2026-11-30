@@ -104,7 +104,7 @@ def test_group_by_channel_returns_chinese(retail_db: Path) -> None:
 
 
 def test_group_by_dims_all_chinese(retail_db: Path) -> None:
-    for dim in ("region", "branch", "store", "sku"):
+    for dim in ("region", "branch"):
         result = query_metrics(
             {"metric_ids": ["M01"], "period": FEB, "group_by": [dim], "filters": []},
             _ctx(),
@@ -125,6 +125,10 @@ def test_group_by_dims_all_chinese(retail_db: Path) -> None:
     )
     branches = {str(row["branch"]) for row in branch_result.rows}
     assert "上海分公司" in branches and "成都分公司" in branches
+    from aiyykf.analysis.query_spec import UnsupportedDimension
+    with pytest.raises(UnsupportedDimension):
+        query_metrics({"metric_ids": ["M01"], "period": FEB, "group_by": ["store"]},
+                      _ctx(), database_path=retail_db, dataset_id="retail")
 
 
 def test_filter_accepts_chinese_and_code(retail_db: Path) -> None:

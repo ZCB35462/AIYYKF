@@ -1,657 +1,223 @@
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Badge, type BadgeTone } from "../../app/Badge";
+import { ArrowUp, BookOpen, ChevronRight, Copy, History, LoaderCircle, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import { api, ApiError } from "../../app/api";
 import { useAuth } from "../../app/auth";
 import { MarkdownText } from "../../app/MarkdownText";
-import { EvidenceDrawer, type EvidenceSource } from "../../app/EvidenceDrawer";
-import { VersionContextCard } from "./VersionContextCard";
-import { KnowledgeFeedbackPanel } from "./KnowledgeFeedbackPanel";
-import { readPrefill } from "../analysis/policyLink";
-import type { VersionContext } from "./versionContextView";
+import type { ThreadItem } from "../analysis/workbenchModel";
+import { answerPresentation, answerState, CATEGORY_NAMES, copyChecklist, guidanceCitation, locateSection, visibleDocuments,
+  type Citation, type DocumentCard, type FullDocument, type GuidanceItem, type KnowledgeAnswer } from "./knowledgeWorkbenchModel";
+import "../analysis/workbench.css";
+import "./knowledgeWorkbench.css";
 
-const API = "";
-
-type Citation = {
-  doc_id: string;
-  title: string;
-  version?: string;
-  snippet: string;
-  chunk_id?: string;
-  // T35: 过渡安排（之前后端解析了但从不返回）
-  effective_range?: string;
-  transition_rule?: string;
-  // T55: 标题路径 —— 让读者一眼看出「引的是哪一章哪一条」
-  heading_path?: string[];
-};
-
-type Retrieved = {
-  doc_id: string;
-  chunk_id?: string;
-  score?: number;
-  score_kind?: string;
-  profile_id?: string;
-  snippet: string;
-};
-
-type AskBody = {
-  answer: string;
-  citations: Citation[];
-  retrieved: Retrieved[];
-  mode: string;
-  contains_sql?: boolean;
-  version_context?: VersionContext;
-  // T55: 拒答要分「压根没检索到」和「检索到了但相关性不足」
-  refusal_reason?: string;
-  refusal_detail?: Record<string, unknown>;
-};
-
-type ProcedureItem = {
-  text: string;
-  citation: number;
-  doc_id: string;
-  chunk_id: string;
-};
-
-type ProcedureBody = {
-  mode: string;
-  steps: ProcedureItem[];
-  materials: ProcedureItem[];
-  citations: Citation[];
-  retrieved: Retrieved[];
-  answer: string;
-  used_stub_model: boolean;
-  note?: string;
-  contains_sql?: boolean;
-};
-
-function procedureModeTone(mode: string): BadgeTone {
-  if (mode === "structured") return "hit";
-  if (mode === "stub" || mode === "no_answer") return "warn";
-  return "neutral";
-}
-
-function procedureModeLabel(mode: string): string {
-  switch (mode) {
-    case "structured":
-      return "办理方案就绪";
-    case "stub":
-      return "stub 模式（未接真实密钥）";
-    case "fallback_text":
-      return "模型输出不可解析 · 已回退摘录回答";
-    case "no_procedure":
-      return "未在制度片段中找到步骤/材料";
-    case "no_retrieval":
-      return "未检索到相关制度";
-    case "no_answer":
-      return "未检索到相关制度（相关性不足，已拒答）";
-    default:
-      return mode;
-  }
-}
-
-function buildDraft(
-  question: string,
-  steps: ProcedureItem[],
-  materials: ProcedureItem[]
-): string {
-  const lines = [`# 办理草稿（模板拼装，非正式文书）`, ``, `事项：${question}`, ``];
-  if (steps.length) {
-    lines.push("## 办理步骤");
-    steps.forEach((s, i) => lines.push(`${i + 1}. ${s.text}（依据：${s.doc_id}）`));
-    lines.push("");
-  }
-  if (materials.length) {
-    lines.push("## 所需材料");
-    materials.forEach((m) => lines.push(`- [ ] ${m.text}（依据：${m.doc_id}）`));
-    lines.push("");
-  }
-  lines.push("> 以上内容摘自制度原文并经引用校验，正式办理请以现行制度文本与人事口径为准。");
-  return lines.join("\n");
-}
-
-// M2 O03：检索/打包/生成 分段诊断 —— 三段独立计数，不做单一总分
-export type KnowledgeStages = {
-  retrieved: number;
-  cited: number;
-  unreferenced: number;
-  note: string;
-};
-
-export function buildKnowledgeStages(
-  retrieved: readonly { doc_id?: string; chunk_id?: string }[],
-  citations: readonly { doc_id?: string; chunk_id?: string }[]
-): KnowledgeStages {
-  const cited = new Set(
-    (citations || []).map((c) => String(c.doc_id || "") + "|" + String(c.chunk_id || ""))
-  );
-  const unreferenced = (retrieved || []).filter(
-    (r) => !cited.has(String(r.doc_id || "") + "|" + String(r.chunk_id || ""))
-  ).length;
-  return {
-    retrieved: (retrieved || []).length,
-    cited: (citations || []).length,
-    unreferenced,
-    note: "分段计数（检索/引用/未引用材料），不做单一总分",
-  };
-}
+interface ConsultationMessage { message_id: string; role: string; content: string; result?: KnowledgeAnswer | null; legacy?: boolean }
 
 export function KnowledgePage() {
-  const { me, loginDemo } = useAuth();
-  const csrf = me?.csrf_token || "";
-  const user = me?.user_id || "";
-  const [question, setQuestion] = useState("请病假连续两天需要什么材料？");
-  // T37 跨模块联动：从经营分析页带过来的预填问题
-  const [searchParams] = useSearchParams();
-  const prefill = readPrefill(searchParams.toString());
-  const [prefilledFrom, setPrefilledFrom] = useState(false);
-  React.useEffect(() => {
-    if (!prefill.prefilled) return;
-    setQuestion(prefill.question);
-    setPrefilledFrom(true);
-  }, [prefill.question, prefill.prefilled]);
-  const [answer, setAnswer] = useState<AskBody | null>(null);
-  const [procedure, setProcedure] = useState<ProcedureBody | null>(null);
-  const [askMode, setAskMode] = useState<"qa" | "procedure">("qa");
+  const { me } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const [question, setQuestion] = useState(params.get("prefill") === "1" ? params.get("q") || "" : "");
+  const [threads, setThreads] = useState<ThreadItem[]>([]);
+  const [messages, setMessages] = useState<ConsultationMessage[]>([]);
+  const [threadId, setThreadId] = useState<string | null>(null);
+  const [answer, setAnswer] = useState<KnowledgeAnswer | null>(null);
+  const [lastQuestion, setLastQuestion] = useState("");
+  const [documents, setDocuments] = useState<DocumentCard[]>([]);
+  const [libraryDate, setLibraryDate] = useState("");
+  const [asOf, setAsOf] = useState("");
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const [department, setDepartment] = useState("");
+  const [tab, setTab] = useState<"history" | "library">("history");
+  const [railOpen, setRailOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [libraryLoading, setLibraryLoading] = useState(true);
+  const [libraryError, setLibraryError] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [checkedMats, setCheckedMats] = useState<Record<number, boolean>>({});
-  const [draft, setDraft] = useState("");
-  const [copied, setCopied] = useState(false);
-  const citeRefs = useRef<Record<number, HTMLLIElement | null>>({});
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [notice, setNotice] = useState(params.get("prefill") === "1" ? "问题已从经营分析带入，请核对后提问。" : "");
+  const [fullDocument, setFullDocument] = useState<FullDocument | null>(null);
+  const [documentError, setDocumentError] = useState("");
+  const [documentLoading, setDocumentLoading] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [checked, setChecked] = useState<Record<string, boolean>>({});
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [feedbackBusy, setFeedbackBusy] = useState(false);
+  const sequence = useRef(0);
+  const documentSequence = useRef(0);
+  const threadRef = useRef<string | null>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const canRead = !!me?.doc_scopes.length;
+  const csrf = me?.csrf_token || "";
 
-  const onLogin = useCallback(async () => {
-    setError("");
-    try {
-      await loginDemo();
-    } catch (e) {
-      setError(String(e));
-    }
-  }, [loginDemo]);
-
-  const jumpToCitation = useCallback((citation: number) => {
-    const el = citeRefs.current[citation - 1];
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.classList.remove("cite-flash");
-      // restart the flash animation
-      void el.offsetWidth;
-      el.classList.add("cite-flash");
-    }
+  const refreshHistory = useCallback(async () => {
+    const data = await api<{ threads: ThreadItem[] }>("/api/threads");
+    setThreads(data.threads.filter(t => t.workspace === "knowledge"));
   }, []);
 
-  const onAsk = useCallback(async () => {
-    if (!csrf) {
-      setError("请先登录");
-      return;
-    }
-    setLoading(true);
-    setError("");
-    setAnswer(null);
-    setProcedure(null);
-    setCheckedMats({});
-    setDraft("");
-    setCopied(false);
+  useEffect(() => {
+    if (!canRead) { setLibraryLoading(false); return; }
+    let ignore = false;
+    setLibraryLoading(true); setLibraryError("");
+    const search = asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
+    void api<{ documents: DocumentCard[]; resolved_as_of: string }>(`/api/knowledge/library${search}`)
+      .then(data => { if (!ignore) { setDocuments(data.documents); setLibraryDate(data.resolved_as_of); } })
+      .catch(e => { if (!ignore) { setDocuments([]); setLibraryError(e.message); } })
+      .finally(() => { if (!ignore) setLibraryLoading(false); });
+    return () => { ignore = true; };
+  }, [asOf, canRead]);
+  useEffect(() => {
+    let ignore = false;
+    void refreshHistory().catch(e => { if (!ignore) setNotice(e.message); });
+    return () => { ignore = true; sequence.current++; documentSequence.current++; };
+  }, [refreshHistory]);
+
+  const openThread = useCallback(async (id: string) => {
+    const request = ++sequence.current;
+    setBusy(true); setError(""); setNotice(""); setAnswer(null); setMessages([]); setRailOpen(false); setChecked({});
     try {
-      const path = askMode === "qa" ? "/api/knowledge/ask" : "/api/knowledge/procedure";
-      const r = await fetch(`${API}${path}`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-CSRF-Token": csrf,
-        },
-        credentials: "include",
-        body: JSON.stringify({ question }),
-      });
-      const body = await r.json();
-      if (!r.ok) {
-        throw new Error(body?.error?.message || "提问失败");
-      }
-      if (askMode === "qa") {
-        setAnswer(body as AskBody);
-      } else {
-        setProcedure(body as ProcedureBody);
-      }
+      const data = await api<{ messages: ConsultationMessage[] }>(`/api/threads/${encodeURIComponent(id)}/messages`);
+      if (request !== sequence.current) return;
+      const latest = [...data.messages].reverse().find(m => m.role === "assistant");
+      const user = [...data.messages].reverse().find(m => m.role === "user");
+      setMessages(data.messages); setLastQuestion(user?.content || "");
+      setAnswer(latest?.result || (latest ? { answer: latest.content, mode: "answered", citations: [] } : null));
+      setAsOf(latest?.result?.as_of || ""); setThreadId(id); threadRef.current = id;
+      setParams({ thread: id }, { replace: true });
+      if (latest?.legacy) setNotice("此咨询只保留历史文字；核对制度依据请重新提问。");
     } catch (e) {
-      setError(String(e));
-    } finally {
-      setLoading(false);
-    }
-  }, [csrf, question, askMode]);
+      if (request !== sequence.current) return;
+      setError(e instanceof Error ? e.message : "咨询无法恢复，请重新提问");
+      setThreadId(null); threadRef.current = null; setParams({}, { replace: true });
+    } finally { if (request === sequence.current) setBusy(false); }
+  }, [setParams]);
+  useEffect(() => {
+    const id = params.get("thread");
+    if (id && canRead && id !== threadRef.current) void openThread(id);
+  }, [params, openThread, canRead]);
 
-  const copyDraft = useCallback(async () => {
+  function newConsultation() {
+    sequence.current++; documentSequence.current++; dialog.current?.close(); setBusy(false); setAnswer(null);
+    setMessages([]); setThreadId(null); threadRef.current = null; setQuestion(""); setLastQuestion(""); setChecked({});
+    setError(""); setNotice(""); setRailOpen(false); setFeedbackOpen(false); setParams({}, { replace: true }); input.current?.focus();
+  }
+
+  async function ask(value = question) {
+    const text = value.trim();
+    if (!text || busy) return;
+    const request = ++sequence.current;
+    setBusy(true); setError(""); setNotice(""); setFeedbackOpen(false);
     try {
-      await navigator.clipboard.writeText(draft);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }, [draft]);
+      const data = await api<KnowledgeAnswer>("/api/knowledge/ask", { method: "POST", csrf,
+        body: { question: text, ...(threadId ? { thread_id: threadId } : {}), ...(asOf ? { as_of: asOf } : {}) } });
+      if (request !== sequence.current) return;
+      setAnswer(data); setLastQuestion(text); setQuestion(""); setChecked({});
+      setMessages(old => [...old, { message_id: `u-${request}`, role: "user", content: text },
+        { message_id: `a-${request}`, role: "assistant", content: data.answer, result: data }]);
+      if (data.history_saved && data.thread_id) {
+        setThreadId(data.thread_id); threadRef.current = data.thread_id; setParams({ thread: data.thread_id }, { replace: true });
+      } else setNotice("本次回答未保存；后续提问将使用最近一次已保存的咨询上下文。");
+      void refreshHistory().catch(e => setNotice(e.message));
+    } catch (e) {
+      if (request !== sequence.current) return;
+      setError((e instanceof Error ? e.message : "提问失败") + (answer ? "。本轮未更新，仍显示上次回答。" : ""));
+      if (e instanceof ApiError && (e.status === 403 || e.status === 409)) {
+        setAnswer(null); setMessages([]); setThreadId(null); threadRef.current = null; setParams({}, { replace: true });
+      }
+    } finally { if (request === sequence.current) setBusy(false); }
+  }
 
-  const citations =
-    (askMode === "qa" ? answer?.citations : procedure?.citations) || [];
-  const retrievedList =
-    (askMode === "qa" ? answer?.retrieved : procedure?.retrieved) || [];
-  const matTotal = procedure?.materials.length || 0;
-  const matDone = Object.values(checkedMats).filter(Boolean).length;
+  async function showDocument(doc: DocumentCard | Citation, citation?: Citation) {
+    const request = ++documentSequence.current;
+    setFullDocument(null); setDocumentError(""); setHighlight(null); setDocumentLoading(true);
+    if (!dialog.current?.open) dialog.current?.showModal();
+    const versionId = doc.version_id || `${doc.doc_id}@${doc.version}`;
+    const when = citation ? answer?.as_of || answer?.version_context?.resolved_as_of || libraryDate : libraryDate;
+    const search = new URLSearchParams();
+    if (when) search.set("as_of", when);
+    if (doc.content_hash) search.set("content_hash", doc.content_hash);
+    try {
+      const data = await api<FullDocument>(`/api/knowledge/library/${encodeURIComponent(versionId)}?${search}`);
+      if (request !== documentSequence.current) return;
+      setFullDocument(data); setHighlight(locateSection(data.sections, citation));
+    } catch (e) { if (request === documentSequence.current) setDocumentError((e as Error).message); }
+    finally { if (request === documentSequence.current) setDocumentLoading(false); }
+  }
+  useEffect(() => {
+    if (highlight && fullDocument) requestAnimationFrame(() => {
+      const target = dialog.current?.querySelector<HTMLElement>(`[data-section="${highlight}"]`);
+      target?.scrollIntoView({ block: "center" }); target?.focus({ preventScroll: true });
+    });
+  }, [highlight, fullDocument]);
 
-  return (
-    <div>
-      <div className="page-head">
-        <h2 style={{ margin: 0, fontSize: 20 }}>制度办理</h2>
-        <p className="muted" style={{ margin: "4px 0 16px" }}>
-          基于已审校制度语料的检索问答；回答仅摘录制度原文并给出引用，不构成法律意见。
-        </p>
+  async function copyMaterials() {
+    if (!answer) return;
+    try { await navigator.clipboard.writeText(copyChecklist(answer)); setNotice("清单已复制"); }
+    catch { setNotice("复制未成功，请重试或从回答中选择内容。 "); }
+  }
+  async function report() {
+    if (!answer?.result_id || !feedback.trim()) return;
+    setFeedbackBusy(true);
+    try { await api("/api/feedback", { method: "POST", csrf, body: { result_id: answer.result_id, target: "knowledge", comment: feedback.trim() } }); setFeedbackOpen(false); setFeedback(""); setNotice("问题已提交"); }
+    catch (e) { setNotice((e as Error).message); } finally { setFeedbackBusy(false); }
+  }
+
+  if (!canRead) return <section className="state-empty"><h2>暂无制度阅读权限</h2><p>请联系管理员确认可读范围。</p></section>;
+  const filtered = visibleDocuments(documents, query, category, department);
+  const categories = [...new Set(documents.map(d => d.category).filter(Boolean))];
+  const departments = [...new Set(documents.map(d => d.owner_dept).filter(Boolean))];
+  const supported = (items: GuidanceItem[] = []) => items.filter(item => guidanceCitation(item, answer?.citations || []));
+  const steps = supported(answer?.guidance?.steps);
+  const materials = supported(answer?.guidance?.materials);
+  const turnQuestions = messages.filter(m => m.role === "user");
+  const usedDate = answer?.as_of || answer?.version_context?.resolved_as_of;
+  const presentation = answer ? answerPresentation(answer) : null;
+
+  const itemSource = (item: GuidanceItem) => {
+    const citation = guidanceCitation(item, answer?.citations || []);
+    return citation && <button type="button" className="knowledge-inline-cite" onClick={() => void showDocument(citation, citation)} title={citation.title} aria-label={`查看${item.text}的依据`}><BookOpen size={13} />{citation.title}</button>;
+  };
+
+  return <section className="analysis-workspace knowledge-workspace" aria-label="制度问答工作台">
+    <header className="analysis-heading"><div><h2>制度问答</h2><div className="analysis-context"><span className="badge badge-warn">演示制度</span><span>{libraryDate ? `资料适用日期 ${libraryDate}` : "正在核对制度…"}</span></div></div>
+      <button className="analysis-icon rail-toggle" aria-label="切换咨询列表" title="咨询与制度目录" onClick={() => setRailOpen(v => !v)}>{railOpen ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}</button></header>
+    <div className="analysis-layout">
+      <aside className={`analysis-rail${railOpen ? " is-open" : ""}`} aria-label="咨询与制度目录">
+        <button className="analysis-new" onClick={newConsultation}><MessageSquarePlus size={17} />新建咨询</button>
+        <div className="knowledge-rail-tabs" role="tablist" aria-label="咨询侧栏"><button role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>最近咨询</button><button role="tab" aria-selected={tab === "library"} onClick={() => setTab("library")}>制度目录</button></div>
+        {tab === "history" ? <nav className="analysis-thread-list">{!threads.length && <p className="muted">暂无咨询记录</p>}{threads.map(t => <button key={t.thread_id} className={threadId === t.thread_id ? "selected" : ""} onClick={() => void openThread(t.thread_id)} title={t.title}><History size={14} /><span>{t.title || "未命名咨询"}</span>{t.needs_reauth && <span className="analysis-reauth">需核验</span>}</button>)}</nav> : <div className="knowledge-library">
+          <label className="knowledge-search"><Search size={15} /><input aria-label="搜索制度" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索制度名称" /></label>
+          <select aria-label="制度分类" value={category} onChange={e => setCategory(e.target.value)}><option value="">全部分类</option>{categories.map(c => <option key={c} value={c}>{CATEGORY_NAMES[c!] || c}</option>)}</select>
+          {departments.length > 0 && <select aria-label="责任部门" value={department} onChange={e => setDepartment(e.target.value)}><option value="">全部部门</option>{departments.map(d => <option key={d} value={d!}>{d}</option>)}</select>}
+          {libraryLoading ? <p role="status">正在读取制度…</p> : libraryError ? <p role="alert">{libraryError}</p> : !filtered.length ? <p className="muted">当前条件下没有可读制度</p> : <nav>{filtered.map(doc => <button key={doc.version_id} onClick={() => void showDocument(doc)}><BookOpen size={15} /><span>{doc.title}<small>v{doc.version} · {CATEGORY_NAMES[doc.category || ""] || doc.category}</small></span></button>)}</nav>}
+        </div>}
+      </aside>
+      <div className="analysis-main">
+        <div className="knowledge-date"><label>事项日期<input type="date" aria-label="事项日期" value={asOf} onChange={e => setAsOf(e.target.value)} /></label><button type="button" className="btn-ghost" onClick={() => setAsOf("")} disabled={!asOf}>按今日咨询</button></div>
+        {error && <div className="analysis-error" role="alert">{error}</div>}
+        {notice && <p className="analysis-notice" role="status">{notice}</p>}
+        {turnQuestions.length > 1 && <details className="analysis-turn-history"><summary>本次咨询 · {turnQuestions.length} 次提问</summary>{turnQuestions.map(m => <button key={m.message_id} onClick={() => setQuestion(m.content)}>{m.content}</button>)}</details>}
+        {answer ? <article className="knowledge-answer" data-testid="knowledge-answer"><div className="analysis-question">{lastQuestion}</div>
+          <div className="knowledge-answer-meta"><span className={answer.mode === "answered" ? "badge badge-hit" : "badge badge-warn"}>{answerState(answer.mode)}</span>{usedDate && <span>本次按 {usedDate} 的适用制度回答</span>}
+            {answer.execution_kind === "test-double" ? <span>测试模型</span> : answer.execution_kind === "stub" ? <span>未配置真实模型 · 制度摘录</span> : null}</div>
+          <div className="knowledge-answer-text">{presentation?.expanded && <p className="knowledge-excerpt-label">相关原文摘录</p>}<MarkdownText text={presentation?.text || answer.answer} />{presentation?.expanded && <details className="knowledge-complete-answer"><summary>查看完整回答与限制</summary><MarkdownText text={presentation.expanded} /></details>}</div>
+          {!!steps.length && <section className="knowledge-guidance"><h3>办理步骤</h3><ol>{steps.map((item, i) => <li key={`${item.chunk_id}-${i}`}><span>{item.text}</span>{itemSource(item)}</li>)}</ol></section>}
+          {!!materials.length && <section className="knowledge-guidance"><h3>所需材料</h3><ul className="knowledge-materials">{materials.map((item, i) => <li key={`${item.chunk_id}-${i}`}><label><input type="checkbox" checked={!!checked[String(i)]} onChange={e => setChecked(old => ({ ...old, [String(i)]: e.target.checked }))} /><span>{item.text}</span></label>{itemSource(item)}</li>)}</ul></section>}
+          {(steps.length > 0 || materials.length > 0) && <button className="btn-secondary knowledge-copy" onClick={() => void copyMaterials()}><Copy size={15} />复制清单</button>}
+          {answer.mode === "no_answer" && <p className="knowledge-next-step">请补充制度名称、事项或发生日期，也可以从制度目录查阅原文。</p>}
+          {answer.mode === "needs_clarification" && <p className="knowledge-next-step">请补充本次事项的具体条件后继续提问。</p>}
+          {!!answer.version_context?.transition_notes?.length && <details className="knowledge-transition"><summary>适用与过渡说明</summary>{answer.version_context.transition_notes.map((note, i) => <p key={i}>{note}</p>)}</details>}
+          {!!answer.citations.length && <section className="knowledge-citations"><h3>制度依据</h3>{answer.citations.map((citation, i) => <button key={`${citation.version_id || citation.doc_id}-${citation.chunk_id}-${i}`} onClick={() => void showDocument(citation, citation)}><BookOpen size={16} /><span><b>{citation.title}</b><small>v{citation.version} · {citation.heading_path?.join(" / ") || citation.effective_range}</small><span className="knowledge-citation-snippet">{citation.snippet}</span></span><ChevronRight size={16} /></button>)}</section>}
+          {answer.result_id && me?.capabilities.includes("submit_feedback") && <footer className="analysis-result-actions"><button className="btn-ghost" onClick={() => setFeedbackOpen(v => !v)}>指出问题</button></footer>}
+          {feedbackOpen && <form className="analysis-feedback" onSubmit={e => { e.preventDefault(); void report(); }}><label>问题描述<textarea aria-label="问题描述" value={feedback} onChange={e => setFeedback(e.target.value)} maxLength={2000} /></label><button disabled={feedbackBusy || !feedback.trim()}>提交反馈</button></form>}
+        </article> : <div className="analysis-empty"><h3>查询企业制度</h3><div className="analysis-starters">{documents.slice(0, 3).map(doc => <button key={doc.version_id} disabled={busy} onClick={() => ask(`${doc.title}有哪些规定？`)}>{doc.title}<ChevronRight size={16} /></button>)}</div>{!libraryLoading && !documents.length && <p className="muted">当前没有可读的适用制度，请联系管理员。</p>}</div>}
+        <form className="analysis-composer" onSubmit={e => { e.preventDefault(); void ask(); }}>{busy && <div className="analysis-progress" role="status"><LoaderCircle size={15} />正在核对制度依据…</div>}<div><textarea ref={input} aria-label="制度问题" rows={2} placeholder="例如：请病假连续两天需要什么材料？" value={question} onChange={e => setQuestion(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void ask(); } }} /><button className="analysis-send" type="submit" aria-label="提问" title="发送问题" disabled={busy || !question.trim()}><ArrowUp size={20} /></button></div></form>
       </div>
-
-      <div className="workbench">
-        {/* 左栏：咨询上下文 */}
-        <div className="wb-col">
-          <div className="panel">
-            <h3 style={{ marginTop: 0 }}>咨询上下文</h3>
-            {!user ? (
-              <button type="button" onClick={onLogin}>
-                登录演示账号
-              </button>
-            ) : (
-              <p style={{ margin: "0 0 8px" }}>
-                <Badge tone="hit">已登录</Badge>
-                <span className="muted" style={{ marginLeft: 6 }}>{user}</span>
-              </p>
-            )}
-            <dl className="ctx-dl">
-              <dt>模式</dt>
-              <dd>{askMode === "qa" ? "制度问答" : "办理方案"}</dd>
-              <dt>当前问题</dt>
-              <dd>{question || "—"}</dd>
-              {/* T55: 反馈面板 —— 反馈按类型路由到召回/切片/版本三个环节 */}
-          {askMode === "qa" && answer ? (
-            <KnowledgeFeedbackPanel
-              question={question}
-              csrf={csrf}
-              citedChunkIds={citations
-                .map((c) => c.chunk_id)
-                .filter((x): x is string => Boolean(x))}
-            />
-          ) : null}
-
-          {askMode === "procedure" && procedure ? (
-                <>
-                  <dt>抽取状态</dt>
-                  <dd>{procedureModeLabel(procedure.mode)}</dd>
-                  {matTotal ? (
-                    <>
-                      <dt>材料核对</dt>
-                      <dd>
-                        {matDone}/{matTotal}
-                        {matDone === matTotal && matTotal > 0 ? "（齐备）" : ""}
-                      </dd>
-                    </>
-                  ) : null}
-                </>
-              ) : null}
-              {answer ? (
-                <>
-                  <dt>回答状态</dt>
-                  <dd>{answer.mode === "answered" ? "已作答" : "需澄清"}</dd>
-                </>
-              ) : null}
-            </dl>
-          </div>
-          <div className="panel">
-            <h3 style={{ marginTop: 0 }}>口径说明</h3>
-            <p className="muted" style={{ margin: 0, fontSize: 12.5, lineHeight: 1.7 }}>
-              问答=摘录式回答；办理方案=模型从检索片段抽取步骤/材料，程序侧校验引用编号，越界即弃、失败回退摘录。
-            </p>
-          </div>
-        </div>
-
-        {/* 中栏：提问与方案 */}
-        <div className="wb-col">
-          <div className="panel">
-            <h3 style={{ marginTop: 0 }}>提问</h3>
-            <div className="mode-switch" role="tablist" style={{ marginBottom: 10 }}>
-              <button
-                type="button"
-                className={askMode === "qa" ? "mode-btn mode-active" : "mode-btn"}
-                onClick={() => setAskMode("qa")}
-              >
-                制度问答
-              </button>
-              <button
-                type="button"
-                className={askMode === "procedure" ? "mode-btn mode-active" : "mode-btn"}
-                onClick={() => setAskMode("procedure")}
-              >
-                办理方案
-              </button>
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
-                style={{ flex: 1, minWidth: 220 }}
-                value={question}
-                onChange={(e) => setQuestion(e.target.value)}
-                aria-label="制度问题"
-                placeholder="例如：请病假连续两天需要什么材料？"
-              />
-              <button type="button" onClick={onAsk} disabled={loading}>
-                {loading ? "检索中…" : askMode === "qa" ? "提问" : "生成办理方案"}
-              </button>
-            </div>
-            {prefilledFrom ? (
-              <div
-                style={{
-                  marginTop: 8,
-                  padding: "6px 10px",
-                  borderRadius: 4,
-                  background: "#eff6ff",
-                  border: "1px solid #bfdbfe",
-                  color: "#1e40af",
-                  fontSize: 12.5,
-                }}
-              >
-                📌 已从经营分析预填问题 —— 下面由制度问答**独立作答**
-                （两个模块不互调 Agent）
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  style={{ marginLeft: 8, fontSize: 12 }}
-                  onClick={() => {
-                    setPrefilledFrom(false);
-                    setQuestion("");
-                  }}
-                >
-                  清空
-                </button>
-              </div>
-            ) : null}
-            {error ? (
-              <p className="note" role="alert" style={{ marginTop: 10 }}>
-                {error}
-              </p>
-            ) : null}
-            {loading ? (
-              <div className="state-loading" style={{ marginTop: 10 }}>
-                <span className="dot" />
-                {askMode === "qa"
-                  ? "检索制度语料并组织有据回答…"
-                  : "检索制度片段并抽取步骤与材料（模型抽取+引用校验）…"}
-              </div>
-            ) : null}
-          </div>
-
-          {askMode === "qa" && answer ? (
-            <div className="panel">
-              <h3 style={{ marginTop: 0, display: "flex", gap: 8, alignItems: "center" }}>
-                回答
-                <Badge
-                  tone={
-                    answer.mode === "answered"
-                      ? "info"
-                      : answer.mode === "needs_clarification" || answer.mode === "no_answer"
-                        ? "warn"
-                        : "neutral"
-                  }
-                >
-                  {answer.mode === "answered"
-                    ? "已作答"
-                    : answer.mode === "needs_clarification"
-                      ? "需澄清"
-                      : answer.mode === "no_answer"
-                        ? "未检索到（相关性不足，已拒答）"
-                        : answer.mode}
-                </Badge>
-              </h3>
-              <div className="answer-block md">
-                <MarkdownText text={answer.answer} />
-              </div>
-              {/* T35: 制度版本上下文 —— 这份回答按哪一版制度作 */}
-              <VersionContextCard context={answer.version_context} />
-              {/* T55: 拒答分两种 —— 用户/运维要知道下一步该做什么 */}
-              {answer.refusal_reason ? (
-                <div
-                  className="muted"
-                  style={{ fontSize: 12, marginTop: 6 }}
-                  data-testid="refusal-reason"
-                >
-                  {answer.refusal_reason === "insufficient_relevance"
-                    ? "召回到了候选但相关性不足 —— 这是召回/排序的问题，不是措辞问题"
-                    : "没有检索到相关条款 —— 换一个更具体的制度关键词再试"}
-                </div>
-              ) : null}
-            </div>
-          ) : null}
-
-          {askMode === "procedure" && procedure ? (
-            <div className="panel">
-              <h3 style={{ marginTop: 0, display: "flex", gap: 8, alignItems: "center" }}>
-                办理方案
-                <Badge tone={procedureModeTone(procedure.mode)}>
-                  {procedureModeLabel(procedure.mode)}
-                </Badge>
-                {!procedure.used_stub_model && procedure.mode === "structured" ? (
-                  <Badge tone="hit">真实模型抽取</Badge>
-                ) : null}
-              </h3>
-
-              {procedure.mode === "structured" ? (
-                <>
-                  <div className="steps-block">
-                    <h4 style={{ margin: "6px 0 8px" }}>办理步骤</h4>
-                    <ol className="step-list">
-                      {procedure.steps.map((s, i) => (
-                        <li key={i}>
-                          <span>{s.text}</span>
-                          <button
-                            type="button"
-                            className="cite-chip"
-                            onClick={() => jumpToCitation(s.citation)}
-                            title="查看原文依据"
-                          >
-                            [{s.citation}] {s.doc_id}
-                          </button>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
-                  {procedure.materials.length ? (
-                    <div className="steps-block">
-                      <h4 style={{ margin: "6px 0 8px" }}>所需材料（勾选核对）</h4>
-                      <ul className="mat-list">
-                        {procedure.materials.map((m, i) => (
-                          <li key={i}>
-                            <label>
-                              <input
-                                type="checkbox"
-                                checked={!!checkedMats[i]}
-                                onChange={(e) =>
-                                  setCheckedMats((c) => ({ ...c, [i]: e.target.checked }))
-                                }
-                              />
-                              <span
-                                style={
-                                  checkedMats[i]
-                                    ? { textDecoration: "line-through", opacity: 0.6 }
-                                    : undefined
-                                }
-                              >
-                                {m.text}
-                              </span>
-                              <button
-                                type="button"
-                                className="cite-chip"
-                                onClick={() => jumpToCitation(m.citation)}
-                              >
-                                [{m.citation}] {m.doc_id}
-                              </button>
-                            </label>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ) : null}
-                  <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setDraft(buildDraft(question, procedure.steps, procedure.materials))
-                      }
-                    >
-                      生成草稿
-                    </button>
-                    {draft ? (
-                      <button type="button" className="btn-ghost" onClick={copyDraft}>
-                        {copied ? "已复制" : "复制草稿"}
-                      </button>
-                    ) : null}
-                  </div>
-                  {draft ? (
-                    <textarea
-                      className="draft-box"
-                      value={draft}
-                      readOnly
-                      aria-label="办理草稿"
-                    />
-                  ) : null}
-                </>
-              ) : (
-                <>
-                  <div className="note" style={{ whiteSpace: "pre-wrap" }}>
-                    {procedure.answer}
-                  </div>
-                  {procedure.note ? (
-                    <p className="muted" style={{ marginTop: 8 }}>
-                      {procedure.note}
-                    </p>
-                  ) : null}
-                </>
-              )}
-            </div>
-          ) : null}
-        </div>
-
-        {/* 右栏：原文依据 */}
-        <div className="wb-col">
-          <div className="panel">
-            <h3
-              style={{
-                marginTop: 0,
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                gap: 8,
-              }}
-            >
-              原文依据
-              {citations.length > 0 ? (
-                <button
-                  type="button"
-                  className="btn-ghost"
-                  onClick={() => setDrawerOpen(true)}
-                >
-                  抽屉查看
-                </button>
-              ) : null}
-            </h3>
-            {citations.length === 0 ? (
-              <div className="state-empty">
-                {answer || procedure ? "无直接引用。" : "提问后引用将在此展示"}
-              </div>
-            ) : (
-              <ul style={{ paddingLeft: 0, listStyle: "none", margin: 0 }}>
-                {citations.map((c, i) => (
-                  <li
-                    key={c.chunk_id || c.doc_id}
-                    ref={(el) => {
-                      citeRefs.current[i] = el;
-                    }}
-                    style={{
-                      border: "1px solid var(--border)",
-                      borderRadius: 6,
-                      padding: "10px 12px",
-                      marginBottom: 8,
-                    }}
-                  >
-                    <div style={{ fontWeight: 600, marginBottom: 4 }}>
-                      {askMode === "procedure" ? <span className="cite-no">[{i + 1}]</span> : null}{" "}
-                      {c.title}
-                      <span className="muted" style={{ marginLeft: 8, fontWeight: 400 }}>
-                        {c.doc_id}
-                        {c.version ? ` · v${c.version}` : ""}
-                      </span>
-                    </div>
-                    {c.heading_path && c.heading_path.length > 0 ? (
-                      <div
-                        className="muted"
-                        style={{ fontSize: 12, marginBottom: 4 }}
-                        data-testid="cite-heading-path"
-                      >
-                        {c.heading_path.join(" › ")}
-                      </div>
-                    ) : null}
-                    <MarkdownText text={c.snippet} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-
-          {retrievedList.length ? (
-            <div className="panel">
-              <details>
-                <summary className="muted">检索片段（{retrievedList.length} 条，含 profile 标注）</summary>
-                {/* M2 O03：分段诊断（检索/打包/生成），不做单一总分 */}
-                <p className="muted" style={{ margin: "4px 0", fontSize: 12.5 }}>
-                  {"分段诊断（检索/打包/生成）：检索 " +
-                    String(buildKnowledgeStages(retrievedList, citations).retrieved) +
-                    " 条 / 引用 " +
-                    String(buildKnowledgeStages(retrievedList, citations).cited) +
-                    " 条 / 未引用材料 " +
-                    String(buildKnowledgeStages(retrievedList, citations).unreferenced) +
-                    " 条 —— 三段独立计数，不做单一总分。"}
-                </p>
-                <table style={{ marginTop: 8 }}>
-                  <thead>
-                    <tr>
-                      <th>文档</th>
-                      <th>片段</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {retrievedList.map((r, i) => (
-                      <tr key={r.chunk_id || i}>
-                        <td style={{ whiteSpace: "nowrap" }}>
-                          {r.doc_id}
-                          {r.profile_id ? (
-                            <div className="muted" style={{ fontSize: 11 }}>
-                              {r.profile_id}
-                            </div>
-                          ) : null}
-                        </td>
-                        <td>
-                          <MarkdownText text={r.snippet} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </details>
-            </div>
-          ) : null}
-        </div>
-      </div>
-      <EvidenceDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        sources={citations.map(
-          (c, i): EvidenceSource => ({
-            source_id: c.chunk_id || c.doc_id,
-            title: `[${i + 1}] ${c.title}`,
-            version: c.version ? `v${c.version}` : undefined,
-            snippet: c.snippet,
-          })
-        )}
-      />
     </div>
-  );
+    <dialog ref={dialog} className="knowledge-document" onClose={() => { documentSequence.current++; setDocumentLoading(false); }}><header><h2>{fullDocument?.title || "制度原文"}</h2><button className="analysis-icon" aria-label="关闭原文" title="关闭原文" onClick={() => dialog.current?.close()}><X size={19} /></button></header>
+      {documentLoading ? <p role="status">正在读取授权原文…</p> : documentError ? <p className="analysis-error" role="alert">{documentError}</p> : fullDocument && <><div className="knowledge-document-meta">v{fullDocument.version} · {fullDocument.effective_range}<span>{fullDocument.owner_dept ? `责任部门：${fullDocument.owner_dept}` : ""}</span></div>
+        {fullDocument.sections.map(section => <section key={section.id} data-section={section.id} tabIndex={highlight === section.id ? -1 : undefined} className={highlight === section.id ? "knowledge-source-section is-cited" : "knowledge-source-section"}><MarkdownText text={section.text} /></section>)}
+        {fullDocument.transition_rule && <footer className="knowledge-document-transition">适用规则：{fullDocument.transition_rule}</footer>}</>}
+    </dialog>
+  </section>;
 }

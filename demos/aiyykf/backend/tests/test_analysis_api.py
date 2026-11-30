@@ -60,12 +60,7 @@ def test_analysis_query_returns_rendered_view(tmp_path: Path) -> None:
     assert cents["M03"] == 20000
     # 2026-10-24 产品裁定：/query 响应携带真实执行 SQL（只读 SELECT，前端技术核对区用）；
     # contains_sql=False 语义不变——模型回答正文仍禁止出现 SQL
-    sql = body["sql"]
-    assert sql and all(
-        stmt.lstrip().upper().startswith("SELECT")
-        for stmt in sql.split(";")
-        if stmt.strip()
-    )
+    assert body["sql"] is None  # Ordinary business users have no technical metadata grant.
 
 
 def test_analysis_query_requires_auth(tmp_path: Path) -> None:
@@ -238,7 +233,7 @@ def test_query_bad_dimension_is_400_not_500(tmp_path: Path) -> None:
         },
     )
     assert r.status_code == 400, r.text
-    assert r.json()["error"]["code"] == "DIM_UNAVAILABLE"
+    assert r.json()["error"]["code"] == "UNSUPPORTED_DIMENSION"
 
 
 def test_change_hint_missing_base_is_not_applicable(tmp_path: Path) -> None:

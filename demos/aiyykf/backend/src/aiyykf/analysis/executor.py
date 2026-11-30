@@ -23,8 +23,6 @@ from ..core.identity import authorize
 from .catalog import MetricCatalog, load_catalog
 from .citation import build_caliber_citations
 from .compiler import (
-    ADS_CASH_TABLE,
-    ADS_INVENTORY_TABLE,
     CASH_TABLE,
     INVENTORY_TABLE,
     DERIVED_METRICS,
@@ -33,7 +31,7 @@ from .compiler import (
     compile_query,
     compile_record_ref_query,
     CHATBI_VIEWS,
-    DM_CASH_RECORDS_VIEW,
+    DM_CASH_VIEW,
 )
 from .query_spec import QuerySpec, ValidatedSpec, validate_spec
 from .sql_guard import guard_chatbi_compiled
@@ -69,27 +67,26 @@ def _probe_layer_population(
     conn_probe: sqlite3.Connection,
     database_path: Path,
 ) -> list[str]:
-    """哪些分层表有列但没有数据 —— 即「数仓没加工」。
+    """哪些 DM 视图有定义但没有数据 —— 即「口径/视图没发布」。
 
     **为什么要在这里查一遍**：数据质量门禁（QR-LAYER-012）挡的是「激活数据集」，
     但查询路径还有别的入口（人工替换的 sqlite 文件、旧数据集、直接调执行器）。
-    DM 视图建立在 ADS 之上，判断「视图有没有数」的依据是**列数**而不是**行数**，
-    所以一个建好表、没灌数据的数据集会让每次查询静默返回空 ——
+    ChatBI 读的是 DM 视图；视图空而明细宽表有数，每次查询就静默返回空 ——
     报表上看着像「这期间没业务」。
 
-    这里把「表在但没数」这件事变成一条显式的 limitation，
-    让结果自己承认「我不是没有业务，我是没加工」。
+    这里把「视图在但没数」这件事变成一条显式的 limitation，
+    让结果自己承认「我不是没有业务，我是没发布」。
     """
     if not database_path.exists():
         return []
     findings: list[str] = []
-    for table, source in (
-        (ADS_CASH_TABLE, CASH_TABLE),
-        (ADS_INVENTORY_TABLE, INVENTORY_TABLE),
+    for view, source in (
+        ("dm_cash", CASH_TABLE),
+        ("dm_inventory", INVENTORY_TABLE),
     ):
-        cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
+        cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({view})")]
         if not cols:
-            # 表根本不存在 —— 旧库缺分层，编译期 DM_UNAVAILABLE 会先拦住。
+            # 视图根本不存在 —— 旧库缺 DM，编译期 DM_UNAVAILABLE 会先拦住。
             # 这里不重复报。
             continue
         source_cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({source})")]
@@ -98,9 +95,13 @@ def _probe_layer_population(
         source_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {source}").fetchone()[0]
         if not source_rows:
             continue
-        layer_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        if layer_rows == 0:
-            findings.append(table)
+        try:
+            view_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {view}").fetchone()[0]
+        except sqlite3.Error:
+            # 视图定义被改坏 —— 指纹校验会以 DM_VIEW_DRIFT 拦住，这里不重复报。
+            continue
+        if view_rows == 0:
+            findings.append(view)
     return findings
 
 def _manifest_evidence(conn: sqlite3.Connection) -> dict[str, str | None]:
@@ -400,8 +401,12 @@ def execute_queries(
                     mid = str(row.get("metric_id") or "")
                     value = row.get("metric_value")
                     if mid:
-                        metric_presence.add(mid)
-                        _merge_metric_value(totals, mid, value)
+                        # 计划 25 缺失侧语义：event_count=0 的行是无 GROUP BY
+                        # 聚合的占位行（SUM 空集=0），背后没有任何事实行 ——
+                        # 不算在场、不并入取值；缺失侧才留空而不是补 0 出假净值。
+                        if int(row.get("event_count") or 0) > 0:
+                            metric_presence.add(mid)
+                            _merge_metric_value(totals, mid, value)
                     event_count += int(row.get("event_count") or 0) if mid == (
                         query.metric_ids[0] if query.metric_ids else ""
                     ) else 0
@@ -443,7 +448,8 @@ def execute_queries(
                         # DM 行按 metric_id 区分：值累加到对应指标，
                         # 事件数只在首个指标行计一次（否则按指标数翻倍）。
                         mid = str(row.get("metric_id") or "")
-                        if mid:
+                        # 同上：event_count=0 的占位行不代表组内事实行 —— 不在场。
+                        if mid and int(row.get("event_count") or 0) > 0:
                             presence_by_key.setdefault(key, set()).add(mid)
                             _merge_metric_value(slot, mid, row.get("metric_value"))
                         if mid == (query.metric_ids[0] if query.metric_ids else ""):
@@ -513,18 +519,18 @@ def execute_queries(
         if status == "no_data":
             limitations.append("所选期间/时点无匹配事件（非实际零业务值）")
         # D0 Task 3：口径不再有「回退明细表」路径 —— 缺 DM 直接失败关闭。
-        # 调用方传入的显式限制（如缺 dm_cash_records 致下钻不可用）在此透出。
+        # 调用方传入的显式限制（如缺 dm_cash 致下钻不可用）在此透出。
         limitations.extend(extra_limitations)
         # T40 补：**空的分层表比没有分层表更危险**。
         # 没有 ADS 表 -> 回落明细表，至少口径还是算出来的（只是非标准路径）。
         # 有 ADS 表但没数据 -> 查询命中它、返回空、看上去像「这期间没业务」。
         # 所以这一条必须说清楚：不是没业务，是没加工。
         if empty_layer_tables:
-            # D0 Task 5：这条会随业务投影原样给到业务账号 —— 只说「哪一层没算」，
+            # D0 Task 5：这条会随业务投影原样给到业务账号 —— 只说「哪一层没发布」，
             # 不报物理表名（物理落点是内部实现细节，不是业务语言）。
             limitations.append(
-                "该数据集的分层表存在但没有数据（应用指标层未加工）："
-                "查询命中空表，0 结果不等于业务为 0，请先重跑分层加工链"
+                "该数据集的 DM 视图存在但没有数据（口径数据/视图未发布）："
+                "查询命中空视图，0 结果不等于业务为 0，请检查口径表装载与视图发布"
             )
         # C04：水位未知要自己说清楚 —— 查询时刻是「什么时候问的」，
         # 不是「数据到什么时候」，绝不拿它冒充新鲜度。
@@ -559,7 +565,7 @@ def execute_queries(
         record_refs: list[str] = []
         if record_ref_query is not None:
             try:
-                # 下钻同样过 DM 守卫 —— 只读 dm_cash_records，不旁路。
+                # 下钻同样过 DM 守卫 —— 只读 dm_cash，不旁路。
                 guard_chatbi_compiled(
                     record_ref_query.sql,
                     record_ref_query.params,
@@ -628,6 +634,7 @@ def query_metrics(
         spec = QuerySpec(**spec)
 
     validated: ValidatedSpec = validate_spec(spec, ctx, catalog=catalog)
+    from .capabilities import check_query_capabilities
     # D0 Task 3：探测 DM 视图（存在性 + 列）与已发布维度映射。
     # 缺视图 → 编译期 DM_UNAVAILABLE；缺列 → DIM_UNAVAILABLE（编译期 400，
     # 不留到执行期 500）。旧库缺 DM 绝不回退物理表。
@@ -645,13 +652,15 @@ def query_metrics(
     finally:
         conn_probe.close()
     compile_started = time.perf_counter()
+    if not view_problems:
+        check_query_capabilities(spec, ctx, database_path, catalog)
     queries = compile_query(
         validated, fact_columns=dm_view_columns, dim_display=dim_display
     )
     _record_sql_compile(ctx, (time.perf_counter() - compile_started) * 1000.0)
 
     # T36: 下钻查询与主查询同 WHERE —— 复用同一份编译结果，
-    # 保证「主查询看不到的，下钻也看不到」。D0 起只读 dm_cash_records；
+    # 保证「主查询看不到的，下钻也看不到」。D0 起只读 dm_cash；
     # 缺该视图时主查询照常、下钻显式受限（不回退物理表、不静默）。
     record_ref_query: CompiledQuery | None
     extra_limitations: tuple[str, ...] = ()
@@ -664,7 +673,7 @@ def query_metrics(
             raise
         record_ref_query = None
         extra_limitations = (
-            f"缺 DM 视图 {DM_CASH_RECORDS_VIEW}，单据下钻不可用"
+            f"缺 DM 视图 {DM_CASH_VIEW}，单据下钻不可用"
             "（DM_UNAVAILABLE，不回退物理表）",
         )
 
@@ -682,6 +691,8 @@ def query_metrics(
             + "；".join(f"{v}（{reason}）" for v, reason in sorted(drift.items()))
             + "。拒绝执行 —— 视图被改写可能更换口径或放宽授权范围。",
         )
+
+    check_query_capabilities(spec, ctx, database_path, catalog)
 
     metric_names = {
         mid: catalog.get(mid).name

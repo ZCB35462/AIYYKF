@@ -4,7 +4,9 @@
 - **classify() 规则优先**（关键词与业务词表），模型可选且只在规则无法判定时参考；
   模型/注入文本都不能改路由、不能造意图（intents 只来自规则与显式 data_request）。
 - **answer()** 两块分别执行、分别判定权限：
-  - data：analysis.enterprise_query.query（6 主题/21 指标，白名单 SQL）；
+  - data：企业主题走 analysis.enterprise_query.query（16 主题/96 指标，白名单 SQL）；
+    零售指标（RETAIL_SUBJECT）走 analysis.executor.query_metrics（受治理指标
+    目录，与 /analysis 同一查询/口径/数字），两库分离互不混用（H1-A）；
   - knowledge：knowledge.answer.answer_policy_question（授权语料问答）。
 - 汇总统一 answer_run_id，子任务各自保留 run_id；单侧失败 → partial，
   **不补 0、不编造另一侧**；缺失值保持 None/缺行，不做任何数值加工。
@@ -15,8 +17,11 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from ..core.assets import catalog_path
+from .catalog import load_catalog
 from .enterprise_query import SUBJECTS, EnterpriseQueryError, query
 
 __all__ = [
@@ -28,6 +33,11 @@ __all__ = [
 ]
 
 TASK_TYPES = ("data", "knowledge", "combined", "clarification", "unsupported")
+
+#: 零售（受治理指标目录）数据块的主题标识 —— 与 enterprise_query.SUBJECTS
+#: 的 16 个企业主题并列；命中指标目录词表时数据块走 executor.query_metrics
+#: （与 /analysis 同一查询、同一口径、同一数字），不碰企业演示库。
+RETAIL_SUBJECT = "retail_metrics"
 
 # —— P4-C：词表从 enterprise_query.SUBJECTS 派生（单一真源，不硬编码主题）——
 # 派生：主题名（spec.name）+ 指标名（spec.metrics[*].name，长词优先）；
@@ -77,8 +87,12 @@ def _quantifier_aliases(name: str) -> list[str]:
     return out
 
 
+#: 受治理指标目录（与 /analysis 共用的单一真源）——词表派生与单位标签都读它。
+_RETAIL_CATALOG = load_catalog(catalog_path())
+
+
 def _derive_tables() -> tuple[dict[str, tuple[str, ...]], tuple[tuple[str, str, str], ...]]:
-    """从 SUBJECTS 派生主题/指标词表；主题集合漂移（如 P4-B 扩表）自动跟进。"""
+    """从 SUBJECTS 与受治理指标目录派生主题/指标词表；集合漂移自动跟进。"""
     subject_kw: dict[str, tuple[str, ...]] = {}
     metric_kw: list[tuple[str, str, str]] = []
     for sid, spec in SUBJECTS.items():
@@ -93,8 +107,25 @@ def _derive_tables() -> tuple[dict[str, tuple[str, ...]], tuple[tuple[str, str, 
             # 任务95：口语量词组合（「报销总额」等）映射到同一指标
             for alias in _quantifier_aliases(name):
                 metric_kw.append((alias, str(sid), str(mid)))
+    # 零售指标目录（单一真源=metrics-v1.yaml）：名字/别名 + 量词同义派生。
+    # 企业词表在前，同词冲突（如「订单数」）保持既有企业主题命中不回退。
+    metric_kw.extend(_retail_metric_keywords())
     metric_kw.sort(key=lambda item: len(item[0]), reverse=True)  # 长词优先
     return subject_kw, tuple(metric_kw)
+
+
+def _retail_metric_keywords() -> tuple[tuple[str, str, str], ...]:
+    """受治理指标目录 → (关键词, RETAIL_SUBJECT, metric_id) 词表。"""
+    out: list[tuple[str, str, str]] = []
+    for mid in _RETAIL_CATALOG.metric_ids:
+        m = _RETAIL_CATALOG.get(mid)
+        for kw in (str(m.name or ""), *(str(a) for a in (m.aliases or ()))):
+            if not kw:
+                continue
+            out.append((kw, RETAIL_SUBJECT, str(mid)))
+            for alias in _quantifier_aliases(kw):
+                out.append((alias, RETAIL_SUBJECT, str(mid)))
+    return tuple(out)
 
 
 _SUBJECT_KEYWORDS, _METRIC_KEYWORDS = _derive_tables()
@@ -187,6 +218,8 @@ def _usage_hint(subjects: "list[str]") -> str:
         if spec:
             names = [m.name for m in list(spec.metrics.values())[:2]]
             shown.append(f"{spec.name}：{'、'.join(names)}")
+    if not subjects:
+        shown.append("经营指标：支付成功金额、期间净收款")
     return "可用问法示例：" + "；".join(shown) + "（可加期间，如 上月/2026-02）"
 
 
@@ -383,8 +416,15 @@ def _run_data(
     ctx: Any,
     database_path: Any,
     answer_run_id: str,
+    business_db_path: Any = None,
+    dataset_id: Any = None,
 ) -> dict[str, Any]:
-    """数据块：受控查询原样透传（单位/期间/缺失语义不加工）。"""
+    """数据块：受控查询原样透传（单位/期间/缺失语义不加工）。
+
+    双库分离（H1-A）：企业主题查 database_path（ent_* 企业演示库）；
+    零售指标（RETAIL_SUBJECT）查 business_db_path（零售业务库，受治理
+    指标查询），两者互不混用。
+    """
     identity = getattr(ctx, "identity", None)
     caps = frozenset(getattr(identity, "capabilities", ()) or ())
     scopes = frozenset(getattr(identity, "data_scopes", ()) or ())
@@ -422,69 +462,113 @@ def _run_data(
                 "数据侧需补充指标：" + _usage_hint([str(intent.get("subject") or "")])
             ],
         }
-    # H2：「各月」→ 按月序列（逐月受控查询汇编；聚合口径/数值不变）
-    if str(intent.get("series") or "") == "month":
-        return _run_month_series(intent, period, database_path, answer_run_id)
-    try:
-        result = query(
-            str(intent.get("subject") or ""),
-            list(intent.get("metrics") or []),
-            dict(period),
-            group_by=list(intent.get("group_by") or []) or None,
-            limit=int(intent.get("top_n")) if intent.get("top_n") else None,
-            db_path=database_path,
-        )
-    except EnterpriseQueryError as exc:
-        if exc.code in ("INVALID_PERIOD", "INVALID_LIMIT"):
-            return {
-                "status": "clarification",
-                "error_code": "PERIOD_REQUIRED",
-                "run_id": _new_run_id("entq"),
-                "answer_run_id": answer_run_id,
-                "facts": None,
-                "limitations": [
-                    "请给出期间，如 2026-02、上月、本季度、2026年1月至2月（左闭右开）"
-                ],
-            }
-        return {
-            "status": "failed",
-            "error_code": exc.code,
-            "run_id": _new_run_id("entq"),
-            "answer_run_id": answer_run_id,
-            "facts": None,
-            "limitations": [f"数据侧失败：{exc.message}（不补 0、不编造）"],
-        }
-    except Exception as exc:  # noqa: BLE001 — 任何执行失败都显式失败，不编数
-        return {
-            "status": "failed",
-            "error_code": "DATA_EXECUTION_ERROR",
-            "run_id": _new_run_id("entq"),
-            "answer_run_id": answer_run_id,
-            "facts": None,
-            "limitations": [f"数据侧执行失败：{exc}"],
-        }
-    limitations = [str(x) for x in (result.get("limitations") or ())]
-    if str(result.get("status") or "") == "no_data":
-        limitations.append(
-            "数据覆盖窗口：演示数据仅覆盖 2026-01~2026-02；窗口外或无匹配行不补 0（totals 为 null）"
+    # 零售指标（受治理指标目录）→ 与 /analysis 同一查询路径。
+    if str(intent.get("subject") or "") == RETAIL_SUBJECT:
+        return _run_retail_metrics(
+            intent, period, ctx, business_db_path, dataset_id, answer_run_id
         )
     return {
-        "status": str(result.get("status") or "completed"),
-        "run_id": str(result.get("run_id") or _new_run_id("entq")),
-        "answer_run_id": answer_run_id,
-        "facts": {
-            "totals": result.get("totals"),
-            "unit": result.get("unit"),
-            "period": result.get("period"),
-            "rows": result.get("rows"),
-            # P5-C：中文展示标签（新增键，不破坏现有字段）
-            "labels": result.get("labels"),
-            "subject_name": result.get("subject_name"),
-            # K2：维度值中文标签（纯透传；rows 仍是代码）
-            "dimension_labels": result.get("dimension_labels"),
-            # G1-B：选图元信息（新增键，原样透传；不改既有键）
-            "chart_hint": result.get("chart_hint"),
+        "status": "failed", "error_code": "SUBJECT_NOT_ENABLED",
+        "run_id": _new_run_id("entq"), "answer_run_id": answer_run_id,
+        "facts": None,
+        "limitations": ["该数据主题暂未开放，请查询经营分析中的可用指标"],
+    }
+
+
+def _run_retail_metrics(
+    intent: Mapping[str, Any],
+    period: Mapping[str, Any],
+    ctx: Any,
+    business_db_path: Any,
+    dataset_id: Any,
+    answer_run_id: str,
+) -> dict[str, Any]:
+    """零售指标块：受治理查询（与 /analysis 同一编译/执行/口径），数值原样透传。
+
+    缺失不补 0：无事实行时指标值为 None；分组/序列/截断不硬猜（澄清）。
+    """
+    metrics = [str(m) for m in (intent.get("metrics") or [])]
+    if intent.get("group_by") or intent.get("series") or intent.get("top_n"):
+        return {
+            "status": "clarification",
+            "error_code": "UNSUPPORTED_QUERY_SHAPE",
+            "run_id": _new_run_id("mtrq"),
+            "answer_run_id": answer_run_id,
+            "facts": None,
+            "limitations": [
+                "零售指标的分组/按月序列/截断查询请到经营分析入口；本入口只做期间汇总"
+            ],
+        }
+    if not business_db_path:
+        return {
+            "status": "failed",
+            "error_code": "DATASET_MISSING",
+            "run_id": _new_run_id("mtrq"),
+            "answer_run_id": answer_run_id,
+            "facts": None,
+            "limitations": ["业务数据集未配置，无法查询经营指标（不补 0、不编造）"],
+        }
+    from .executor import query_metrics
+
+    try:
+        result = query_metrics(
+            {
+                "metric_ids": metrics,
+                "period": {
+                    "start": str(period["start"]),
+                    "end": str(period["end"]),
+                    "tz": "Asia/Shanghai",
+                },
+            },
+            ctx,
+            database_path=Path(str(business_db_path)),
+            dataset_id=str(dataset_id or "unknown"),
+        )
+    except Exception as exc:  # noqa: BLE001 — 显式失败，不编数
+        return {
+            "status": "failed",
+            "error_code": str(getattr(exc, "code", "") or "DATA_EXECUTION_ERROR"),
+            "run_id": _new_run_id("mtrq"),
+            "answer_run_id": answer_run_id,
+            "facts": None,
+            "limitations": [f"数据侧失败：{exc}（不补 0、不编造）"],
+        }
+    rstatus = str(getattr(result, "status", "") or "")
+    limitations = [str(x) for x in (getattr(result, "limitations", None) or ())]
+    if rstatus == "no_data":
+        # 块契约（README）：无数据 → 指标值缺失（None），不透传查询层的 0 填充
+        totals: dict[str, Any] = {m: None for m in metrics}
+        limitations.append("该期间无匹配事实行，不补 0")
+    elif rstatus == "completed":
+        totals = dict(result.totals or {})
+    else:
+        return {
+            "status": "failed",
+            "error_code": rstatus.upper() or "DATA_EXECUTION_ERROR",
+            "run_id": _new_run_id("mtrq"),
+            "answer_run_id": answer_run_id,
+            "facts": None,
+            "limitations": limitations or [f"数据侧未得出结论（{rstatus}），不编造"],
+        }
+    facts = {
+        "totals": totals,
+        "unit": {m: str(_RETAIL_CATALOG.get(m).unit) for m in metrics},
+        "period": {
+            "start": str(period["start"]),
+            "end": str(period["end"]),
+            "tz": "Asia/Shanghai",
         },
+        "rows": list(getattr(result, "rows", None) or []),
+        "labels": dict(getattr(result, "metric_definitions", None) or {}),
+        "subject_name": "经营指标",
+        "dimension_labels": {},
+        "chart_hint": None,
+    }
+    return {
+        "status": "completed" if rstatus == "completed" else "no_data",
+        "run_id": str(getattr(result, "result_id", "") or _new_run_id("mtrq")),
+        "answer_run_id": answer_run_id,
+        "facts": facts,
         "limitations": limitations,
     }
 
@@ -649,6 +733,8 @@ def answer(
     database_path: Any = None,
     corpus_dir: Any = None,
     today: Any = None,
+    business_db_path: Any = None,
+    dataset_id: Any = None,
 ) -> AssistantAnswer:
     """统一应答：data/knowledge 双块独立执行、独立权限、统一 answer_run_id。
 
@@ -657,6 +743,9 @@ def answer(
       enterprise_query 默认解析（assets/enterprise-demo/data）——
       H1-A：零售业务库不是企业库，调用方不得混用；传错库显式失败（SOURCE_MISSING），
       绝不拿错表出数；
+    - business_db_path 是**零售业务库**（受治理指标查询用，RETAIL_SUBJECT
+      唯一数据源），dataset_id 随查询透传作证据标识；未配置时数据块显式
+      失败（DATASET_MISSING），不补 0；
     - 单侧失败 → partial，缺失不补 0、不编造另一侧；
     - 汇总文本是确定性拼接（无模型），数值全部原样来自受控结果。
     """
@@ -692,7 +781,16 @@ def answer(
         )
 
     data_block = (
-        _run_data(data_intent, ctx, database_path, answer_run_id) if data_intent else None
+        _run_data(
+            data_intent,
+            ctx,
+            database_path,
+            answer_run_id,
+            business_db_path=business_db_path,
+            dataset_id=dataset_id,
+        )
+        if data_intent
+        else None
     )
     knowledge_block = (
         _run_knowledge(str(question or ""), ctx, corpus_dir, answer_run_id)

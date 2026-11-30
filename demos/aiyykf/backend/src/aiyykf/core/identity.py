@@ -259,6 +259,9 @@ class AccountStore:
                 ).fetchone()
                 if row is None:
                     continue
+                columns = {r[1] for r in conn.execute('PRAGMA table_info(accounts)')}
+                if 'admin_managed' in columns and conn.execute('SELECT admin_managed FROM accounts WHERE user_id=?', (user_id,)).fetchone()[0]:
+                    continue
                 stored_caps = _decode_set(row["capabilities"])
                 merged = stored_caps | _expand_caps(user_id)
                 if merged != stored_caps:
@@ -339,7 +342,7 @@ class AccountStore:
             row = conn.execute(
                 "SELECT * FROM accounts WHERE user_id=?", (user_id,)
             ).fetchone()
-            if row is None:
+            if row is None or ('enabled' in row.keys() and not row['enabled']):
                 return None
             return Identity(
                 user_id=row["user_id"],

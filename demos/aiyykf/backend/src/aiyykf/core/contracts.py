@@ -94,6 +94,8 @@ class CaliberCitation(BaseModel):
     change_reason: str = ""
     approved_by: str = ""
     source_version: str = ""
+    calculation_basis: Literal["unspecified", "current_uniform"] = "unspecified"
+    effective_dates_role: Literal["unspecified", "governance_record"] = "unspecified"
 
 
 class AnalysisResult(BaseModel):

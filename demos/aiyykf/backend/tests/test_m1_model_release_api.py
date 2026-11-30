@@ -106,14 +106,17 @@ def test_view_definition_drift_blocks_validation_with_reason(tmp_path: Path) -> 
     saved = _patch(client, csrf, {"expected_revision": 1, "changes": {"subject": "漂移候选"}})
     candidate_hash = saved.json()["candidate_hash"]
 
-    # 真实漂移：改写业务库里一张 DM 视图的定义
+    # 真实漂移：改写业务库里已发布 DM 行级视图的定义（金额口径被悄悄翻倍）
     db = client.app.state.business_db_path
     conn = sqlite3.connect(str(db))
-    conn.execute("DROP VIEW IF EXISTS dm_refund_daily")
+    conn.execute("DROP VIEW IF EXISTS dm_cash")
     conn.execute(
-        "CREATE VIEW dm_refund_daily AS SELECT business_date, region_code, channel,"
-        " branch_code, store_code, sku_code, metric_id, metric_value * 2 AS metric_value,"
-        " event_count, caliber_version FROM ads_cash_metric WHERE metric_id='M02'"
+        "CREATE VIEW dm_cash AS SELECT event_id, event_type,"
+        " amount_cent * 2 AS amount_cent, source_ref,"
+        " substr(occurred_at, 1, 10) AS business_date, occurred_at, region_code,"
+        " channel, branch_code, store_code, sku_code,"
+        " substr(occurred_at, 1, 7) AS attributed_period,"
+        " substr(occurred_at, 1, 10) AS attributed_date FROM cash_events"
     )
     conn.commit()
     conn.close()

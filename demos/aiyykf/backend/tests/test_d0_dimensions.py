@@ -1,10 +1,15 @@
 import sqlite3
 
-from aiyykf.data.generator import GeneratorConfig, generate
-from aiyykf.data.transform import build_dimensions
+from aiyykf.data.generator import GeneratorConfig, _retail_dims, generate
 from aiyykf.data.validators import validate_dataset_detailed
 
 DIM_TABLES = ("dim_region", "dim_branch", "dim_store", "dim_sku")
+DIM_KEYS = {
+    "dim_region": "region_code",
+    "dim_branch": "branch_code",
+    "dim_store": "store_code",
+    "dim_sku": "sku_code",
+}
 
 
 def _dim_counts(db: sqlite3.Connection) -> dict[str, int]:
@@ -14,49 +19,35 @@ def _dim_counts(db: sqlite3.Connection) -> dict[str, int]:
     }
 
 
-def test_region_keys_match_ods_source(tmp_path):
+def test_retail_dim_keys_match_seed_source(tmp_path):
+    """维表由生成器直接种入：四张 dim_* 的键集必须与种子行完全一致。"""
     manifest = generate(
         GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
         tmp_path,
     )
     with sqlite3.connect(manifest.database_path) as db:
-        ods = {row[0] for row in db.execute("SELECT region_code FROM ods_dim_region")}
-        dim = {row[0] for row in db.execute("SELECT region_code FROM dim_region")}
-    assert ods and ods == dim
+        for table, rows in _retail_dims().items():
+            seeded = {row[0] for row in rows}
+            dim = {row[0] for row in db.execute(f"SELECT {DIM_KEYS[table]} FROM {table}")}
+            assert seeded and seeded == dim
 
 
-def test_build_dimensions_idempotent(tmp_path):
-    manifest = generate(
-        GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
-        tmp_path,
-    )
-    with sqlite3.connect(manifest.database_path) as db:
-        original = _dim_counts(db)
-        assert all(count > 0 for count in original.values())
-
-        build_dimensions(db)
-        assert _dim_counts(db) == original
-
-        build_dimensions(db)
-        assert _dim_counts(db) == original
-
-
-def test_all_four_ods_dim_key_sets(tmp_path):
-    manifest = generate(
-        GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
-        tmp_path,
-    )
-    pairs = (
-        ("ods_dim_region", "dim_region", "region_code"),
-        ("ods_dim_branch", "dim_branch", "branch_code"),
-        ("ods_dim_store", "dim_store", "store_code"),
-        ("ods_dim_sku", "dim_sku", "sku_code"),
-    )
-    with sqlite3.connect(manifest.database_path) as db:
-        for ods_table, dim_table, key in pairs:
-            ods = {row[0] for row in db.execute(f"SELECT {key} FROM {ods_table}")}
-            dim = {row[0] for row in db.execute(f"SELECT {key} FROM {dim_table}")}
-            assert ods and ods == dim
+def test_generate_twice_same_seed_same_dims(tmp_path):
+    """同种子重放：两次生成的维表行数与内容一致（维度种子幂等）。"""
+    paths = []
+    for name in ("run-a", "run-b"):
+        manifest = generate(
+            GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
+            tmp_path / name,
+        )
+        paths.append(manifest.database_path)
+    with sqlite3.connect(paths[0]) as db_a, sqlite3.connect(paths[1]) as db_b:
+        assert all(count > 0 for count in _dim_counts(db_a).values())
+        assert _dim_counts(db_a) == _dim_counts(db_b)
+        for table, key in DIM_KEYS.items():
+            keys_a = {row[0] for row in db_a.execute(f"SELECT {key} FROM {table}")}
+            keys_b = {row[0] for row in db_b.execute(f"SELECT {key} FROM {table}")}
+            assert keys_a == keys_b
 
 
 def test_toy_dimensions_have_no_invented_rows(tmp_path):
@@ -64,18 +55,8 @@ def test_toy_dimensions_have_no_invented_rows(tmp_path):
         GeneratorConfig(template_version="toy-lifecycle-v1", seed=1, schema_version="v1"),
         tmp_path,
     )
-    tables = (
-        "ods_dim_region",
-        "ods_dim_branch",
-        "ods_dim_store",
-        "ods_dim_sku",
-        "dim_region",
-        "dim_branch",
-        "dim_store",
-        "dim_sku",
-    )
     with sqlite3.connect(manifest.database_path) as db:
-        for table in tables:
+        for table in DIM_TABLES:
             assert db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 0
 
 
@@ -115,24 +96,5 @@ def test_missing_fact_branch_code_blocks_activation(tmp_path):
         and f.blocks_activation
         and f.detail.startswith("事实维度缺失：cash_events.branch_code")
         and "BR-NOT-THERE" in f.detail
-        for f in report.findings
-    )
-
-
-def test_missing_dwd_fact_branch_code_blocks_activation(tmp_path):
-    """QR-DIM-013：DWD 事实维度引用缺失的错误种子必须阻断激活。"""
-    manifest = generate(
-        GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
-        tmp_path,
-    )
-    with sqlite3.connect(manifest.database_path) as db:
-        db.execute("UPDATE dwd_cash_fact SET branch_code='BR-DWD-NOT-THERE'")
-        db.commit()
-    report = validate_dataset_detailed(manifest.database_path)
-    assert report.ok is False
-    assert any(
-        f.code == "QR-DIM-013"
-        and f.blocks_activation
-        and "dwd_cash_fact.branch_code" in f.detail
         for f in report.findings
     )

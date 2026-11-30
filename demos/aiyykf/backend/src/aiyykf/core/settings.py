@@ -60,6 +60,8 @@ class Settings:
     qdrant_host: str = "127.0.0.1"
     qdrant_port: int = 6333
     qdrant_grpc_port: int = 6334
+    # Historical component tests opt into old HTTP contracts; no environment switch.
+    legacy_engineering_http: bool = False
     # A8: the budget comes from the server policy file, not from a
     # dataclass default. `Budget` is the fallback for a deployment without
     # the file; production always goes through `Budget.from_policy()`.
@@ -88,6 +90,7 @@ class Settings:
 
         return cls(
             root=path,
+            legacy_engineering_http=True,
             api_host=host,
             api_port=port,
             _dependency_checker=_checker,

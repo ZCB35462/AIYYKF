@@ -8,7 +8,7 @@ const ACCENT = "#087f80";
 export interface BarSeriesView {
   name: string;
   type: "bar";
-  data: number[];
+  data: Array<number | null>;
   itemStyle: { color: string; borderRadius: number[] };
   barMaxWidth: number;
   label: {

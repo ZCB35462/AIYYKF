@@ -8,15 +8,18 @@ export interface AccessUser {
 
 // 每个后台入口的能力要求（导航与路由保护同源；服务器逐接口实拦）。
 export const ADMIN_ENTRY_CAPABILITIES: Record<string, string[]> = {
+  "/admin/data": ["publish_config"],
+  "/admin/documents": ["edit_documents", "view_documents"],
+  "/admin/settings": ["publish_config", "manage_identities"],
   "/admin/agents": ["publish_config", "review_feedback"],
   "/admin/datasets": ["publish_config"],
   "/admin/assets": ["publish_config", "edit_documents", "view_technical_meta"],
-  "/admin/feedback": ["review_feedback"],
+  "/admin/feedback": ["review_feedback", "review_document_feedback"],
   "/admin/releases": ["publish_config"],
   "/admin/runtime": ["manage_runtime", "view_technical_meta"],
 };
 
-const ADMIN_CAPABILITIES = ["publish_config", "review_feedback", "manage_runtime"];
+const ADMIN_CAPABILITIES = ["publish_config", "review_feedback", "manage_runtime", "manage_identities", "edit_documents", "view_documents", "review_document_feedback"];
 
 export const BUSINESS_PATHS = [
   "/assistant",
@@ -28,12 +31,10 @@ export const BUSINESS_PATHS = [
 ] as const;
 
 export const ADMIN_PATHS = [
-  "/admin/agents",
-  "/admin/datasets",
-  "/admin/assets",
+  "/admin/data",
+  "/admin/documents",
   "/admin/feedback",
-  "/admin/releases",
-  "/admin/runtime",
+  "/admin/settings",
 ] as const;
 
 export function isAdminIdentity(me: AccessUser | null): boolean {

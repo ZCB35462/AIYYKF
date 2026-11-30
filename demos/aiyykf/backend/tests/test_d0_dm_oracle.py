@@ -7,14 +7,20 @@
   test_d0_dm_query_boundary.py 的模式。
 - query_metrics 的 M01/M02/M03 必须与独立期望完全一致（retail-demo-v1，
   2026-02 期间，Asia/Shanghai 左闭右开）。
-- 缺失侧（复制库后删 dm_payment_daily 视图 / 清空其支付侧行）不得伪装完整：
+- 缺失侧（复制库后删 dm_cash 视图 / 让支付侧指标查询无任何事实行）不得伪装完整：
   要么显式失败（如 DM_UNAVAILABLE），要么 status 非 completed 或
   limitations 明确承认不完整 —— 不允许把缺失侧补 0 后给出看似完整的净值。
+
+计划 25 伪造状态方法（旧的 caliber_excludes 注入/删 ADS 行已废弃）：
+  (a) 某指标缺行/缺侧 → 自定义 catalog 把 excludes_rules 换成
+      {"exclude_source_prefixes": ("",)}（全排除 → 查询无任何事实行）；
+  (b) 真零 → UPDATE cash_events SET amount_cent=0（行在、值为 0）。
 """
 
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -139,6 +145,25 @@ def _copy_db(src: Path, dst: Path) -> None:
         s.backup(d)
 
 
+# --- 缺侧/真零伪造 --------------------------------------------------------
+# （ADS 物化与 caliber_excludes 已删；伪造走自定义 catalog 全口径排除 /
+#   事件改写，视图 DDL 不动 —— 不触发 DM_VIEW_DRIFT。）
+
+
+def _catalog_excluding(catalog, metric_ids):
+    """自定义 catalog：指定指标全口径排除（exclude_source_prefixes 空前缀）。
+
+    渲染成 source_ref NOT LIKE '%' —— 查询时聚合无任何事实行（全排除→无组），
+    与「该侧没有发布」的残缺形态等价；其余指标/数据不动。
+    """
+    metrics = dict(catalog.metrics)
+    for mid in metric_ids:
+        metrics[mid] = replace(
+            metrics[mid], excludes_rules={"exclude_source_prefixes": ("",)}
+        )
+    return replace(catalog, metrics=metrics)
+
+
 # ---------------------------------------------------------------------------
 # 独立核数：M01/M02/M03 与原始事件手算一致
 # ---------------------------------------------------------------------------
@@ -165,32 +190,27 @@ def test_m03_matches_raw_event_oracle(retail_db, ctx, catalog):
 
 
 def test_missing_payment_view_is_not_falsely_complete(retail_db, tmp_path, ctx, catalog):
-    """支付视图整体缺失：显式失败或结果自认不完整。"""
+    """服务支付侧的 DM 视图整体缺失：显式失败或结果自认不完整。"""
     legacy = tmp_path / "no-payment-view.sqlite"
     _copy_db(retail_db, legacy)
     with sqlite3.connect(legacy) as db:
-        db.execute("DROP VIEW dm_payment_daily")
+        db.execute("DROP VIEW dm_cash")
         db.commit()
 
     outcome = _run_m01_m02_m03(legacy, ctx, catalog, dataset_id="no-payment-view")
-    _assert_not_falsely_complete(outcome, case="缺 dm_payment_daily 视图")
+    _assert_not_falsely_complete(outcome, case="缺 dm_cash 视图")
 
 
 def test_empty_payment_rows_are_not_falsely_complete(retail_db, tmp_path, ctx, catalog):
-    """支付侧行被清空（视图在、源事件在）：不得按 0 支付算出完整净值。"""
+    """支付侧无任何事实行（视图在、源事件在、口径全排除）：不得按 0 支付算出完整净值。"""
     isolated = tmp_path / "payment-side-empty.sqlite"
     _copy_db(retail_db, isolated)
-    with sqlite3.connect(isolated) as db:
-        # 清空 dm_payment_daily 的支付侧行（其投影源为 ads_cash_metric）
-        db.execute("DELETE FROM ads_cash_metric WHERE metric_id IN ('M01', 'M04')")
-        db.commit()
-    # 支付侧确实为空、退款侧仍有事实 —— 样例本身有效
-    with sqlite3.connect(isolated) as db:
-        assert db.execute("SELECT COUNT(*) FROM dm_payment_daily").fetchone()[0] == 0
-        assert db.execute("SELECT COUNT(*) FROM dm_refund_daily").fetchone()[0] > 0
+    # 支付侧指标（M01/M04）全口径排除 → 查询时聚合无任何事实行，
+    # 退款侧不动 —— 发布残缺的等价形态（不再注入口径表/删 ADS 行）。
+    emptied = _catalog_excluding(catalog, ("M01", "M04"))
 
-    outcome = _run_m01_m02_m03(isolated, ctx, catalog, dataset_id="payment-side-empty")
-    _assert_not_falsely_complete(outcome, case="支付侧行被清空")
+    outcome = _run_m01_m02_m03(isolated, ctx, emptied, dataset_id="payment-side-empty")
+    _assert_not_falsely_complete(outcome, case="支付侧无任何事实行")
     # 精确语义：缺失支付侧 → insufficient_evidence；基数/净值留空，不补 0。
     assert not isinstance(outcome, (CompileError, ExecutionError)), outcome
     assert outcome.status == "insufficient_evidence"
@@ -205,11 +225,14 @@ def test_zero_valued_rows_are_real_zero_not_missing(retail_db, tmp_path, ctx, ca
     isolated = tmp_path / "payment-zeroed.sqlite"
     _copy_db(retail_db, isolated)
     with sqlite3.connect(isolated) as db:
-        db.execute("UPDATE ads_cash_metric SET metric_value = 0 WHERE metric_id IN ('M01','M04')")
+        # 行还在（真实分组）、值全为 0 —— 与「缺行」是两种完全不同的事实状态
+        db.execute("UPDATE cash_events SET amount_cent = 0 WHERE event_type = 'payment'")
         db.commit()
     # 行还在、值为 0 —— 与「删行」是两种完全不同的事实状态
     with sqlite3.connect(isolated) as db:
-        assert db.execute("SELECT COUNT(*) FROM dm_payment_daily").fetchone()[0] > 0
+        assert db.execute(
+            "SELECT COUNT(*) FROM dm_cash WHERE event_type = 'payment'"
+        ).fetchone()[0] > 0
 
     outcome = _run_m01_m02_m03(isolated, ctx, catalog, dataset_id="payment-zeroed")
     assert not isinstance(outcome, (CompileError, ExecutionError)), outcome
@@ -234,16 +257,14 @@ def test_grouped_missing_side_stays_none_not_zero(retail_db, tmp_path, ctx, cata
     """分组行：缺失支付侧留空 None 不补 0，净收款同行留空，退款侧不动。"""
     isolated = tmp_path / "grouped-missing-pay.sqlite"
     _copy_db(retail_db, isolated)
-    with sqlite3.connect(isolated) as db:
-        db.execute("DELETE FROM ads_cash_metric WHERE metric_id IN ('M01','M04')")
-        db.commit()
+    emptied = _catalog_excluding(catalog, ("M01", "M04"))
 
     result = query_metrics(
         QuerySpec(metric_ids=["M01", "M02", "M03"], period=FEB, group_by=["channel"]),
         ctx,
         database_path=isolated,
         dataset_id="grouped-missing-pay",
-        catalog=catalog,
+        catalog=emptied,
     )
     assert result.status == "insufficient_evidence"
     assert result.rows
@@ -262,22 +283,26 @@ def test_two_refunds_do_not_amplify_one_payment(
 ) -> None:
     """10000 支付 + 1000/2000 两笔退款 → 净收 7000，且分组合计同样是 7000。
 
-    手工改写 ADS 的指标行（DM 视图是 ADS 的只读投影），把计划里的样例
-    变成可执行的断言：如果支付与退款被放进同一条 SQL 里 JOIN，
-    一笔支付会对上两笔退款，净收会被算成 10000-3000 之外的错值。
+    手工改写明细宽表事件，把计划里的样例变成可执行的断言：如果支付与退款
+    被放进同一条 SQL 里 JOIN，一笔支付会对上两笔退款，净收会被算成
+    10000-3000 之外的错值。
     """
     with sqlite3.connect(retail_db) as conn:
-        conn.execute("DELETE FROM ads_cash_metric")
+        conn.execute("DELETE FROM cash_events")
         conn.executemany(
-            "INSERT INTO ads_cash_metric (metric_id, business_date, region_code, "
-            "channel, branch_code, store_code, sku_code, metric_value, event_count, "
-            "caliber_version) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO cash_events(event_id, event_type, amount_cent, occurred_at, "
+            "source_ref, region_code, channel, branch_code, store_code, sku_code) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?)",
             [
-                ("M01", "2026-02-05", "CN-EAST", "online", "ALL", "ALL", "ALL", 10_000, 1, "1.0.0"),
-                ("M02", "2026-02-06", "CN-EAST", "online", "ALL", "ALL", "ALL", 1_000, 1, "1.0.0"),
-                ("M02", "2026-02-07", "CN-EAST", "online", "ALL", "ALL", "ALL", 2_000, 1, "1.0.0"),
+                ("t2-pay", "payment", 10_000, "2026-02-05T10:00:00", "ord-t2",
+                 "CN-EAST", "online", "ALL", "ALL", "ALL"),
+                ("t2-rf1", "refund", 1_000, "2026-02-06T10:00:00", "ord-t2",
+                 "CN-EAST", "online", "ALL", "ALL", "ALL"),
+                ("t2-rf2", "refund", 2_000, "2026-02-07T10:00:00", "ord-t2",
+                 "CN-EAST", "online", "ALL", "ALL", "ALL"),
             ],
         )
+        conn.commit()
 
     spec = QuerySpec(metric_ids=["M01", "M02", "M03"], period=FEB)
     result = query_metrics(

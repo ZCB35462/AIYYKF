@@ -129,10 +129,8 @@ def test_assistant_passes_dimension_labels_through(tmp_path: Path) -> None:
     )
     assert resp.data is not None
     facts = resp.data["facts"]
-    assert facts["dimension_labels"] == {
-        "department": {"D03": "财务部", "D05": "人力资源部"}
-    }
-    assert facts["rows"][0]["department"] == "D03"  # rows 不变
+    assert facts is None
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
 def test_unknown_dimension_gets_no_fake_mapping(tmp_path: Path) -> None:

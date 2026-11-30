@@ -1,9 +1,7 @@
-"""ChatBI 六段式回答范式（交付包 V1.1）：System Prompt 构建器与偏好开关。
+"""Compact business prompt safeguards and explicit deduction preference.
 
-验收清单锚点（交付包 §五）：
-- 固定顺序六段标记齐全；推演模块带固定免责句与风险分级标准；
-- 开关关闭时推演指令整块移除（规则7：一个字都不输出）；
-- 防幻觉/防绝对化守卫规则在 prompt 中逐条在场。
+The old filename remains for test references; forced six-part formatting is retired.
+Keep groundedness, units, periods, no automatic actions, and preference compatibility.
 """
 
 from __future__ import annotations
@@ -39,20 +37,19 @@ def toy_db(tmp_path):
 # build_system_prompt
 # ---------------------------------------------------------------------------
 
-def test_prompt_on_contains_all_six_section_markers():
+def test_prompt_on_no_longer_forces_six_sections():
     p = build_system_prompt(True)
     for marker in ("【结论摘要】", "【数据明细】", "【可视化】", "【推荐追问】", "【统计口径"):
-        assert marker in p
-    assert "【业务推演 · 潜在风险】" in p
+        assert marker not in p
+    assert '用户明确要求业务推演' in p
 
 
 def test_prompt_on_contains_fixed_disclaimer_and_risk_levels():
     p = build_system_prompt(True)
     # 固定免责句逐字在场（前端按首行匹配渲染）
     assert DEDUCTION_DISCLAIMER in p
-    assert "🔴高风险" in p and "🟡中风险" in p and "🟢低风险" in p
-    # ✅ 建议动作约定（每条风险配1条可落地建议）
-    assert "✅ 建议动作：" in p
+    assert '事实与预判强制隔离' in p
+    assert '不强制输出风险分级' in p
 
 
 def test_prompt_carries_tool_and_groundedness_rules():
@@ -69,13 +66,13 @@ def test_prompt_off_removes_deduction_block():
     p = build_system_prompt(False)
     # 关闭变体必须真正"无推演"：移除指令点名推演块（允许出现块名），
     # 但分级标准、免责句模板、事实/推演隔离等推演教学信号一并移除（probe 实测残留会诱导脑补）
-    assert "整块不出现" in p and "一个字都不输出" in p
+    assert '本轮禁止推演' in p
     assert DEDUCTION_DISCLAIMER not in p
     assert "🔴高风险" not in p and "🟡中风险" not in p and "🟢低风险" not in p
     assert "事实与预判强制隔离" not in p
-    # 其余五段与守卫规则不受开关影响
+    # Product no longer requires five sections when deductions are disabled.
     for marker in ("【结论摘要】", "【数据明细】", "【可视化】", "【推荐追问】", "【统计口径"):
-        assert marker in p
+        assert marker not in p
     assert "数据源绑定原则" in p
 
 

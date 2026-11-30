@@ -19,21 +19,17 @@ import sqlglot
 from sqlglot import exp
 
 from .compiler import (
-    ADS_CASH_TABLE,
-    ADS_INVENTORY_TABLE,
     CASH_TABLE,
-    DWD_CASH_TABLE,
-    DWD_INVENTORY_TABLE,
     INVENTORY_TABLE,
     CompileError,
 )
-from ..data.dm_views import DM_CASH_VIEWS, DM_INVENTORY_VIEWS, DM_RECORD_VIEWS
+from ..data.dm_views import DM_CASH_VIEWS, DM_INVENTORY_VIEWS
 
 # D0 Task 3：DM 消费视图是 ChatBI 的唯一数据消费入口。
 # 通用守卫把它们当已知只读对象（内部测试/管理流程仍走 guard_sql/guard_compiled）；
 # 公共执行点必须走 guard_chatbi_compiled —— 表集合强制落在 DM ∩ caller 交集内。
 CHATBI_ALLOWED_VIEWS: frozenset[str] = frozenset(
-    (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS, *DM_RECORD_VIEWS)
+    (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS)
 )
 
 # 维度表（2026-10-24）：编译器 LEFT JOIN 取中文名；只读查找表，
@@ -42,11 +38,8 @@ DEFAULT_ALLOWED_TABLES: frozenset[str] = frozenset(
     {
         CASH_TABLE,
         INVENTORY_TABLE,
-        # T40 四层：Agent 只读 ADS，DWD 供快照类指标，ODS/DWS 不进查询路径。
-        ADS_CASH_TABLE,
-        ADS_INVENTORY_TABLE,
-        DWD_CASH_TABLE,
-        DWD_INVENTORY_TABLE,
+        # 供数边界：Agent 只经 DM 视图读数（明细宽表是底料，口径在 caliber_* 表，
+        # 不进 SQL 白名单 —— 口径装载走内部连接，不走查询通道）。
         "dim_region",
         "dim_branch",
         "dim_store",
@@ -91,6 +84,7 @@ _ALLOWED_NODE_TYPES: frozenset[type] = frozenset(
         exp.LT,
         exp.LTE,
         exp.In,
+        exp.Like,
         exp.Neg,
         exp.Null,
         exp.Boolean,

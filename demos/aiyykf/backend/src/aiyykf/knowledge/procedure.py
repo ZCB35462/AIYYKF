@@ -56,7 +56,7 @@ def _validated_items(
         citation = entry.get("citation")
         if isinstance(citation, str) and citation.strip().isdigit():
             citation = int(citation.strip())
-        if not text or not isinstance(citation, int):
+        if not text or type(citation) is not int:
             continue
         if citation < 1 or citation > len(retrieved):
             continue
@@ -83,9 +83,11 @@ def _build_prompt(
     lines = [
         "你是制度办理助手。根据下列编号制度片段，抽取「办理步骤」与「所需材料」。",
         "只输出一个 JSON 对象，格式：",
-        '{"steps": [{"text": "步骤描述", "citation": <片段编号>}], '
-        '"materials": [{"text": "材料名称", "citation": <片段编号>}]}',
+        '{"steps": [{"text": "原文中的完整步骤", "citation": <片段编号>}], '
+        '"materials": [{"text": "原文中的材料要求", "citation": <片段编号>}]}',
         "规则：只能使用片段内信息；无相关内容给空数组；不得输出 JSON 以外的文字。",
+        "text 必须逐字摘录同一个 citation 片段内的连续子串；保留原标点、斜杠、数量、条件和‘或/且’，不得概括、改写或拼接不同句子。",
+        "只选直接回答本次问题的要求；不能把其他假别或其他事项的材料混入本次清单。",
         "",
         "制度片段：",
     ]
@@ -115,6 +117,8 @@ def extract_procedure(
     embedding_provider: EmbeddingProvider | None = None,
     vector_store: Any | None = None,
     k: int = 5,
+    base_result: dict[str, Any] | None = None,
+    strict_grounding: bool = False,
 ) -> dict[str, Any]:
     """Retrieve once, then let a real model structure steps/materials.
 
@@ -122,7 +126,7 @@ def extract_procedure(
     steps/materials (citation-validated), the retrieval citations, and the
     plain extractive answer as grounding.
     """
-    base = answer_policy_question(
+    base = base_result if base_result is not None else answer_policy_question(
         question,
         corpus_dir,
         ctx,
@@ -145,22 +149,28 @@ def extract_procedure(
         # K02：授权上下文清单与版本依赖 —— 历史/索引/反馈/cache 同源记录。
         "context_manifest": manifest,
         "dependencies": base.get("dependencies") or [],
+        "diagnostics": {"reason": "not_started", "proposed_items": 0, "valid_citation_items": 0,
+                        "invalid_citation_items": 0, "grounded_items": 0, "unsupported_items": 0},
     }
+    diagnostics = payload["diagnostics"]
 
     if gateway is None or gateway.is_stub:
         payload["mode"] = "stub"
         payload["used_stub_model"] = True
         payload["note"] = _STUB_NOTE
+        diagnostics["reason"] = "stub"
         return payload
 
     if base.get("mode") == "no_answer":
         # D-03 gate already refused in the retrieval layer — do not let the
         # model dress weakly-related hits up as steps/materials.
         payload["mode"] = "no_answer"
+        diagnostics["reason"] = "answer_refused"
         return payload
 
     if not retrieved:
         payload["mode"] = "no_retrieval"
+        diagnostics["reason"] = "no_retrieval"
         return payload
 
     # K04：材料抽取走注册模板（knowledge.procedure_extract，单一真源）
@@ -173,19 +183,46 @@ def extract_procedure(
     reply = gateway.respond([{"role": "user", "content": extraction_prompt}])
     if reply.error or not reply.content:
         payload["mode"] = "fallback_text"
+        diagnostics["reason"] = "model_error" if reply.error else "model_empty"
+        return payload
+    if reply.truncated:
+        payload["mode"] = "fallback_text"
+        diagnostics["reason"] = "model_truncated"
         return payload
 
     parsed = _parse_json_object(reply.content)
     if parsed is None:
         payload["mode"] = "fallback_text"
+        diagnostics["reason"] = "invalid_json"
         return payload
 
     steps = _validated_items(parsed.get("steps"), retrieved, manifest)
     materials = _validated_items(parsed.get("materials"), retrieved, manifest)
+    diagnostics["proposed_items"] = sum(len(parsed[key]) for key in ('steps', 'materials') if isinstance(parsed.get(key), list))
+    diagnostics["valid_citation_items"] = len(steps)+len(materials)
+    diagnostics["invalid_citation_items"] = diagnostics["proposed_items"]-diagnostics["valid_citation_items"]
+    if strict_grounding:
+        # The unified business surface only shows verbatim supported instructions.
+        cited = {(c.get("doc_id"), c.get("chunk_id"), c.get("version_id") or
+                  f"{c.get('doc_id')}@{c.get('version')}") for c in citations}
+        def supported(item):
+            if (item["doc_id"], item["chunk_id"], item["version_id"]) not in cited:
+                return False
+            chunk = retrieved[item["citation"]-1]
+            full = next((m.get("text", "") for m in manifest if m.get("doc_id") == chunk.get("doc_id") and m.get("chunk_id") == chunk.get("chunk_id")), chunk.get("snippet", ""))
+            compact = lambda text: "".join(str(text).split())
+            return compact(item["text"]) in compact(full)
+        steps = [item for item in steps if supported(item)]
+        materials = [item for item in materials if supported(item)]
+    diagnostics["grounded_items"] = len(steps)+len(materials)
+    diagnostics["unsupported_items"] = diagnostics["valid_citation_items"]-diagnostics["grounded_items"]
     if not steps and not materials:
         payload["mode"] = "no_procedure"
+        diagnostics["reason"] = ('no_items' if not diagnostics["proposed_items"] else
+                                 'no_valid_citations' if not diagnostics["valid_citation_items"] else 'no_grounded_items')
         return payload
 
     payload["steps"] = steps
     payload["materials"] = materials
+    diagnostics["reason"] = "grounded" if strict_grounding else "citation_validated"
     return payload

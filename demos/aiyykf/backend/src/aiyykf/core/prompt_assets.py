@@ -93,7 +93,7 @@ _TEMPLATES: dict[str, PromptTemplate] = {
     for t in (
         PromptTemplate(
             template_id="chatbi.intent_planning",
-            version="1.0.0",
+            version="2.0.1",
             category="intent_planning",
             build_ref="aiyykf.analysis.graph:build_system_prompt",
             variables=(
@@ -126,7 +126,7 @@ _TEMPLATES: dict[str, PromptTemplate] = {
         ),
         PromptTemplate(
             template_id="knowledge.procedure_extract",
-            version="1.0.0",
+            version="1.1.0",
             category="knowledge_answer",
             build_ref="aiyykf.knowledge.procedure:_build_prompt",
             variables=(

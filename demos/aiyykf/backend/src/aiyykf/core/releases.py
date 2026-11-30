@@ -324,17 +324,27 @@ class ReleaseService:
                 ]
             )
         )
-        # 依赖指纹即时核验：下线视图/定义/口径变更 → 旧计划缓存立即失效
         if _version_fingerprint(model, used) != plan.version_fingerprint:
-            raise ReleaseBlocked(
-                "PLAN_STALE", "视图定义/口径/依赖已变更，旧计划失效 —— 请重建计划"
-            )
-        scopes = frozenset(getattr(identity, "data_scopes", ()) or ())
-        if not set(plan.permissions) <= set(scopes):
-            raise ReleaseBlocked(
-                "PERMISSION_REVISED", "授权已修订/收窄 —— 旧计划不可执行"
-            )
+            raise ReleaseBlocked("PLAN_STALE", "计划依赖已变更，请重建计划")
+        if not set(plan.permissions) <= set(identity.data_scopes):
+            raise ReleaseBlocked("PERMISSION_REVISED", "授权已收窄，旧计划不可执行")
+        from ..analysis.capabilities import check_query_capabilities
+        from ..analysis.query_spec import QuerySpec, ValidationException
+        from ..core.contracts import RequestContext
+        from ..core.settings import Budget
+        from ..analysis.catalog import load_catalog
+        from ..core.assets import catalog_path
+        try:
+            check_query_capabilities(QuerySpec(metric_ids=list(used), period=dict(plan.period),
+                    group_by=list(plan.align_dimensions)),
+                RequestContext(identity=identity, release_id=active_release.release_id,
+                    trace_id="capability-check", budget=Budget()),
+                database_path, load_catalog(catalog_path()))
+        except ValidationException as exc:
+            raise ReleaseBlocked(exc.code, exc.message) from exc
         fingerprints = self._run_fingerprints(plan, used, model, identity, dataset_id)
+        from ..analysis.capabilities import dataset_fingerprint
+        fingerprints["dataset_content"] = dataset_fingerprint(database_path)
         cache_key = _sha(
             json.dumps(fingerprints, sort_keys=True)
             + json.dumps(dict(plan.period), sort_keys=True)

@@ -118,7 +118,9 @@ describe("buildResultBlocks", () => {
     if (chart && chart.kind === "chart") expect(chart.code).toBe("single_value");
   });
 
-  it("跨口径版本不出裸差值", () => {
+  it("跨口径版本不出裸差值（防御性契约，单版化后不触发）", () => {
+    // 计划 25 R3：正常路径两期恒为当前版、直接给差值；
+    // 异常载荷（版本不一致）仍兜底不出裸差值 —— 校验保留，无 notice 横幅。
     const blocks = buildResultBlocks({
       run_id: "run-4",
       kpis: [{ metric_id: "M02", value: 2_000, unit: "cent" }],
@@ -136,8 +138,25 @@ describe("buildResultBlocks", () => {
       expect(delta.display).toBe("—");
       expect(delta.reason).toContain("1.0.0");
     }
-    // 同时给显式不可比说明，而不是悄悄留白
-    expect(blockOf(blocks, "notice")).toBeTruthy();
+  });
+
+  it("单版口径下差值直接给出（计划 25 R3）", () => {
+    const blocks = buildResultBlocks({
+      run_id: "run-4b",
+      kpis: [],
+      change: {
+        base_cents: 3_000,
+        current_cents: 2_000,
+        base_version: "2.0.0",
+        current_version: "2.0.0",
+      },
+    });
+    const delta = blockOf(blocks, "delta");
+    expect(delta && delta.kind === "delta" ? delta.delta_cents : null).toBe(-1_000);
+    if (delta && delta.kind === "delta") {
+      expect(delta.comparable).toBe(true);
+      expect(delta.reason).toBeUndefined();
+    }
   });
 
   it("服务端判 same_metric_version=false 时同样不出差值", () => {

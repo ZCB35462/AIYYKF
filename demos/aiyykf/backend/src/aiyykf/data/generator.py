@@ -645,29 +645,28 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
     try:
         from .dm_views import create_dm_views, table_schema_sql, validate_dm_views
 
-        # DM 视图段不在此执行：视图在完整加工成功后创建（见文末 create_dm_views）。
+        # DM 视图段不在此执行：视图在口径数据落表后创建（见文末 create_dm_views）。
         conn.executescript(table_schema_sql())
-        # 维度来源：retail 模板写 ODS 维表（dim_* 由 build_dimensions 生成）；
-        # 其他模板空来源建空表（编码透传，行为不变）
+        # 维度种子：retail 模板直接种 dim_*；其他模板留空（编码透传，行为不变）
         for table, rows in _retail_dims().items():
-            if config.template_version == "retail-demo-v1":
+            if config.template_version in {"retail-demo-v1", "retail-excludes-v1"}:
                 if table == "dim_region":
                     conn.executemany(
-                        "INSERT INTO ods_dim_region(region_code,region_name) VALUES (?,?)", rows
+                        "INSERT INTO dim_region(region_code,region_name) VALUES (?,?)", rows
                     )
                 elif table == "dim_branch":
                     conn.executemany(
-                        "INSERT INTO ods_dim_branch(branch_code,branch_name,region_code) VALUES (?,?,?)",
+                        "INSERT INTO dim_branch(branch_code,branch_name,region_code) VALUES (?,?,?)",
                         rows,
                     )
                 elif table == "dim_store":
                     conn.executemany(
-                        "INSERT INTO ods_dim_store(store_code,store_name,branch_code) VALUES (?,?,?)",
+                        "INSERT INTO dim_store(store_code,store_name,branch_code) VALUES (?,?,?)",
                         rows,
                     )
                 elif table == "dim_sku":
                     conn.executemany(
-                        "INSERT INTO ods_dim_sku(sku_code,sku_name,category_name) VALUES (?,?,?)",
+                        "INSERT INTO dim_sku(sku_code,sku_name,category_name) VALUES (?,?,?)",
                         rows,
                     )
         conn.executemany(
@@ -694,37 +693,23 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
             "dim_counts": {
                 t: len(rows) for t, rows in _retail_dims().items()
             }
-            if config.template_version == "retail-demo-v1"
+            if config.template_version in {"retail-demo-v1", "retail-excludes-v1"}
             else {},
         }
         conn.execute(
             "INSERT INTO dataset_manifest(key,value) VALUES ('meta',?)",
             (json.dumps(meta, sort_keys=True),),
         )
-        # T40: 分层造数 —— 先产 ODS 原始事件，再跑清洗落 DWD，最后落 ADS。
-        # 这样"口径"在数据里是真的，不是文字描述。
-        from .transform import build_all, caliber_rules_from_catalog
-
-        # T32: 口径版本链来自指标目录（唯一真源）—— ADS 每一行的
-        # caliber_version 是"该指标在该业务日期实际生效的那一版"。
-        layer_counts = build_all(conn, caliber_rules_from_catalog())
-        meta["layers"] = {
-            "ods_cash": layer_counts.ods_cash,
-            "ods_inventory": layer_counts.ods_inventory,
-            "dwd_cash": layer_counts.dwd_cash,
-            "dwd_inventory": layer_counts.dwd_inventory,
-            "dws_cash": layer_counts.dws_cash,
-            "dws_inventory": layer_counts.dws_inventory,
-            "ads_cash": layer_counts.ads_cash,
-            "ads_inventory": layer_counts.ads_inventory,
-        }
+        # 计划 25：口径的可执行形态在指标目录（computation/排除），查询时编译；
+        # 库里不再落口径表 —— 造数只种明细宽表 + 维表。
+        meta["counts"] = {"cash_events": len(cash), "inventory_events": len(inv)}
         conn.execute(
             "INSERT INTO dataset_manifest(key,value) VALUES ('meta',?) "
             "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
             (json.dumps(meta, sort_keys=True),),
         )
         conn.commit()
-        # D0 Task 2: 完整加工成功后创建/验证 DM 消费视图；校验失败即拒绝该候选。
+        # D0 Task 2: 口径数据落表后创建/验证 DM 消费视图；校验失败即拒绝该候选。
         create_dm_views(conn)
         dm_problems = validate_dm_views(conn)
         if dm_problems:

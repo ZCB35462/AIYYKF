@@ -29,7 +29,10 @@ export function ChartCard({
   kindOverride?: ChartViewKind;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const clickHandler = useRef(onBarClick);
+  const clickable = !!onBarClick;
   const [kind, setKind] = useState<ChartViewKind>("bar");
+  useEffect(() => { clickHandler.current = onBarClick; }, [onBarClick]);
   const single = chart.type === "kpi" || (chart.categories || []).length < 2;
   // G1-A：饼图启用条件（decideChartType pie 规则）+ 运行时回退：
   // 请求 pie 但数据不适用（负值/混合单位）→ 回退柱图并给出原因提示。
@@ -63,15 +66,15 @@ export function ChartCard({
           type: "line",
         }));
       }
-      if (onBarClick && (chart.categories || []).length) {
+      if (clickable && (chart.categories || []).length) {
         (opt as Record<string, unknown>).clickable = true;
       }
       instance.setOption(opt);
     }
-    if (onBarClick) {
+    if (clickable) {
       instance.on("click", (params) => {
         const name = (params as { name?: string }).name;
-        if (name) onBarClick(name);
+        if (name) clickHandler.current?.(name);
       });
     }
     const onResize = () => instance.resize();
@@ -80,7 +83,7 @@ export function ChartCard({
       window.removeEventListener("resize", onResize);
       instance.dispose();
     };
-  }, [chart, labels, single, effective, onBarClick]);
+  }, [chart, labels, single, effective, clickable]);
 
   if (single && effective !== "table") {
     return <p className="muted">单指标查询，无数值对比图（数值见上方 KPI 卡）。</p>;

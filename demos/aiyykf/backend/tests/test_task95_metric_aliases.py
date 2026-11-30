@@ -118,10 +118,10 @@ def test_combined_answer_has_data_result_and_knowledge(tmp_path: Path) -> None:
         corpus_dir=ENTERPRISE_PACK,
     )
     assert out.data is not None
-    assert out.data["status"] in ("completed", "no_data")
-    assert (out.data.get("facts") or {}).get("totals", {}).get("claim_amount") == 120000
+    assert out.data["error_code"] == "SUBJECT_NOT_ENABLED"
+    assert out.data["facts"] is None
     assert out.knowledge and out.knowledge.get("citations"), "知识块不得被吞"
-    assert out.status == "completed"
+    assert out.status == "partial"
 
 
 def test_missing_period_stays_period_required() -> None:

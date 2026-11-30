@@ -11,6 +11,11 @@ metrics:
   M01:
     name: 支付成功金额
     grain: transaction
+    computation:
+      kind: sum
+      subject: cash
+      measure: amount_cent
+      event_types: [payment]
     time_axis: payment
     unit: cent
     formula: 支付事件成功金额合计（分/100）
@@ -48,14 +53,19 @@ metrics:
       grain_note: transaction，按支付发生期归属
       dedup_rule: 同一 source_ref 只计一次；退款单不计入本指标
     lineage:
-      source_tables: [ods_cash_events]
-      fact_table: dwd_cash_fact
-      serving_table: ads_cash_metric
+      source_tables: [cash_events]
+      fact_table: cash_events
+      serving_table: dm_payment_daily
     upstream_systems: [收银系统, 线上商城, 会员中心]
     refresh: "每日 T+1 07:30"
   M02:
     name: 成功退款金额
     grain: transaction
+    computation:
+      kind: sum
+      subject: cash
+      measure: amount_cent
+      event_types: [refund]
     time_axis: refund
     unit: cent
     formula: 退款事件成功金额合计
@@ -87,9 +97,9 @@ metrics:
       grain_note: transaction，按退款发生期归属
       dedup_rule: 同一 source_ref 只计一次；退款单与原支付单不得互相冲抵
     lineage:
-      source_tables: [ods_cash_events]
-      fact_table: dwd_cash_fact
-      serving_table: ads_cash_metric
+      source_tables: [cash_events]
+      fact_table: cash_events
+      serving_table: dm_refund_daily
     upstream_systems: [收银系统, 线上商城, 售后工单系统]
     refresh: "每日 T+1 07:30"
     # —— 口径版本链（T32）——
@@ -173,9 +183,9 @@ metrics:
       grain_note: transaction，派生自期间聚合指标
       dedup_rule: 沿用 M01/M02 的去重规则，不额外去重
     lineage:
-      source_tables: [ods_cash_events]
-      fact_table: dwd_cash_fact
-      serving_table: ads_cash_metric
+      source_tables: [cash_events]
+      fact_table: cash_events
+      serving_table: dm_payment_daily
     upstream_systems: [收银系统, 线上商城]
     refresh: "每日 T+1 07:30"
     # —— 口径版本链（T32）——
@@ -226,6 +236,11 @@ metrics:
   M04:
     name: 支付订单数
     grain: transaction
+    computation:
+      kind: count_distinct
+      subject: cash
+      measure: source_ref
+      event_types: [payment]
     time_axis: payment
     unit: 单
     formula: 期间有成功支付的不同 order_id 去重计数
@@ -256,9 +271,9 @@ metrics:
       grain_note: transaction，按支付发生期归属
       dedup_rule: 按 source_ref（订单号）去重
     lineage:
-      source_tables: [ods_cash_events]
-      fact_table: dwd_cash_fact
-      serving_table: ads_cash_metric
+      source_tables: [cash_events]
+      fact_table: cash_events
+      serving_table: dm_payment_daily
     upstream_systems: [收银系统, 线上商城]
     refresh: "每日 T+1 07:30"
   M05:
@@ -289,9 +304,9 @@ metrics:
       grain_note: transaction，按支付发生期归属
       dedup_rule: 按客户号去重
     lineage:
-      source_tables: [ods_cash_events]
-      fact_table: dwd_cash_fact
-      serving_table: ads_cash_metric
+      source_tables: [cash_events]
+      fact_table: cash_events
+      serving_table: dm_payment_daily
     upstream_systems: [会员中心, 收银系统]
     refresh: "每日 T+1 07:30"
   M06:
@@ -322,9 +337,9 @@ metrics:
       grain_note: 派生指标，随 M01/M04 的维度拆分
       dedup_rule: 沿用 M01/M04 的去重规则
     lineage:
-      source_tables: [ods_cash_events]
-      fact_table: dwd_cash_fact
-      serving_table: ads_cash_metric
+      source_tables: [cash_events]
+      fact_table: cash_events
+      serving_table: dm_payment_daily
     upstream_systems: [收银系统, 线上商城]
     refresh: "每日 T+1 07:30"
   M07:
@@ -354,14 +369,19 @@ metrics:
       grain_note: transaction，按采购单据日期归属
       dedup_rule: 同一采购单行只计一次
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [采购系统, 供应商协同平台]
     refresh: "每日 T+1 07:30"
   M08:
     name: 验收收货量
     grain: transaction
+    computation:
+      kind: sum
+      subject: inventory
+      measure: qty
+      event_types: [receipt]
     time_axis: receipt
     unit: 件
     formula: 验收收货数量合计（事件 qty 求和；当前 demo 无质检状态维度，不分状态）
@@ -386,14 +406,19 @@ metrics:
       grain_note: transaction，按收货发生期归属
       dedup_rule: 同一收货单不重复计入
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [WMS 系统, 采购系统]
     refresh: "每日 T+1 07:30"
   M09:
     name: 客户履约发出量
     grain: transaction
+    computation:
+      kind: sum
+      subject: inventory
+      measure: qty
+      event_types: [fulfillment]
     time_axis: fulfillment
     unit: 件
     formula: 履约发出数量合计（事件 qty 求和；当前 demo 不做分批去重）
@@ -418,9 +443,9 @@ metrics:
       grain_note: transaction，按履约发生期归属
       dedup_rule: 当前 demo 按事件行计数，不做分批去重
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [订单系统, WMS 系统]
     refresh: "每日 T+1 07:30"
   M10:
@@ -451,9 +476,9 @@ metrics:
       grain_note: snapshot，按指定时点计算
       dedup_rule: 按订单行去重
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [订单系统, WMS 系统]
     refresh: "每日 T+1 07:30"
   M11:
@@ -484,14 +509,19 @@ metrics:
       grain_note: transaction，按申请提交期归属
       dedup_rule: 同一诉求只保留首条有效申请
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [售后工单系统]
     refresh: "每日 T+1 07:30"
   M12:
     name: 实物退回量
     grain: transaction
+    computation:
+      kind: sum
+      subject: inventory
+      measure: qty
+      event_types: [return_receipt]
     time_axis: return_receipt
     unit: 件
     formula: 退回收货数量合计（事件 qty 求和）
@@ -517,9 +547,9 @@ metrics:
       grain_note: transaction，按退货收货期归属
       dedup_rule: 同一退货单不重复计入
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [售后工单系统, WMS 系统]
     refresh: "每日 T+1 07:30"
   M13:
@@ -549,14 +579,17 @@ metrics:
       grain_note: transaction，按质检完成期归属
       dedup_rule: 同一退回件只恢复一次
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [质检系统, WMS 系统]
     refresh: "每日 T+1 07:30"
   M14:
     name: 实存量
     grain: snapshot
+    computation:
+      kind: snapshot_balance
+      subject: inventory
     time_axis: as_of
     unit: 件
     formula: 指定时点可售+待检+不可售
@@ -582,14 +615,17 @@ metrics:
       grain_note: snapshot，按指定时点计算
       dedup_rule: 不适用（结存指标）
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_snapshot_events
     upstream_systems: [WMS 系统, 库存系统]
     refresh: "每日 T+1 07:30"
   M15:
     name: 可售实存量
     grain: snapshot
+    computation:
+      kind: snapshot_balance
+      subject: inventory
     time_axis: as_of
     unit: 件
     formula: 指定时点可售状态余额
@@ -615,9 +651,9 @@ metrics:
       grain_note: snapshot，按指定时点计算
       dedup_rule: 不适用（结存指标）
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_snapshot_events
     upstream_systems: [WMS 系统, 库存系统]
     refresh: "每日 T+1 07:30"
   M16:
@@ -647,9 +683,9 @@ metrics:
       grain_note: snapshot，按指定时点计算
       dedup_rule: 不适用（结存指标）
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [库存系统, 订单系统]
     refresh: "每日 T+1 07:30"
   M17:
@@ -680,9 +716,9 @@ metrics:
       grain_note: snapshot，随 M15/M16 的维度拆分
       dedup_rule: 不适用（结存指标派生）
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [库存系统, 订单系统]
     refresh: "每日 T+1 07:30"
   M18:
@@ -712,9 +748,9 @@ metrics:
       grain_note: snapshot，按指定时点计算
       dedup_rule: 同一调拨单不重复计入
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [WMS 系统, 调拨系统]
     refresh: "每日 T+1 07:30"
   M19:
@@ -744,14 +780,19 @@ metrics:
       grain_note: transaction，按调整入账期归属
       dedup_rule: 同一盘点单据只入账一次
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [库存系统, 盘点系统]
     refresh: "每日 T+1 07:30"
   M20:
     name: 采购退供量
     grain: transaction
+    computation:
+      kind: sum
+      subject: inventory
+      measure: qty
+      event_types: [supplier_return]
     time_axis: supplier_return
     unit: 件
     formula: 退供出库数量合计（事件 qty 求和）
@@ -776,14 +817,19 @@ metrics:
       grain_note: transaction，按退供出库期归属
       dedup_rule: 同一退供单不重复计入
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [采购系统, WMS 系统]
     refresh: "每日 T+1 07:30"
   M21:
     name: 报损量
     grain: transaction
+    computation:
+      kind: sum
+      subject: inventory
+      measure: qty
+      event_types: [damage]
     time_axis: damage
     unit: 件
     formula: 报损数量合计（事件 qty 求和）
@@ -808,9 +854,9 @@ metrics:
       grain_note: transaction，按报损确认期归属
       dedup_rule: 同一报损单不重复计入
     lineage:
-      source_tables: [ods_inventory_events]
-      fact_table: dwd_inventory_fact
-      serving_table: ads_inventory_metric
+      source_tables: [inventory_events]
+      fact_table: inventory_events
+      serving_table: dm_inventory_metric
     upstream_systems: [售后工单系统, WMS 系统]
     refresh: "每日 T+1 07:30"
 

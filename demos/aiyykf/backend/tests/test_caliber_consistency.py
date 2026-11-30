@@ -9,8 +9,10 @@
 "支付事件成功金额合计"，编译器实际怎么算，目录管不着。两边要改必须同步改，
 改漏一边就静默算错 —— 这是典型的"两套真相"。
 
-改造后口径住在 ADS 层的数据里。本文件是"两套真相被消灭"的证据：
-每个指标在目录里写的口径，必须能在 ADS 数据里被独立复算出来，且分毫不差。
+计划 25 之后口径的可执行形态住指标目录（computation + excludes_rules），
+查询时聚合到 DM 行级视图上。本文件是"两套真相被消灭"的证据：
+每个指标在目录里写的口径（formula 文字），必须能从明细宽表独立复算，
+与目录 computation 渲染出的查询时聚合分毫不差。
 """
 
 from __future__ import annotations
@@ -20,8 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from aiyykf.analysis.catalog import load_catalog
-from aiyykf.analysis.compiler import ADS_CASH_TABLE, ADS_INVENTORY_TABLE
+from aiyykf.analysis.catalog import load_catalog, render_aggregation, render_excludes
 from aiyykf.data.generator import GeneratorConfig, generate
 
 
@@ -41,50 +42,61 @@ def catalog():
     return load_catalog(catalog_path())
 
 
-# 指标 -> 独立复算口径的 SQL（不复用 transform.py 的表达式，独立实现一遍，
-# 两边算出同一个数才算一致 —— 这才是真正的一致性检验）
+# 指标 -> (服务它的 DM 行级视图, 独立复算口径的 SQL)（不复用视图定义的表达式，
+# 从明细宽表独立实现一遍，两边算出同一个数才算一致 —— 这才是真正的一致性检验）
 _INDEPENDENT_RECOMPUTE = {
     "M01": (
-        ADS_CASH_TABLE,
-        "SELECT COALESCE(SUM(amount_cent), 0) FROM dwd_cash_fact "
+        "dm_cash",
+        "SELECT COALESCE(SUM(amount_cent), 0) FROM cash_events "
         "WHERE event_type = 'payment'"
     ),
     "M02": (
-        ADS_CASH_TABLE,
-        "SELECT COALESCE(SUM(amount_cent), 0) FROM dwd_cash_fact "
+        "dm_cash",
+        "SELECT COALESCE(SUM(amount_cent), 0) FROM cash_events "
         "WHERE event_type = 'refund'"
     ),
     "M04": (
-        ADS_CASH_TABLE,
-        "SELECT COUNT(DISTINCT source_ref) FROM dwd_cash_fact "
+        "dm_cash",
+        "SELECT COUNT(DISTINCT source_ref) FROM cash_events "
         "WHERE event_type = 'payment'"
     ),
     "M08": (
-        ADS_INVENTORY_TABLE,
-        "SELECT COALESCE(SUM(qty), 0) FROM dwd_inventory_fact "
+        "dm_inventory",
+        "SELECT COALESCE(SUM(qty), 0) FROM inventory_events "
         "WHERE event_type = 'receipt'"
     ),
     "M09": (
-        ADS_INVENTORY_TABLE,
-        "SELECT COALESCE(SUM(qty), 0) FROM dwd_inventory_fact "
+        "dm_inventory",
+        "SELECT COALESCE(SUM(qty), 0) FROM inventory_events "
         "WHERE event_type = 'fulfillment'"
     ),
     "M12": (
-        ADS_INVENTORY_TABLE,
-        "SELECT COALESCE(SUM(qty), 0) FROM dwd_inventory_fact "
+        "dm_inventory",
+        "SELECT COALESCE(SUM(qty), 0) FROM inventory_events "
         "WHERE event_type = 'return_receipt'"
     ),
     "M20": (
-        ADS_INVENTORY_TABLE,
-        "SELECT COALESCE(SUM(qty), 0) FROM dwd_inventory_fact "
+        "dm_inventory",
+        "SELECT COALESCE(SUM(qty), 0) FROM inventory_events "
         "WHERE event_type = 'supplier_return'"
     ),
     "M21": (
-        ADS_INVENTORY_TABLE,
-        "SELECT COALESCE(SUM(qty), 0) FROM dwd_inventory_fact "
+        "dm_inventory",
+        "SELECT COALESCE(SUM(qty), 0) FROM inventory_events "
         "WHERE event_type = 'damage'"
     ),
 }
+
+
+def _served_value(conn: sqlite3.Connection, metric, view: str):
+    """目录口径的可执行形态（computation/excludes_rules 渲染）在 DM 视图上的值。
+
+    这正是查询时聚合执行的表达式 —— 目录写什么口径，数据就该算出什么数。
+    """
+    agg_sql = render_aggregation(metric.computation)
+    excludes = render_excludes(metric.excludes_rules)
+    where = f" WHERE {excludes}" if excludes else ""
+    return conn.execute(f"SELECT {agg_sql} FROM {view}{where}").fetchone()[0]
 
 
 @pytest.mark.parametrize("metric_id", sorted(_INDEPENDENT_RECOMPUTE))
@@ -93,18 +105,15 @@ def test_the_catalog_formula_matches_the_ads_data(
     catalog,
     metric_id: str
 ) -> None:
-    """目录里的口径说明必须与 ADS 实际算出来的值一致。
+    """目录里的口径说明必须与 DM 视图查询时聚合算出来的值一致。
 
     这是本文件最重要的一条：它让 ``formula`` 从死代码变成**可验证的口径卡**。
-    如果有人改了 ADS 的计算却没改目录（或反之），这条测试会立刻失败。
+    如果有人改了 computation 渲染却没改目录（或反之），这条测试会立刻失败。
     """
-    ads_table, recompute_sql = _INDEPENDENT_RECOMPUTE[metric_id]
+    dm_view, recompute_sql = _INDEPENDENT_RECOMPUTE[metric_id]
     conn = sqlite3.connect(retail_db)
     try:
-        ads_value = conn.execute(
-            f"SELECT COALESCE(SUM(metric_value), 0) FROM {ads_table} WHERE metric_id = ?",
-            (metric_id,),
-        ).fetchone()[0]
+        served_value = _served_value(conn, catalog.get(metric_id), dm_view)
         recomputed = conn.execute(recompute_sql).fetchone()[0]
     finally:
         conn.close()
@@ -113,30 +122,27 @@ def test_the_catalog_formula_matches_the_ads_data(
     # 目录必须写了这个指标的口径（不再是空字符串的死字段）
     assert metric.formula, f"{metric_id} 的口径说明为空"
     # 口径必须与数据对得上
-    assert ads_value == recomputed, (
-        f"{metric_id} ({metric.name}) 目录口径与 ADS 数据不一致: "
-        f"ADS={ads_value} 独立复算={recomputed} 目录说明={metric.formula}"
+    assert served_value == recomputed, (
+        f"{metric_id} ({metric.name}) 目录口径与 DM 视图数据不一致: "
+        f"视图={served_value} 独立复算={recomputed} 目录说明={metric.formula}"
     )
 
 
-def test_every_catalog_metric_that_has_an_ads_counterpart_is_consistent(
+def test_every_catalog_metric_that_has_a_served_counterpart_is_consistent(
     retail_db: Path,
     catalog,
 ) -> None:
-    """目录里所有有 ADS 对应物的指标，一次性全查一遍。
+    """目录里所有有 DM 视图对应物的指标，一次性全查一遍。
 
     逐个指标写测试容易漏；这里用参数化把"漏网"的可能性消掉。
     """
     conn = sqlite3.connect(retail_db)
     try:
-        for metric_id, (ads_table, recompute_sql) in _INDEPENDENT_RECOMPUTE.items():
+        for metric_id, (dm_view, recompute_sql) in _INDEPENDENT_RECOMPUTE.items():
             assert metric_id in catalog.metrics, metric_id
-            ads_value = conn.execute(
-                f"SELECT COALESCE(SUM(metric_value), 0) FROM {ads_table} WHERE metric_id = ?",
-                (metric_id,),
-            ).fetchone()[0]
+            served_value = _served_value(conn, catalog.get(metric_id), dm_view)
             recomputed = conn.execute(recompute_sql).fetchone()[0]
-            assert ads_value == recomputed, f"{metric_id}: {ads_value} != {recomputed}"
+            assert served_value == recomputed, f"{metric_id}: {served_value} != {recomputed}"
     finally:
         conn.close()
 

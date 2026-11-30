@@ -26,6 +26,8 @@ from aiyykf.knowledge.corpus import resolve_corpus_dir
 from aiyykf.core.runtime_config import RuntimeConfigStore
 
 # 接线前快照（E0 确定性；citations/manifest 为 chunk_id 列表；answer_sha 前 16 位）
+# 2026-11-29: five answer hashes change only for corrected overlap notices;
+# before/after comparison verified all citation/manifest/mode fields and remaining text unchanged.
 #
 # 快照更新记录（有意重冻结，不是放宽）：
 # * 2026-11-11 触发提交 22250b3（K3 补裁决 + 重建知识包）：企业包 100 篇正文
@@ -55,7 +57,7 @@ SNAPSHOT = [
             "POL-ATTEND-003#3",
             "POL-LEAVE-002#5",
         ],
-        "answer_sha": "df8243435add5c76",
+        "answer_sha": "2b47d8a6b674baee",
     },
     {
         "pack": "reviewed-corpus",
@@ -75,7 +77,7 @@ SNAPSHOT = [
             "POL-WH-006#1",
             "POL-EXPENSE-004#2",
         ],
-        "answer_sha": "80b9e3fddfa82adf",
+        "answer_sha": "f3a9c4fefb517da4",
     },
     {
         "pack": "reviewed-corpus",
@@ -95,7 +97,7 @@ SNAPSHOT = [
             "POL-SALES-007#3",
             "POL-EXPENSE-004#4",
         ],
-        "answer_sha": "a6bc513f89cb2835",
+        "answer_sha": "e2a1b46e83e0e1b7",
     },
     {
         "pack": "reviewed-corpus",
@@ -115,7 +117,7 @@ SNAPSHOT = [
             "POL-EXPENSE-004#4",
             "POL-EXPENSE-004#1",
         ],
-        "answer_sha": "87c9bb792bf53267",
+        "answer_sha": "99ee10cbe898b5af",
     },
     {
         "pack": "enterprise-demo",
@@ -137,7 +139,7 @@ SNAPSHOT = [
         ],
         # 2026-11-11（22250b3 K3）重冻结：企业包正文重写后答案内嵌摘录变化，
         # citations/manifest/mode 与旧值逐项一致（差异仅 answer_sha）。
-        "answer_sha": "cc5389b3df8c9d6a",
+        "answer_sha": "59115c199d81f7d1",
     },
     {
         "pack": "enterprise-demo",

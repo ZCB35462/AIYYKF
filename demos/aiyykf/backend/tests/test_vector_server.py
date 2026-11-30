@@ -100,8 +100,13 @@ class _StubQdrant:
             self.points.clear()
             return _Resp({"result": True})
         if method == "POST" and path.endswith("/points/delete"):
-            for key in (body or {}).get("points", []):
-                self.points.pop(key, None)
+            # 真 Qdrant 语义：/points/delete 只认点 ID（_stable_id 映射的整数），
+            # 不认业务键 —— stub 必须同构，否则会掩盖「业务键当点 ID 发」的 bug。
+            idmap = {_stable_id(k): k for k in self.points}
+            for pid in (body or {}).get("points", []):
+                key = idmap.get(pid, pid if isinstance(pid, str) else None)
+                if key is not None:
+                    self.points.pop(key, None)
             return _Resp({"result": True})
         if method == "POST" and path.endswith("/points/scroll"):
             return _Resp(

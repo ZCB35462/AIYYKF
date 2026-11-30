@@ -20,7 +20,6 @@ see that before the number, not after.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Any
 
 from ..core.contracts import CaliberCitation
@@ -32,25 +31,6 @@ __all__ = [
 ]
 
 
-def _as_of_from_spec(period: dict[str, Any] | None, as_of: str | None) -> date:
-    """The date at which the caliber version is resolved.
-
-    A period query resolves at its **start** — asking for 2026-01 means
-    "the caliber that was in effect when 2026-01 happened".
-    """
-    if as_of:
-        try:
-            return date.fromisoformat(str(as_of)[:10])
-        except ValueError:
-            return date.today()
-    if period:
-        try:
-            return date.fromisoformat(str(period.get("start")))
-        except (ValueError, TypeError):
-            return date.today()
-    return date.today()
-
-
 def build_caliber_citations(
     catalog: MetricCatalog,
     metric_ids: list[str] | tuple[str, ...],
@@ -60,11 +40,11 @@ def build_caliber_citations(
 ) -> list[CaliberCitation]:
     """Build the structured caliber citations for a set of metrics.
 
-    The version is resolved against the query period, so the card says
-    "M02 v1.0.0" for a January query and "M02 v2.0.0" for a February one —
-    which is exactly the fact the reader needs.
+    计划 25 R3（口径单版化）：引用标注目录的**当前版本**（current），
+    不随查询期间变化 —— 全期间同一口径出数，天然可比。
+    版本链退为口径卡的变更历史（change_reason / approved_by 取当前版变更记录）。
+    period / as_of 参数保留签名兼容，不再参与版本选择。
     """
-    target = _as_of_from_spec(period, as_of)
     citations: list[CaliberCitation] = []
     for metric_id in metric_ids:
         metric = catalog.metrics.get(metric_id)
@@ -86,10 +66,8 @@ def build_caliber_citations(
             excludes = list(metric.caliber.excludes)
             grain_note = metric.caliber.grain_note
         if metric.versions:
-            try:
-                version = catalog.version_at(metric_id, target)
-            except Exception:  # noqa: BLE001 — a broken chain must not break the query
-                version = metric.versions[0]
+            # 当前版 = valid_from 最大的那条；历史版本只作变更历史展示。
+            version = max(metric.versions, key=lambda v: v.valid_from)
             semver = version.semver
             valid_from = version.valid_from.isoformat()
             valid_to = version.valid_to.isoformat() if version.valid_to else None
@@ -118,6 +96,8 @@ def build_caliber_citations(
                 change_reason=change_reason,
                 approved_by=approved_by,
                 source_version=catalog.version,
+                calculation_basis="current_uniform",
+                effective_dates_role="governance_record",
             )
         )
     return citations

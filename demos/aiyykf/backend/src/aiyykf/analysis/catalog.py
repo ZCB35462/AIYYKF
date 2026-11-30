@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
@@ -87,6 +88,21 @@ class Lineage:
 
 
 @dataclass(frozen=True)
+class Computation:
+    """查询时聚合定义（计划 25 R2）—— 口径的**可执行形态**。
+
+    受控编译器按它生成 GROUP BY SQL，对 DM 行级视图查询时聚合。
+    ``kind`` 只允许白名单值；``measure`` / ``event_types`` 是目录可信字面量，
+    渲染进 SQL 前逐值校验标识符/词法 —— 不可能从目录注入 SQL。
+    """
+
+    kind: str  # sum | count_distinct | snapshot_balance
+    subject: str = "cash"  # cash | inventory —— 决定查哪张 DM 行级视图
+    measure: str = ""  # sum / count_distinct 的度量列
+    event_types: tuple[str, ...] = ()  # 行过滤（CASE 条件）
+
+
+@dataclass(frozen=True)
 class MetricDef:
     metric_id: str
     name: str
@@ -115,6 +131,15 @@ class MetricDef:
     # 与 caliber.excludes（说明性文本）不同，这里是能编译成 SQL 的条款。
     # 支持的键：exclude_event_types / exclude_source_prefixes / exclude_channel。
     excludes_rules: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    # 计划 25 R2：查询时聚合定义（None = 未编译/程序派生/口径卡专用指标）。
+    computation: Computation | None = None
+
+    @property
+    def current_semver(self) -> str:
+        """当前生效口径版本（计划 25 R3：只按最新版出数）。"""
+        if not self.versions:
+            return "1.0.0"
+        return max(self.versions, key=lambda v: v.valid_from).semver
 
     @property
     def domains(self) -> tuple[str, ...]:
@@ -260,6 +285,77 @@ def _load_lineage(raw: dict[str, Any]) -> Lineage | None:
     )
 
 
+_AGG_KINDS = {"sum", "count_distinct", "snapshot_balance"}
+_AGG_SUBJECTS = {"cash", "inventory"}
+_TOKEN_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def _load_computation(raw: dict[str, Any]) -> Computation | None:
+    """解析查询时聚合定义。缺失/非法即 None（不编译该指标）。"""
+    comp = raw.get("computation")
+    if not isinstance(comp, dict):
+        return None
+    kind = str(comp.get("kind") or "")
+    if kind not in _AGG_KINDS:
+        return None
+    subject = str(comp.get("subject") or "cash")
+    if subject not in _AGG_SUBJECTS:
+        return None
+    measure = str(comp.get("measure") or "")
+    if kind != "snapshot_balance" and not _TOKEN_RE.match(measure):
+        return None
+    event_types = tuple(str(x) for x in (comp.get("event_types") or ()))
+    if any(not _TOKEN_RE.match(t) for t in event_types):
+        return None
+    return Computation(
+        kind=kind, subject=subject, measure=measure, event_types=event_types
+    )
+
+
+def _quote(value: str) -> str:
+    """目录字面量进 SQL 的唯一通道：拒绝可逃逸字符，只加单引号。"""
+    text = str(value)
+    if "'" in text or "\\" in text or ";" in text:
+        raise ValueError(f"目录字面量含非法字符: {value!r}")
+    return "'" + text + "'"
+
+
+def render_aggregation(comp: Computation) -> str:
+    """把聚合定义渲染成 SQL 聚合表达式（查询时聚合的口径真源）。"""
+    if comp.kind == "snapshot_balance":
+        raise ValueError("snapshot_balance 由编译器专用公式处理，不走通用渲染")
+    if comp.event_types:
+        cond = "event_type IN (" + ", ".join(_quote(t) for t in comp.event_types) + ")"
+    else:
+        cond = "1 = 1"
+    if comp.kind == "sum":
+        return (
+            f"COALESCE(SUM(CASE WHEN {cond} THEN {comp.measure} ELSE 0 END), 0)"
+        )
+    return f"COUNT(DISTINCT CASE WHEN {cond} THEN {comp.measure} END)"
+
+
+def render_excludes(rules: dict[str, tuple[str, ...]] | None) -> str:
+    """把结构化排除条款渲染成 WHERE 片段（空串 = 不排除）。
+
+    NULL source_ref 的行语义与历史实现一致：命中 source_prefix 排除
+    （NOT LIKE 对 NULL 求值为 NULL，行被过滤）。
+    """
+    if not rules:
+        return ""
+    conds: list[str] = []
+    for prefix in rules.get("exclude_source_prefixes") or ():
+        conds.append(f"source_ref NOT LIKE {_quote(str(prefix) + chr(37))}")
+    event_types = rules.get("exclude_event_types") or ()
+    if event_types:
+        conds.append(
+            "event_type NOT IN ("
+            + ", ".join(_quote(str(t)) for t in event_types)
+            + ")"
+        )
+    return " AND ".join(conds)
+
+
 # 旧 YAML 没有 versions 段时的兜底：包装成单版本 1.0.0。
 # 生效日取 1970-01-01 —— 早于任何数据集的业务日期，
 # 这样"按 as_of 查历史"不会因为没有版本段而被拒。
@@ -383,6 +479,7 @@ def load_catalog(path: Path | str) -> MetricCatalog:
             # —— T32 口径版本链 ——
             versions=_load_versions(raw, mid),
             excludes_rules=_load_excludes_rules(raw),
+            computation=_load_computation(raw),
         )
     domain_gov: dict[str, dict[str, str]] = {}
     for domain, gov in (data.get("domain_gov") or {}).items():

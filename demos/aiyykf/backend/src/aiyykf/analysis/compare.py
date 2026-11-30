@@ -709,12 +709,12 @@ def _authorized_record_fields(ctx: RequestContext) -> list[str]:
 
 
 def _records_table(database_path: Path) -> str:
-    """下钻明细来源：只读 dm_cash_records（D0 Task 3）。
+    """下钻明细来源：只读 dm_cash（D0 Task 3）。
 
     旧库缺 DM 时**不回落** DWD/原始事件表 —— 缺视图由 _fetch_records
     显式报 DM_UNAVAILABLE，绝不在 ChatBI 请求中回退物理表。
     """
-    return "dm_cash_records"
+    return "dm_cash"
 
 
 def _fetch_records(
@@ -723,11 +723,23 @@ def _fetch_records(
     *,
     ctx: RequestContext,
 ) -> list[dict[str, Any]]:
-    """Read the given records from dm_cash_records, projecting only authorized fields."""
+    """Read the given records from dm_cash, projecting only authorized fields."""
     if not refs:
         return []
     import sqlite3
-
+    authorize(ctx.identity, "run_analysis")
+    from contextlib import closing
+    from ..data.dm_views import verify_published_views
+    with closing(sqlite3.connect(database_path.resolve().as_uri() + "?mode=ro", uri=True)) as probe:
+        if not probe.execute("SELECT 1 FROM sqlite_master WHERE type='view' AND name='dm_cash'").fetchone():
+            raise ExecutionError("DM_UNAVAILABLE", "单据视图不可用")
+        if "dm_cash" in verify_published_views(probe):
+            raise ExecutionError("DM_VIEW_DRIFT", "单据视图定义已变更")
+    from .capabilities import check_query_capabilities
+    from .query_spec import QuerySpec
+    from .catalog import load_catalog
+    from ..core.assets import catalog_path
+    check_query_capabilities(QuerySpec(metric_ids=["M01"]), ctx, database_path, load_catalog(catalog_path()))
     from .sql_guard import guard_chatbi_compiled
 
     fields = _authorized_record_fields(ctx)
@@ -736,7 +748,15 @@ def _fetch_records(
     params = {f"r{j}": ref for j, ref in enumerate(refs)}
     placeholders = ",".join(f":r{j}" for j in range(len(refs)))
     sql = f"SELECT {column_list} FROM {table} WHERE event_id IN ({placeholders})"
-    # 公共执行点过 DM 守卫：只允许 dm_cash_records，调用方不能放宽。
+    scopes = sorted(ctx.identity.data_scopes)
+    if not ({"CN-ALL", "*"} & set(scopes)):
+        scope_marks = []
+        for index, scope in enumerate(scopes):
+            key = f"scope{index}"
+            params[key] = scope
+            scope_marks.append(f":{key}")
+        sql += " AND region_code IN (" + ",".join(scope_marks) + ")"
+    # 公共执行点过 DM 守卫：只允许 dm_cash，调用方不能放宽。
     guard_chatbi_compiled(sql, params, (table,))
     conn = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:

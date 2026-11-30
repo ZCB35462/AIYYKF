@@ -114,7 +114,9 @@ def _default_catalog() -> MetricCatalog:
     return load_catalog(catalog_path())
 
 
-def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[..., dict[str, Any]]:
+def make_list_metrics_tool(catalog: MetricCatalog | None = None, *,
+                           available_metric_ids: set[str] | None = None,
+                           supported_dimensions: dict[str, tuple[str, ...]] | None = None) -> Callable[..., dict[str, Any]]:
     """list_metrics(topic?) → catalog entries matching name/alias/id."""
     if catalog is None:
         catalog = _default_catalog()
@@ -124,6 +126,8 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
         needle = (topic or "").strip()
         matched = 0
         for mid in catalog.metric_ids:
+            if available_metric_ids is not None and mid not in available_metric_ids:
+                continue
             m = catalog.get(mid)
             if needle and not (
                 needle == mid
@@ -139,6 +143,7 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
                     "grain": m.grain,
                     "unit": m.unit,
                     "aliases": list(m.aliases),
+                    "supported_dimensions": list((supported_dimensions or {}).get(mid, m.dimensions)),
                 }
             )
         # 兜底：topic 命中为空时回退全量。模型常传"指标""metric"这类通用词，
@@ -149,6 +154,8 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
             fell_back = True
             needle = ""
             for mid in catalog.metric_ids:
+                if available_metric_ids is not None and mid not in available_metric_ids:
+                    continue
                 m = catalog.get(mid)
                 items.append(
                     {
@@ -157,6 +164,7 @@ def make_list_metrics_tool(catalog: MetricCatalog | None = None) -> Callable[...
                         "grain": m.grain,
                         "unit": m.unit,
                         "aliases": list(m.aliases),
+                        "supported_dimensions": list((supported_dimensions or {}).get(mid, m.dimensions)),
                     }
                 )
         return {
@@ -214,7 +222,8 @@ def make_query_metrics_tool(
         will reject the query properly.
         """
         from .caliber import CaliberError, resolve_version
-        from .query_spec import _caliber_as_of
+        # 计划 25 后 query_spec 不再导出 _caliber_as_of（as_of 就地从
+        # spec_dict 取）；该 import 是重构遗留的死引用，删除即恢复查询路径。
         from datetime import date
 
         as_of_text = spec_dict.get("as_of")
@@ -270,6 +279,12 @@ def make_query_metrics_tool(
             # stable marker so the graph can classify this as a denial.
             raise RuntimeError(f"ACCESS_DENIED: {exc}") from exc
 
+        from .capabilities import check_query_capabilities, dataset_fingerprint
+        from .query_spec import QuerySpec, validate_spec
+        checked_spec = QuerySpec(**spec_dict)
+        validate_spec(checked_spec, ctx, catalog=catalog)
+        check_query_capabilities(checked_spec, ctx, database_path, catalog)
+
         # T32: the cache key binds the caliber versions actually in effect.
         # A per-metric caliber change does not bump the global catalog_version,
         # so without this the old number would still be served from cache.
@@ -281,6 +296,7 @@ def make_query_metrics_tool(
             tool_version=QUERY_METRICS_TOOL_VERSION,
             metric_versions=_resolve_metric_versions(catalog, spec_dict),
         )
+        key += ":" + dataset_fingerprint(database_path)
         started = time.perf_counter()
         if key in result_cache:
             cached_id = result_cache[key]
@@ -348,7 +364,7 @@ def _compact_result(
 
 
 # 反向找数的月份水位只从 DM 消费视图内省 —— 不再扫物理表（D0 Task 3）。
-_DM_MONTH_SOURCES = ("dm_cash_records", "dm_inventory_snapshot_events")
+_DM_MONTH_SOURCES = ("dm_cash", "dm_inventory")
 
 
 def _data_month_bounds(database_path: Path) -> tuple[str, str] | None:
@@ -529,6 +545,7 @@ def make_asset_discovery_tool(
     semantic_model: Any,
     catalog: MetricCatalog | None = None,
     fewshot: Any = None,
+    database_path: Path | None = None,
 ) -> Callable[..., dict[str, Any]]:
     """find_business_metrics(question) → 业务候选/澄清（M1-S02）。
 
@@ -538,8 +555,14 @@ def make_asset_discovery_tool(
     from .asset_discovery import discover_assets
 
     def find_business_metrics(question: str = "") -> dict[str, Any]:
+        available = None
+        if database_path is not None:
+            from .capabilities import resolve_capabilities
+            available = {c.metric_id for c in resolve_capabilities(catalog=catalog or _default_catalog(),
+                database_path=database_path, identity=ctx.identity) if c.available}
         result = discover_assets(
-            question, ctx, semantic_model, catalog=catalog, fewshot=fewshot
+            question, ctx, semantic_model, catalog=catalog, fewshot=fewshot,
+            available_metric_ids=available,
         )
         return {
             "status": result.status,
@@ -581,9 +604,16 @@ def register_analysis_tools(
     if catalog is None:
         catalog = _default_catalog()
     store: dict[str, AnalysisResult] = results if results is not None else {}
+    def list_available_metrics(topic: str = ""):
+        from .capabilities import resolve_capabilities
+        caps = resolve_capabilities(catalog=catalog, database_path=database_path, identity=ctx.identity)
+        available = {c.metric_id: c.dimensions for c in caps if c.available}
+        return make_list_metrics_tool(catalog, available_metric_ids=set(available),
+            supported_dimensions=available)(topic)
+
     registry.register(
         name="list_metrics",
-        fn=make_list_metrics_tool(catalog),
+        fn=list_available_metrics,
         parameters=LIST_METRICS_PARAMETERS,
         description="按主题列出可用指标（指标 ID、名称、粒度、单位、别名）",
     )
@@ -595,6 +625,7 @@ def register_analysis_tools(
                 semantic_model=semantic_model,
                 catalog=catalog,
                 fewshot=fewshot,
+                database_path=database_path,
             ),
             parameters=ASSET_DISCOVERY_PARAMETERS,
             description=(

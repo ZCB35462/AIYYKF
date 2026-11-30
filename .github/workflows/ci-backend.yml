@@ -79,9 +79,9 @@ jobs:
         if: failure()
         run: docker logs aiyykf-ci-qdrant || true
 
-  plan-docs:
-    name: plan artifacts are consistent
-    runs-on: ubuntu-latest
+  serving-controls:
+    name: Windows local serving controls
+    runs-on: windows-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -90,5 +90,21 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Validate planning artifacts
-        run: python docs/plans/verify_plan.py
+      # The old planning-only verifier freezes historical files and local D:/
+      # image links. It is not a portable gate for the implemented product.
+      - name: Install test runner
+        run: python -m pip install pytest==8.3.3
+
+      - name: Check local service controls without Docker or application fixtures
+        working-directory: demos/aiyykf/backend
+        run: >-
+          python -m pytest -q --noconftest tests/test_serving_control.py --tb=short
+          --junitxml="${{ github.workspace }}/serving-control-junit.xml"
+
+      - name: Upload serving control report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: serving-control-junit
+          path: serving-control-junit.xml
+          if-no-files-found: warn
