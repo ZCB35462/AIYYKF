@@ -11,6 +11,7 @@ export interface KnowledgeAnswer {
   answer: string; mode: string; citations: Citation[]; result_id?: string; thread_id?: string | null; history_saved?: boolean;
   guidance?: { steps: GuidanceItem[]; materials: GuidanceItem[] } | null;
   as_of?: string | null; execution_kind?: string; version_context?: { resolved_as_of?: string; transition_notes?: string[] };
+  refusal_reason?: string | null; next_action?: { workspace: "analysis"; question: string } | null;
 }
 export interface DocumentSection { id: string; title: string; start: number; text: string }
 export interface FullDocument extends DocumentCard { body: string; sections: DocumentSection[]; resolved_as_of: string; transition_rule?: string }
@@ -61,7 +62,8 @@ export function visibleDocuments(docs: DocumentCard[], query: string, category: 
 }
 
 export function answerState(mode: string): string {
-  return ({ answered: "已找到依据", no_answer: "未找到充分依据", needs_clarification: "需要补充条件", denied: "无阅读权限" } as Record<string, string>)[mode] || "本次未完成";
+  return ({ answered: "已找到依据", no_answer: "未找到充分依据", needs_clarification: "需要补充条件", denied: "无阅读权限",
+    unsupported: "当前不支持", wrong_workspace: "请到经营分析查询" } as Record<string, string>)[mode] || "本次未完成";
 }
 
 export function answerPresentation(answer: KnowledgeAnswer): { text: string; expanded: string | null } {

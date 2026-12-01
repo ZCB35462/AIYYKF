@@ -3,7 +3,7 @@ import type { CaliberCitation, ChartSpec } from "../../app/contracts";
 export interface MetricOption { metric_id: string; name: string; unit: string; supported_dimensions: string[] }
 export interface QuerySpec { metric_ids: string[]; period?: { start: string; end: string; tz?: string } | null; as_of?: string | null; group_by?: string[]; filters?: Array<{ field: string; op: string; value: unknown }>; limit?: number }
 export interface ThreadItem { thread_id: string; workspace: string; title?: string; created_at?: string; needs_reauth?: boolean }
-export interface SavedMessage { message_id: string; role: string; content: string; result_id?: string | null; result?: Snapshot | null; legacy?: boolean }
+export interface SavedMessage { message_id: string; role: string; content: string; result_id?: string | null; result?: Snapshot | null; legacy?: boolean; status?: string }
 export interface Snapshot {
   state?: string; answer?: string; error?: string | null; error_code?: string | null; retryable?: boolean;
   answer_result_id?: string | null; thread_id?: string | null; history_saved?: boolean;

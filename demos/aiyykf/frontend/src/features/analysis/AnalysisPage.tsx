@@ -23,12 +23,12 @@ export function AnalysisPage() {
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<SavedMessage[]>([]);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(params.get("prefill") === "1" ? params.get("q") || "" : "");
   const [lastQuestion, setLastQuestion] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [booting, setBooting] = useState(true);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(params.get("prefill") === "1" ? "问题已从制度问答带入，请核对后提问。" : "");
   const [error, setError] = useState("");
   const [railOpen, setRailOpen] = useState(false);
   const [start, setStart] = useState("");
@@ -83,7 +83,7 @@ export function AnalysisPage() {
       if (request !== sequence.current) return;
       const latest = [...saved.messages].reverse().find(m => m.role === "assistant");
       const last = [...saved.messages].reverse().find(m => m.role === "user");
-      setMessages(saved.messages); setSnapshot(latest?.result || (latest ? { answer: latest.content } : null));
+      setMessages(saved.messages); setSnapshot(latest?.result || (latest ? { answer: latest.content, state: latest.status } : null));
       setLastQuestion(last?.content || ""); setThreadId(id); threadRef.current = id;
       setParams({ thread: id }, { replace: true });
       if (latest?.legacy) setNotice("此记录仅保留历史文字，没有可恢复的查询图表。请重新提问。");

@@ -2,8 +2,8 @@ import {test,expect,type Page} from '@playwright/test';
 import path from 'node:path';
 test.use({baseURL:process.env.AIYYKF_E2E_BASE_URL||'http://127.0.0.1:5187'});
 test.setTimeout(60_000);
-const fixture=(name:string)=>path.resolve('../../../var/refactor-e',name);
-const shot=(name:string)=>path.resolve('tests/artifacts/refactor-e',name);
+const fixture=(name:string)=>path.resolve(process.env.AIYYKF_E2E_FIXTURE_DIR || '../../../var/refactor-e',name);
+const shot=(name:string)=>path.resolve(process.env.AIYYKF_E2E_ARTIFACT_DIR || 'tests/artifacts','refactor-e',name);
 async function login(page:Page){await page.goto('/login');await page.getByLabel('用户名').fill('demo');await page.getByLabel('密码').fill('demo');await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForURL(/\/analysis$/);}
 async function open(page:Page,section:string){await page.goto(`/admin/${section}`);await expect(page.locator('.maintenance-header')).toBeVisible();}
 test('four task entries and legacy paths lead to a usable maintenance page',async({page})=>{

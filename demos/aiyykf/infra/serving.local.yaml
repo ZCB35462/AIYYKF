@@ -1,46 +1,52 @@
-# Authorized local cutover executed 2026-11-30; keep the external serving volumes.
 name: aiyykf-serving-20261130
 services:
   qdrant:
     image: sha256:241edb9d7778327516ef218f8c74e1bd61b5ea42cd4f193cb8d0896199705636
     container_name: aiyykf-serving-20261130-qdrant
-    ports: ["127.0.0.1:36333:6333"]
-    volumes: ["serving_qdrant:/qdrant/storage"]
-    restart: "no"
+    ports:
+    - 127.0.0.1:36333:6333
+    volumes:
+    - serving_qdrant:/qdrant/storage
+    restart: 'no'
     healthcheck:
-      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      test:
+      - CMD-SHELL
+      - bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1
       interval: 5s
       timeout: 3s
       retries: 20
   backend:
-    image: sha256:8c1c16fd7f784338622f382696ecab8fb683a5d575c6fabd33e4e2b486aa089a
+    image: sha256:53c1524b895ba229a265420b4ff152f791a5df656a9bf7229b15a1453bfb3f09
     container_name: aiyykf-serving-20261130-backend
-    ports: ["127.0.0.1:8765:8765"]
+    ports:
+    - 127.0.0.1:8765:8765
     environment:
       AIYYKF_ROOT: /app
       AIYYKF_API_HOST: 0.0.0.0
-      AIYYKF_API_PORT: "8765"
+      AIYYKF_API_PORT: '8765'
       AIYYKF_CORPUS_PACK: enterprise-demo
-      AIYYKF_MODEL_API_KEY: ""
+      AIYYKF_MODEL_API_KEY: ''
       AIYYKF_QDRANT_HOST: qdrant
-      AIYYKF_QDRANT_PORT: "6333"
-    volumes: ["serving_state:/app/var"]
-    restart: "no"
+      AIYYKF_QDRANT_PORT: '6333'
+    volumes:
+    - serving_state:/app/var
+    restart: 'no'
     depends_on:
       qdrant:
         condition: service_healthy
   frontend:
-    image: sha256:02e5f680e2450283eda1e0299d1d2180961bae3f4bd965056f32f4572b7845e4
+    image: sha256:b4039a866f506e1c620811d20cc1756eb863fbbf82634340ce5c918bfd6a643b
     container_name: aiyykf-serving-20261130-frontend
-    ports: ["127.0.0.1:5173:80"]
-    restart: "no"
+    ports:
+    - 127.0.0.1:5173:80
+    restart: 'no'
     depends_on:
       backend:
         condition: service_healthy
 volumes:
   serving_state:
     external: true
-    name: aiyykf-serving-20261130-state
+    name: aiyykf-serving-20261130-state-question-fix-r2-20261201
   serving_qdrant:
     external: true
     name: aiyykf-serving-20261130-qdrant

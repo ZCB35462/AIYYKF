@@ -228,6 +228,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 return _err("EMPTY_QUESTION", "问题不能为空", 400)
 
             from ..core.conversation_access import read_conversation, history_messages, knowledge_access
+            from ..core.question_intent import knowledge_boundary
             retrieval_question = question
             if payload.thread_id:
                 try:
@@ -236,8 +237,34 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     return _err("NOT_FOUND", "记录不存在", 404)
                 except AccessDenied as exc:
                     return _err(exc.code, exc.message, 409)
-                previous = [m["content"][:500] for m in history if m["role"] == "user"][-3:]
+                previous = [m["content"][:500] for m in history if m["role"] == "user" and not knowledge_boundary(m["content"])][-3:]
                 retrieval_question = "\n".join([*previous, question])
+
+            boundary = knowledge_boundary(question) if identity.doc_scopes else None
+            if boundary:
+                from ..knowledge.library import consultation_date
+                trace_id = secrets.token_hex(8)
+                body = {'answer': boundary['answer'], 'mode': boundary['mode'],
+                    'citations': [], 'retrieved': [], 'guidance': None, 'contains_sql': False,
+                    'execution_kind': 'not_run', 'refusal_reason': boundary['reason'], 'refusal_detail': {},
+                    'next_action': {'workspace': 'analysis', 'question': question},
+                    'as_of': consultation_date(payload.as_of).isoformat(),
+                    'version_context': {'used_versions': [], 'stale_refs': [], 'transition_notes': []},
+                    'history_saved': False, 'thread_id': None, 'result_id': 'knowledge-' + trace_id}
+                audit.record(action='knowledge.ask', user_id=identity.user_id, trace_id=trace_id,
+                    outcome=boundary['mode'], safe_details={'q_len': len(question),
+                        'execution_kind': 'not_run', 'decision': boundary['reason'], 'tool_steps': []})
+                try:
+                    from ..core.history_access import ThreadAccess
+                    body['thread_id'] = request.app.state.conversation_store.append_turn(
+                        identity=identity, thread_id=payload.thread_id, turn_id=trace_id, workspace='knowledge',
+                        question=question, answer=body['answer'], response=body, result_id=body['result_id'],
+                        access=ThreadAccess(grant_revision=identity.grant_revision, dependencies_complete=True), dependencies={})
+                    body['history_saved'] = True
+                except Exception:
+                    import logging
+                    logging.getLogger('aiyykf.history').warning('knowledge history save failed', exc_info=True)
+                return JSONResponse(content=body)
 
             # T54 体检门禁 —— **不通过就明确拒答**，不静默降级。
             blocked = _gate(request)
@@ -339,6 +366,9 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     "q_len": len(question),
                     "execution_kind": gateway.execution_kind,
                     "prompt": prompt_fp,
+                    "decision": result.get('refusal_reason') or result['mode'],
+                    "retrieved_count": len(result.get('retrieved') or []),
+                    "citation_count": len(result.get('citations') or []),
                 },
             )
             body["history_saved"] = False

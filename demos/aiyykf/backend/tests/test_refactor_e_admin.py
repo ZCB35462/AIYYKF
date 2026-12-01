@@ -21,6 +21,27 @@ def submit(client, headers, request_id='one', payload=None):
         'request_id': request_id, 'filename': 'cash.zip', 'content_base64': base64.b64encode(payload or package()).decode()})
 
 
+def test_first_import_without_seed_has_empty_state_and_no_fake_restore(tmp_path):
+    client, _, headers = admin(tmp_path)
+    del client.app.state.business_db_path
+    del client.app.state.dataset_id
+    response = client.get('/api/admin/workspace/data')
+    assert response.status_code == 200
+    before = response.json()
+    assert before['active'] is None and before['metrics'] == [] and not before['can_restore']
+    task_id = submit(client, headers, 'first-import').json()['task_id']
+    assert client.get('/api/admin/workspace/data').json()['active'] is None
+    response = client.post(f'/api/admin/workspace/data/{task_id}/activate', headers=headers,
+        json={'expected_revision': before['revision']})
+    assert response.status_code == 200
+    after = client.get('/api/admin/workspace/data').json()
+    assert after['active']['rows'] == 2 and not after['can_restore']
+    restored = client.post('/api/admin/workspace/data/restore', headers=headers,
+        json={'expected_revision': after['revision']})
+    assert restored.status_code == 409
+    assert '没有可恢复' in restored.json()['error']['message']
+
+
 def test_task_store_idempotency_cancel_restart_and_content_conflict(tmp_path):
     from aiyykf.core.maintenance import MaintenanceStore, MaintenanceError
     store = MaintenanceStore(tmp_path / 'state.sqlite')

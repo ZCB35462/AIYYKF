@@ -1105,8 +1105,11 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             # （候选未发布不生效：无活动模型 → None，走旧路径）
             release_service = getattr(request.app.state, "release_service", None)
             active_semantic_model = release_service.active_model() if release_service else None
-            from ..analysis.request_refusal import request_refusal, region_names
+            from ..analysis.request_refusal import request_refusal, region_names, data_request_refusal, business_today
+            from ..analysis.nl_period import parse_period
             refusal=request_refusal(payload.question,identity,region_names(db_path),catalog)
+            if refusal is None:
+                refusal = data_request_refusal(payload.question, identity, db_path, catalog, server_history)
             if refusal:
                 final={'status':'needs_clarification','content':refusal['answer'],'error_code':refusal['code'],
                     'retryable':False,'observations':[],'facts':{},'discovery_status':'request_refused'}
@@ -1191,9 +1194,9 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "facts": facts_out,
                 "tool_summaries": summaries,
                 "contains_sql": False,
-                "used_stub_model": gateway.is_stub,
+                "used_stub_model": False if refusal else gateway.is_stub,
                 # P02：执行身份随响应与运行记录给出，real/stub/test-double 不混标
-                "execution_kind": gateway.execution_kind,
+                "execution_kind": 'not_run' if refusal else gateway.execution_kind,
                 # K04：模板指纹 + 上下文层数（不落正文）
                 "prompt": prompt_record,
                 # C04：与 /query 同一块结果证据（水位/批次/查询时间 +
@@ -1228,8 +1231,12 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 outcome=body["state"],
                 safe_details={
                     "q_len": len(payload.question),
-                    "execution_kind": gateway.execution_kind,
+                    "execution_kind": body['execution_kind'],
                     "prompt": prompt_record,
+                    "decision": error_code or body_state,
+                    "parsed_period": parse_period(payload.question, business_today()),
+                    "tool_steps": [{'tool': str(o.get('tool') or 'step'), 'status': str(o.get('status') or '')}
+                        for o in (final.get('observations') or []) if isinstance(o, dict)][:20],
                 },
                 latency_ms=turn_metrics.total_ms,
                 usage=turn_metrics.usage,

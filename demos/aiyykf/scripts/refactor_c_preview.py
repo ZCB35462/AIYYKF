@@ -66,11 +66,12 @@ def factory():
     root = Path(os.environ["AIYYKF_PREVIEW_ROOT"]).resolve()
     root.mkdir(parents=True, exist_ok=True)
     dataset = root / "retail-demo-v1" / "business.sqlite"
-    if not dataset.exists():
+    empty = os.environ.get('AIYYKF_PREVIEW_EMPTY') == '1'
+    if not empty and not dataset.exists():
         generate(GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"), dataset.parent)
     app = create_app(replace(Settings.for_test(root, dependencies_ready=True),legacy_engineering_http=False))
     app.state.knowledge_local_only = True
-    if not getattr(app.state, 'business_db_path', None):
+    if not empty and not getattr(app.state, 'business_db_path', None):
         app.state.business_db_path = dataset
         app.state.dataset_id = "retail-demo-v1"
     conn = app.state.account_store._require_conn()

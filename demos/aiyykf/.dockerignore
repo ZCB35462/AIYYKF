@@ -1,0 +1,17 @@
+**/var
+**/.env
+**/.env.*
+**/node_modules
+**/.venv
+**/__pycache__
+**/*.pyc
+**/*.sqlite
+**/*.sqlite3
+**/*.db
+**/*.log
+frontend/dist
+frontend/test-results
+frontend/tests
+backend/tests
+reports
+docs

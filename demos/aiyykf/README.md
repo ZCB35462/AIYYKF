@@ -4,6 +4,8 @@
 
 正式入口：<http://127.0.0.1:5173>。先启动 Docker Desktop，再双击以下文件：
 
+2026-12-01已在 `5993456` 基础上更新金额问法纠错，原卷及原问答保持。当前运行信息以 `infra/serving.local.yaml` 和 [69 纠错记录](../../docs/plans/69-金额查询入口识别与数据范围纠错.md) 为准；此前基础更新见 [68](../../docs/plans/68-最新代码本机更新与三个入口复验.md)。
+
 - [启动并打开页面](start-serving.vbs)
 - [查看运行状态](status-serving.vbs)
 - [停止服务](stop-serving.vbs)
@@ -21,16 +23,47 @@
 
 ```powershell
 cd demos/aiyykf
-docker compose -f infra/compose.yaml up -d qdrant
+docker compose -f infra/install.local.yaml up -d qdrant
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.lock
 $env:PYTHONPATH = (Resolve-Path backend/src).Path
 $env:AIYYKF_CORPUS_PACK = 'enterprise-demo'
-.\.venv\Scripts\python.exe -c "from pathlib import Path; from aiyykf.data.fixtures import build_fixture; build_fixture('retail-demo-v1', Path('var'))"
+$env:AIYYKF_QDRANT_PORT = '36339'
 .\.venv\Scripts\python.exe -m uvicorn aiyykf.main:create_app_factory --factory --host 127.0.0.1 --port 8765
 ```
 
-建库命令仅供新环境首次生成演示种子，让工作台具备初始活动数据集；不要在已有部署上重复执行。进入后台后再通过CSV任务切换到自己的数据，不调用已退役的造数HTTP入口。
+首次启动无需造数。后台数据页显示“尚未导入数据”，可直接下载模板、上传并确认首次切换。新安装的向量端口为36339；不要把此新环境命令用于已有正式卷。
+
+### 从提交构建新安装镜像
+
+在仓库根目录执行，输出目录必须尚不存在：
+
+```powershell
+python demos/aiyykf/scripts/build_release.py --ref HEAD --output var/releases/my-release
+```
+
+脚本仅使用该Git提交的归档，忽略工作区未提交内容；写入提交摘要、源文件哈希、构建日志和双镜像ID，不部署、不读取本机密钥或运行卷。镜像标签为 `aiyykf-backend:git-<12位提交>` 和 `aiyykf-frontend:git-<12位提交>`，以输出的release-manifest.json为准。构建依赖Docker及依赖仓库网络，不要求持有本机serving镜像；不承诺不同时间基础仓库变化后的字节级相同镜像。
+
+新环境可将输出中的两镜像标签分别设为 `AIYYKF_INSTALL_BACKEND_IMAGE` 和 `AIYYKF_INSTALL_FRONTEND_IMAGE`，再依次执行：
+
+```powershell
+docker compose -f demos/aiyykf/infra/install.local.yaml up -d --no-deps --wait qdrant
+docker compose -f demos/aiyykf/infra/install.local.yaml up -d --no-deps --no-build --wait backend
+docker compose -f demos/aiyykf/infra/install.local.yaml up -d --no-deps --no-build --wait frontend
+```
+
+新安装页面是 http://127.0.0.1:5211 ，后端8899、向量36339，仅监听本机，使用该新项目的独立卷。未配置模型和数据时ready503属于依赖未就绪；live和后台首次导入仍可用。停止使用该配置的stop，不删除数据卷。已有正式实例仍使用5173日常入口；不要用新安装配置替换它。
+
+### 隔离浏览器验收
+
+安装后端锁定依赖及前端npm ci后，在前端目录执行 `npx playwright install chromium`，再回仓库根目录：
+
+```powershell
+.\demos\aiyykf\.venv\Scripts\python.exe demos/aiyykf/scripts/run_workspace_browser_tests.py --output var/browser-check/flows
+.\demos\aiyykf\.venv\Scripts\python.exe demos/aiyykf/scripts/run_workspace_browser_tests.py --empty --output var/browser-check/first-install
+```
+
+脚本使用独立状态、内建生成的CSV测试包及明确离线模型替身；默认后端18876、页面15199。端口占用即退出，不结束占用进程。报告、trace、截图和日志保存在新输出目录，旧截图及正式库不改写。CI执行相同两条命令；通过不等于真实模型或企业用户验收。
 
 保持后端窗口运行，另开PowerShell，在仓库根目录执行：
 

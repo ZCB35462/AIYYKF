@@ -16,7 +16,7 @@ async function query(page) {
   await page.getByRole("button", { name: "提问", exact: true }).click();
   await expect(page.getByTestId("single-result-area")).toContainText("80,000.00 元");
 }
-const shots = (name: string) => path.resolve("tests/artifacts/refactor-c", name);
+const shots = (name: string) => path.resolve(process.env.AIYYKF_E2E_ARTIFACT_DIR || 'tests/artifacts', 'refactor-c', name);
 
 test("desktop single result, server restore, evidence and feedback", async ({ page }) => {
   const errors: string[] = [];

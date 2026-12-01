@@ -366,7 +366,8 @@ def _chunks_for(
 
 
 def _is_personal(question: str) -> bool:
-    return any(h in question for h in _PERSONAL_HINTS)
+    from ..core.question_intent import is_personal_amount
+    return is_personal_amount(question) or any(h in question for h in _PERSONAL_HINTS)
 
 
 def _applicable_docs(

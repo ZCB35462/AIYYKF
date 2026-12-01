@@ -2,6 +2,46 @@
 import re
 import sqlite3
 from contextlib import closing
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from ..core.question_intent import is_personal_amount, is_business_value
+
+
+def business_today():
+    return datetime.now(ZoneInfo('Asia/Shanghai')).date()
+
+
+def data_request_refusal(question, identity, database_path, catalog, history=None):
+    if is_personal_amount(question):
+        return {'code': 'PERSONAL_AMOUNT_UNAVAILABLE',
+            'answer': '当前尚未接入个人报销、薪资等明细，也未建立账号与员工身份及个人数据权限的对应关系，无法计算你的个人金额。请联系管理员确认数据接入；如需了解报销标准、材料或流程，请到制度问答。'}
+    if not is_business_value(question):
+        return None
+    from .answer_anchor import requested_metric_ids
+    from .nl_period import parse_period
+    period = parse_period(question, business_today())
+    metrics = requested_metric_ids(question, history or [], catalog) if catalog else set()
+    if '收款' in question and not metrics:
+        return {'code': 'METRIC_CLARIFICATION_REQUIRED', 'period': period,
+            'answer': '你要查支付成功金额，还是扣除成功退款后的净收款？请明确统计口径；系统不会把两者当成同一个金额。'}
+    if not period or not metrics or not metrics <= {'M01', 'M02', 'M03', 'M04', 'M06'}:
+        return None
+    # Coverage is read only within the caller's authorized published DM rows.
+    from .executor import _open_readonly
+    try:
+        with closing(_open_readonly(database_path)) as conn:
+            scopes = sorted(identity.data_scopes)
+            if not scopes:
+                return None
+            where = '' if {'*', 'CN-ALL'} & set(scopes) else ' WHERE region_code IN (' + ','.join('?' for _ in scopes) + ')'
+            lo, hi = conn.execute('SELECT min(business_date),max(business_date) FROM dm_cash' + where, [] if not where else scopes).fetchone()
+    except (OSError, sqlite3.Error):
+        return None
+    if lo and hi and (period['start'] > hi[:10] or period['end'] <= lo[:10]):
+        return {'code': 'REQUESTED_PERIOD_UNAVAILABLE', 'period': period,
+            'answer': f"所问期间为 {period['start']} 至 {period['end']}（不含结束日），当前已授权数据仅覆盖 {lo[:10]} 至 {hi[:10]}，没有该期间的数据，不能据此判断金额为零。请修改期间，或联系管理员补充数据。"}
+    return None
 
 
 def region_names(database_path):

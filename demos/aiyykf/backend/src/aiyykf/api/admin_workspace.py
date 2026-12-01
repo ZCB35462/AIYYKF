@@ -133,7 +133,10 @@ def build_admin_workspace_router(app, store, audit, runtime, tasks, switch_datas
         return identity
 
     def current():
-        path = Path(app.state.business_db_path)
+        path = getattr(app.state, 'business_db_path', None)
+        if path is None:
+            return None
+        path = Path(path)
         return {'id': str(app.state.dataset_id), 'path': str(path.resolve()), 'fingerprint': dataset_fingerprint(path)}
 
     def revision():
@@ -170,6 +173,9 @@ def build_admin_workspace_router(app, store, audit, runtime, tasks, switch_datas
         from ..analysis.catalog import load_catalog
         from ..core.assets import catalog_path
         pointer = current()
+        if pointer is None:
+            return {'revision': revision(), 'active': None, 'can_restore': False,
+                'tasks': [tasks.public(t) for t in tasks.list('data')], 'metrics': [], 'regions': []}
         with closing(sqlite3.connect(Path(pointer['path']).resolve().as_uri()+'?mode=ro', uri=True)) as conn:
             coverage = conn.execute('SELECT min(attributed_date),max(attributed_date),count(*) FROM dm_cash').fetchone()
             manifest = dict(conn.execute('SELECT key,value FROM dataset_manifest'))
@@ -177,7 +183,7 @@ def build_admin_workspace_router(app, store, audit, runtime, tasks, switch_datas
         catalog = load_catalog(catalog_path())
         caps = resolve_capabilities(catalog=catalog, database_path=Path(pointer['path']), identity=identity)
         return {'revision': revision(), 'active': {'dataset_id': pointer['id'], 'coverage': {'start': coverage[0], 'end': coverage[1]}, 'rows': coverage[2], 'imported_at': manifest.get('imported_at'), 'is_demo': manifest.get('is_demo', 'true') != 'false'},
-            'can_restore': bool(runtime.get('maintenance.previous')), 'tasks': [tasks.public(t) for t in tasks.list('data')],
+            'can_restore': bool(json.loads(runtime.get('maintenance.previous') or 'null')), 'tasks': [tasks.public(t) for t in tasks.list('data')],
             'metrics': [{'id': c.metric_id, 'name': catalog.get(c.metric_id).name, 'available': c.available, 'reason': c.reason} for c in caps], 'regions': regions}
 
     @router.get('/data/template')
@@ -238,6 +244,8 @@ def build_admin_workspace_router(app, store, audit, runtime, tasks, switch_datas
             if not previous:
                 raise ValueError('没有可恢复的上一版本')
             pointer = json.loads(previous)
+            if pointer is None:
+                raise ValueError('没有可恢复的上一版本')
             check_db(pointer)
             return write_pointer(pointer, current(), payload.expected_revision, identity)
 

@@ -2,10 +2,8 @@
 #
 # Gates: unit tests (vitest) + a production build (tsc -b && vite build).
 #
-# The Playwright E2E suite is deliberately NOT in this gate: it needs a live
-# backend on 127.0.0.1:8765 and a Vite dev server on 127.0.0.1:5173, and its
-# real result is recorded in demos/aiyykf/reports/acceptance-matrix.md.
-# A suite that cannot run here is reported as not-run, not as a pass.
+# Workspace browser flows use isolated SQLite and explicit offline gateways.
+# This does not evaluate paid model quality or connect to the user's services.
 name: frontend-ci
 
 on:
@@ -54,5 +52,49 @@ jobs:
         with:
           name: frontend-dist
           path: demos/aiyykf/frontend/dist
+          if-no-files-found: warn
+          retention-days: 7
+
+  workspace-browser:
+    name: workspace browser flows + first install
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: demos/aiyykf/backend/requirements.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: demos/aiyykf/frontend/package-lock.json
+      - name: Install locked dependencies
+        run: |
+          python -m pip install -r demos/aiyykf/backend/requirements.lock
+          npm ci --prefix demos/aiyykf/frontend
+      - name: Install Chromium
+        working-directory: demos/aiyykf/frontend
+        run: npx playwright install --with-deps chromium
+      - name: Run isolated workspace flows
+        run: python demos/aiyykf/scripts/run_workspace_browser_tests.py --output var/ci-workspaces/flows
+      - name: Run empty installation flow
+        run: python demos/aiyykf/scripts/run_workspace_browser_tests.py --empty --output var/ci-workspaces/first-install
+      - name: Upload browser evidence without state databases
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: workspace-browser-evidence
+          path: |
+            var/ci-workspaces/**/verification.json
+            var/ci-workspaces/**/junit.xml
+            var/ci-workspaces/**/playwright.log
+            var/ci-workspaces/**/backend.log
+            var/ci-workspaces/**/frontend.log
+            var/ci-workspaces/**/html/**
+            var/ci-workspaces/**/results/**
+            var/ci-workspaces/**/screenshots/**
           if-no-files-found: warn
           retention-days: 7
