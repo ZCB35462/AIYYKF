@@ -54,6 +54,9 @@ def run(output: Path, api_port: int, ui_port: int, *, empty=False):
         raise ValueError('API and browser ports must differ')
     for port in (api_port, ui_port):
         with socket.socket() as probe:
+            if os.name != 'nt':
+                # Permit closed servers in TIME_WAIT, never another active listener.
+                probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             probe.bind(('127.0.0.1', port))
     output.mkdir(parents=True, exist_ok=False)
     write_fixtures(output / 'fixtures')

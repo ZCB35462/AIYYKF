@@ -1108,6 +1108,14 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             from ..analysis.request_refusal import request_refusal, region_names, data_request_refusal, business_today
             from ..analysis.nl_period import parse_period
             refusal=request_refusal(payload.question,identity,region_names(db_path),catalog)
+            if refusal is None and active_semantic_model is not None:
+                from ..core.question_intent import is_personal_amount
+                from ..analysis.asset_discovery import discover_assets, format_clarification
+                # Resolve ambiguous governed terms before using a catalog metric's coverage.
+                if not is_personal_amount(payload.question):
+                    discovery = discover_assets(payload.question, ctx, active_semantic_model, catalog=catalog)
+                    if discovery.status != 'matched':
+                        refusal = {'code': 'SEMANTIC_CLARIFICATION_REQUIRED', 'answer': format_clarification(discovery)}
             if refusal is None:
                 refusal = data_request_refusal(payload.question, identity, db_path, catalog, server_history)
             if refusal:

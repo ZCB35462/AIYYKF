@@ -4,6 +4,7 @@ import io
 from pathlib import Path
 import socket
 import subprocess
+import sys
 import tarfile
 
 import pytest
@@ -43,6 +44,27 @@ def test_busy_port_refuses_before_output_or_process_creation(tmp_path, monkeypat
         with pytest.raises(OSError):
             module.run(tmp_path / 'output', port, port + 1)
     assert not (tmp_path / 'output').exists()
+
+
+@pytest.mark.skipif(sys.platform == 'win32', reason='POSIX TIME_WAIT socket reuse')
+def test_closed_preview_port_is_reusable_but_an_active_listener_is_not(tmp_path, monkeypatch):
+    module = tool('run_workspace_browser_tests')
+    with socket.socket() as server:
+        server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        server.bind(('127.0.0.1', 0))
+        port = server.getsockname()[1]
+        server.listen()
+        with socket.socket() as client:
+            client.connect(('127.0.0.1', port))
+            peer, _ = server.accept()
+            peer.close()
+            assert client.recv(1) == b''
+    monkeypatch.setattr(module.shutil, 'which', lambda _: '/test/node')
+    def reached(*args, **kwargs):
+        raise RuntimeError('launch reached')
+    monkeypatch.setattr(module.subprocess, 'Popen', reached)
+    with pytest.raises(RuntimeError, match='launch reached'):
+        module.run(tmp_path / 'reused-port', port, 0)
 
 
 def test_release_uses_git_commit_not_dirty_checkout_and_will_not_overwrite_output(tmp_path, monkeypatch):
