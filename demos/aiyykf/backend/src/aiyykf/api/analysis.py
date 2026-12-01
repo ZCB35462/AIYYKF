@@ -988,6 +988,8 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 metrics=collector,
             )
             turn_started = time.perf_counter()
+            if not getattr(request.app.state, 'business_db_path', None):
+                return _err('DATASET_MISSING', '尚未导入业务数据，请联系管理员在数据与指标中完成首次导入。', 409)
             db_path = _db_path(request)
             dataset_id = str(getattr(request.app.state, "dataset_id", "unknown"))
             dependencies = analysis_dependencies(request.app, database_path=db_path, dataset_id=dataset_id)
@@ -1243,8 +1245,11 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     "execution_kind": body['execution_kind'],
                     "prompt": prompt_record,
                     "decision": error_code or body_state,
+                    "model_requests": int(turn_metrics.model_calls),
+                    "result_id": answer_result_id or None,
                     "parsed_period": parse_period(payload.question, business_today()),
-                    "tool_steps": [{'tool': str(o.get('tool') or 'step'), 'status': str(o.get('status') or '')}
+                    "tool_steps": [{'tool': str(o.get('tool') or 'step'), 'status': str(o.get('status') or ''),
+                        'error_code': o.get('error_code')}
                         for o in (final.get('observations') or []) if isinstance(o, dict)][:20],
                 },
                 latency_ms=turn_metrics.total_ms,

@@ -498,6 +498,14 @@ def _topic_context(question: str, hits: list[Any], by_doc: dict[str, DocumentMet
     return [hit for hit in hits if hit.doc_id in primary | referenced or has_topic_evidence(hit)]
 
 
+def _cited_version_context(context, citations, dependencies):
+    cited = {(c['doc_id'], c['version']) for c in citations}
+    applicable = context.get('applicable_versions', [])
+    return {**context, 'used_versions': [v for v in applicable if (v['doc_id'], v['version']) in cited],
+        'generation_versions': [{'doc_id': d['doc_id'], 'version': d['version'], 'version_id': d['version_id']} for d in dependencies],
+        'transition_notes': [n for n in context.get('transition_notes', []) if any(n.startswith(doc + ' ') for doc, _ in cited)]}
+
+
 def answer_policy_question(
     question: str,
     corpus_dir: Path | str,
@@ -656,6 +664,8 @@ def answer_policy_question(
     resolved_as_of = _resolve_as_of(as_of)
     docs = _applicable_docs(visible, resolved_as_of, event)
     version_context = _version_context(visible, resolved_as_of, event)
+    version_context['applicable_versions'] = version_context.pop('used_versions')
+    version_context['used_versions'] = []
     if as_of is not None and not docs:
         return {
             "answer": (
@@ -1046,7 +1056,7 @@ def answer_policy_question(
                 "mode": "answered",
                 "context_manifest": context_manifest,
                 "dependencies": dependencies,
-                "version_context": version_context,
+                "version_context": _cited_version_context(version_context, citations, dependencies),
                 "limitations": limitations,
                 "context_policy": policy_obs,
             }
@@ -1058,7 +1068,7 @@ def answer_policy_question(
         "mode": "answered",
         "context_manifest": context_manifest,
         "dependencies": dependencies,
-        "version_context": version_context,
+        "version_context": _cited_version_context(version_context, citations, dependencies),
         "limitations": limitations,
         "context_policy": policy_obs,
     }

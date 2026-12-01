@@ -31,16 +31,25 @@ def data_request_refusal(question, identity, database_path, catalog, history=Non
     from .executor import _open_readonly
     try:
         with closing(_open_readonly(database_path)) as conn:
+            from ..data.dm_views import verify_published_views
+            if verify_published_views(conn):
+                return None
             scopes = sorted(identity.data_scopes)
             if not scopes:
                 return None
             where = '' if {'*', 'CN-ALL'} & set(scopes) else ' WHERE region_code IN (' + ','.join('?' for _ in scopes) + ')'
             lo, hi = conn.execute('SELECT min(business_date),max(business_date) FROM dm_cash' + where, [] if not where else scopes).fetchone()
+            predicate = (where + ' AND ' if where else ' WHERE ') + 'business_date>=? AND business_date<?'
+            count = conn.execute('SELECT count(*) FROM dm_cash' + predicate,
+                ([] if not where else scopes) + [period['start'], period['end']]).fetchone()[0]
     except (OSError, sqlite3.Error):
         return None
     if lo and hi and (period['start'] > hi[:10] or period['end'] <= lo[:10]):
         return {'code': 'REQUESTED_PERIOD_UNAVAILABLE', 'period': period,
             'answer': f"所问期间为 {period['start']} 至 {period['end']}（不含结束日），当前已授权数据仅覆盖 {lo[:10]} 至 {hi[:10]}，没有该期间的数据，不能据此判断金额为零。请修改期间，或联系管理员补充数据。"}
+    if count == 0:
+        return {'code': 'REQUESTED_PERIOD_NO_EVENTS', 'period': period,
+            'answer': f"所问期间 {period['start']} 至 {period['end']}（不含结束日）在当前授权范围内没有匹配的现金事件。事件缺失不代表金额为零；数据是否完整、是否已更新到该期间仍需核对，不能仅凭最早和最晚日期确认。"}
     return None
 
 

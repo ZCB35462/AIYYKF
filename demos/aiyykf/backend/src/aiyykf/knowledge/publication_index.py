@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import uuid
+import time
 from pathlib import Path
 
 from .pipeline import build_index_material, rebuild_vector_index, compute_index_fingerprint, _app_corpus_dir
@@ -11,7 +12,7 @@ from .vector import QdrantVectorStore
 MARKER = '.search-index.json'
 
 
-def snapshot_index_builder(app, runtime, final_path):
+def snapshot_index_builder(app, runtime, final_path, *, timeout_seconds=120):
     def build(snapshot):
         from ..core.runtime_config import resolve_embedding_settings
         from .embeddings import get_embedding_provider
@@ -26,7 +27,8 @@ def snapshot_index_builder(app, runtime, final_path):
         if vector is not None and not vector.available():
             raise RuntimeError('向量库不可用，发布未切换；请修复连接后重试')
         if vector is not None:
-            result = rebuild_vector_index(material['chunks'], provider, vector)
+            result = rebuild_vector_index(material['chunks'], provider, vector,
+                deadline=time.monotonic() + max(float(timeout_seconds), 1.0))
             if result['points'] != len(material['chunks']):
                 raise RuntimeError('候选索引点数与切块数不一致')
         fingerprint = compute_index_fingerprint(pack_id=str(Path(final_path).resolve()), docs=material['docs'], chunking_fp=material['chunking_fp'], embedding_profile=provider.profile_id)

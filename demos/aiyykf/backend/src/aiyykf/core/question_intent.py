@@ -10,7 +10,7 @@ def is_personal_amount(question: str) -> bool:
     # An actual record remains a data request even when a sentence also asks about rules.
     actual = bool(re.search(r'实际|已经|已报|报销了|发了|到账|领了', question))
     return ((actual or not is_policy_rule(question))
-        and bool(re.search(r'我|本人|个人', question))
+        and bool(re.search(r'我|本人|个人|(?<!其)他|她|某员工|工号|员工编号', question))
         and bool(re.search(r'报销|工资|薪资|薪酬|奖金|补贴', question))
         and bool(re.search(r'多少|几多|金额|总额|合计|到账|发了|领了', question)))
 

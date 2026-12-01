@@ -108,7 +108,19 @@ def _vector_store(request: Request):
     host = os.environ.get("AIYYKF_QDRANT_HOST") or "127.0.0.1"
     port = int(os.environ.get("AIYYKF_QDRANT_PORT") or "6333")
     store = QdrantVectorStore(host=host, port=port)
-    return store if store.available() else None
+    if not store.available():
+        return None
+    # A user's authorized/date-filtered subset must never replace the shared index.
+    store.read_only = True
+    try:
+        store.versioned_keys = store.detect_versioned_keys()
+    except Exception:
+        # Reachability and key-schema discovery are separate probes.  Keep the
+        # reachable store visible to the API wiring, but mark its key schema
+        # unknown so retrieval can fall back instead of querying with the
+        # wrong identity.
+        store.versioned_keys = None
+    return store
 
 
 def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:

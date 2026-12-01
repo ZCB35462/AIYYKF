@@ -721,6 +721,8 @@ def build_analysis_graph(
                         "答案包含未经查询验证的数字，已拒绝返回；"
                         "请重试或缩小问题范围"
                     ),
+                    "error_code": 'ANSWER_WITHOUT_QUERY_EVIDENCE',
+                    "retryable": False,
                 }
             else:
                 status = "completed"
