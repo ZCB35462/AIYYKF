@@ -41,11 +41,6 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/src \
     AIYYKF_ROOT=/app
 
-# curl is used by the container healthcheck.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl && \
-    rm -rf /var/lib/apt/lists/*
-
 COPY --from=builder /install /usr/local
 
 WORKDIR /app
@@ -68,6 +63,6 @@ EXPOSE 8765
 # key and Qdrant; marking the container unhealthy on that would take the
 # whole demo down whenever the model is not configured.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-  CMD curl -fsS http://127.0.0.1:8765/health/live || exit 1
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health/live', timeout=4).read()"]
 
 CMD ["python", "-m", "uvicorn", "aiyykf.main:create_app_factory", "--factory", "--host", "0.0.0.0", "--port", "8765"]
