@@ -1,60 +1,69 @@
 # Locked runtime dependencies for AIYYKF backend (Python 3.12)
-# Versions match the compatibility set verified in reports/environment.json
 #
-# T31: the original lock listed only the 9 direct dependencies and was NOT
-# installable — `analysis/graph.py` imports langgraph, so a clean environment
-# built from this file failed at import time. The block below pins the full
-# transitive closure of the direct deps, verified against the versions in
-# demos/.venv (2026-11-08). CI installs from this file and must be green.
-#
-# --- direct dependencies ---------------------------------------------------
-fastapi==0.115.0
-pydantic==2.9.2
+# This is the complete clean-environment transitive closure generated from the
+# declared runtime and test dependencies and verified with pip check. The
+# 2026-12-02 security update upgrades the HTTP, data-model, and LangGraph stack
+# while retaining the explicitly declared uvicorn[standard], httpx, PyYAML, and
+# SQLGlot compatibility set.
+
+# --- direct runtime dependencies -------------------------------------------
+fastapi==0.165.0
+pydantic==2.14.4
 uvicorn[standard]==0.32.0
 httpx==0.27.2
-python-dotenv==1.0.1
+python-dotenv==1.2.3
 pyyaml==6.0.2
 sqlglot==30.24.0
-pytest==8.3.3
-pytest-asyncio==0.24.0
-#
-# --- agent graph runtime (analysis/graph.py: LangGraph StateGraph) ---------
-langgraph==0.2.45
-langchain-core==0.3.86
-langgraph-checkpoint==2.0.2
-langgraph-sdk==0.1.74
-langsmith==0.14.12
 
-# --- transitive closure (pinned to the verified set) ----------------------
+# --- agent graph runtime and test dependencies ----------------------------
+langgraph==1.2.25
+langchain-core==1.7.0
+langgraph-checkpoint==4.3.2
+langgraph-sdk==0.4.8
+langsmith==0.16.5
+pytest==9.1.1
+pytest-asyncio==1.4.0
+tzdata==2025.2
+
+# --- complete transitive closure ------------------------------------------
+annotated-doc==0.0.7
 annotated-types==0.8.0
-anyio==4.15.1
-certifi==2026.10.19
-charset-normalizer==3.5.2
-click==8.5.0
+anyio==4.16.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+click==8.5.1
 colorama==0.4.6
 distro==1.9.0
 h11==0.16.0
 httpcore==1.0.9
-httpcore2==2.16.0
-httpx2==2.16.0
+httpcore2==2.17.0
+httptools==0.9.0
+httpx2==2.17.0
 idna==3.20
 iniconfig==2.3.1
-jsonpatch==1.36
-jsonpointer==3.4
-msgpack==1.2.3
+jsonpatch==1.48
+jsonpointer==3.12
+langchain-protocol==0.0.22
+langgraph-prebuilt==1.1.3
+opentelemetry-api==1.45.3
 orjson==3.13.0
-packaging==25.0
+ormsgpack==1.13.1
+packaging==26.4
+pip==26.3
 pluggy==1.7.0
-pydantic-core==2.23.4
+pydantic_core==2.50.5
+Pygments==2.21.0
 requests==2.34.2
 requests-toolbelt==1.0.0
 sniffio==1.3.1
-starlette==0.38.6
+starlette==1.10.0
 tenacity==9.2.1
 truststore==0.10.5
-typing-extensions==4.16.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
 urllib3==2.8.0
-uuid-utils==0.18.0
-websockets==17.3
-xxhash==4.0.2
+uuid-utils==0.20.0
+watchfiles==1.3.0
+websockets==16.1.1
+xxhash==4.1.0
 zstandard==0.25.0
