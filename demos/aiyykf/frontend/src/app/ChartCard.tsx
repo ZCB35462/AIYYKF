@@ -1,16 +1,32 @@
 import React, { useEffect, useRef, useState } from "react";
-import * as echarts from "echarts";
+import { BarChart, LineChart, PieChart } from "echarts/charts";
+import {
+  GridComponent,
+  LegendComponent,
+  TitleComponent,
+  TooltipComponent,
+} from "echarts/components";
+import { init, use, type EChartsCoreOption } from "echarts/core";
+import { CanvasRenderer } from "echarts/renderers";
 
 import type { ChartSpec } from "./contracts";
+import type { ChartViewKind } from "./ChartKindSwitch";
 import {
   resolveChartKind,
   toEChartsOption,
   toEChartsPieOption,
-  type ChartKind,
-  type PieAvailability,
 } from "./chartSpec";
 
-export type ChartViewKind = ChartKind;
+use([
+  BarChart,
+  LineChart,
+  PieChart,
+  GridComponent,
+  LegendComponent,
+  TitleComponent,
+  TooltipComponent,
+  CanvasRenderer,
+]);
 
 /** Real chart for multi-metric results. Single-metric (type=kpi) results
  * stay as the KPI card above — no chart is fabricated for one number.
@@ -50,14 +66,14 @@ export function ChartCard({
     if (single || effective === "table" || !ref.current) {
       return;
     }
-    const instance = echarts.init(ref.current);
+    const instance = init(ref.current);
     if (effective === "pie") {
       // G1-A：环形 pie（中心总计）；单位换算与柱图一致
       instance.setOption(
-        toEChartsPieOption(chart, labels, true) as unknown as echarts.EChartsOption
+        toEChartsPieOption(chart, labels, true) as unknown as EChartsCoreOption
       );
     } else {
-      const opt = toEChartsOption(chart, labels) as unknown as echarts.EChartsOption;
+      const opt = toEChartsOption(chart, labels) as unknown as EChartsCoreOption;
       if (effective === "line") {
         // 折线视图：series 全部换 line（保留坐标与标签）
         const series = ((opt as Record<string, unknown>).series as unknown[]) || [];
@@ -132,42 +148,3 @@ export function ChartCard({
   );
 }
 
-/** 图表视图切换按钮组（柱/折/表）。 */
-export function ChartKindSwitch({
-  kind,
-  onChange,
-  disabled,
-  pie,
-}: {
-  kind: ChartViewKind;
-  onChange: (k: ChartViewKind) => void;
-  disabled?: boolean;
-  /** G1-A：饼图启用条件（decideChartType pie 规则）；不满足 → 按钮禁用 + 原因 */
-  pie?: PieAvailability;
-}) {
-  const opts: { id: ChartViewKind; label: string }[] = [
-    { id: "bar", label: "柱图" },
-    { id: "line", label: "折线" },
-    { id: "pie", label: "饼图" },
-    { id: "table", label: "表格" },
-  ];
-  return (
-    <span className="mode-switch" role="group" aria-label="图表类型">
-      {opts.map((o) => {
-        const pieBlocked = o.id === "pie" && pie !== undefined && !pie.enabled;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            className={`mode-btn${kind === o.id ? " mode-active" : ""}`}
-            onClick={() => onChange(o.id)}
-            disabled={disabled || pieBlocked}
-            title={pieBlocked && pie ? pie.reason : undefined}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </span>
-  );
-}

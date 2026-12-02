@@ -1,7 +1,7 @@
 // 计划 T14：真实路由 + 路由保护。路由守卫只负责体验，
 // 服务器负责实际授权；直达无权后台路由显示「无权访问」页。
 
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -12,23 +12,42 @@ import {
   useParams,
   useLocation,
 } from "react-router-dom";
-import { AnalysisPage } from "./features/analysis/AnalysisPage";
 import { defaultWorkspace } from "./app/navigation";
-import { KnowledgePage } from "./features/knowledge/KnowledgePage";
 import { LoginPage } from "./features/auth/LoginPage";
-import { HistoryPage } from "./features/personal/HistoryPage";
-import { MyFeedbackPage } from "./features/personal/MyFeedbackPage";
-import { PreferencesPage } from "./features/personal/PreferencesPage";
 import { AdminShell, BusinessShell } from "./app/shell";
 import { canAccess } from "./app/access";
 import { StatusPanel } from "./app/StatusPanel";
-import { DataMaintenancePage } from "./features/admin/DataMaintenancePage";
-import { DocumentMaintenancePage } from "./features/admin/DocumentMaintenancePage";
-import { FeedbackMaintenancePage } from "./features/admin/FeedbackMaintenancePage";
-import { SystemMaintenancePage } from "./features/admin/SystemMaintenancePage";
 import { defaultAdminPath } from "./features/admin/adminWorkspaceModel";
 import { AuthProvider, useAuth } from "./app/auth";
 import "./app/tokens.css";
+
+const AnalysisPage = lazy(() =>
+  import("./features/analysis/AnalysisPage").then((module) => ({ default: module.AnalysisPage }))
+);
+const KnowledgePage = lazy(() =>
+  import("./features/knowledge/KnowledgePage").then((module) => ({ default: module.KnowledgePage }))
+);
+const HistoryPage = lazy(() =>
+  import("./features/personal/HistoryPage").then((module) => ({ default: module.HistoryPage }))
+);
+const MyFeedbackPage = lazy(() =>
+  import("./features/personal/MyFeedbackPage").then((module) => ({ default: module.MyFeedbackPage }))
+);
+const PreferencesPage = lazy(() =>
+  import("./features/personal/PreferencesPage").then((module) => ({ default: module.PreferencesPage }))
+);
+const DataMaintenancePage = lazy(() =>
+  import("./features/admin/DataMaintenancePage").then((module) => ({ default: module.DataMaintenancePage }))
+);
+const DocumentMaintenancePage = lazy(() =>
+  import("./features/admin/DocumentMaintenancePage").then((module) => ({ default: module.DocumentMaintenancePage }))
+);
+const FeedbackMaintenancePage = lazy(() =>
+  import("./features/admin/FeedbackMaintenancePage").then((module) => ({ default: module.FeedbackMaintenancePage }))
+);
+const SystemMaintenancePage = lazy(() =>
+  import("./features/admin/SystemMaintenancePage").then((module) => ({ default: module.SystemMaintenancePage }))
+);
 
 function AdminSection({ section }: { section: string }) {
   const { me } = useAuth();
@@ -109,40 +128,49 @@ function LoginRoute() {
 
 function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginRoute />} />
-      <Route
-        element={
-          <RequireAuth>
-            <BusinessShell>
-              <Outlet />
-            </BusinessShell>
-          </RequireAuth>
-        }
-      >
-        <Route path="/assistant" element={<DefaultWorkspace />} />
-        <Route path="/analysis" element={<AnalysisPage />} />
-        <Route path="/knowledge" element={<KnowledgePage />} />
-        <Route path="/history" element={<HistoryPage />} />
-        <Route path="/my-feedback" element={<MyFeedbackPage />} />
-        <Route path="/preferences" element={<PreferencesPage />} />
-      </Route>
-      <Route
-        path="/admin/:section"
-        element={
-          <RequireAuth>
-            <RequireAdmin>
-              <AdminShell>
-                <AdminSectionBridge />
-              </AdminShell>
-            </RequireAdmin>
-          </RequireAuth>
-        }
-      />
-      {/* M1：默认落地页 = 企业助手 */}
-      <Route path="/" element={<DefaultWorkspace />} />
-      <Route path="*" element={<DefaultWorkspace />} />
-    </Routes>
+    <Suspense
+      fallback={
+        <div className="state-loading" style={{ padding: 40 }}>
+          <span className="dot" />
+          正在加载工作台…
+        </div>
+      }
+    >
+      <Routes>
+        <Route path="/login" element={<LoginRoute />} />
+        <Route
+          element={
+            <RequireAuth>
+              <BusinessShell>
+                <Outlet />
+              </BusinessShell>
+            </RequireAuth>
+          }
+        >
+          <Route path="/assistant" element={<DefaultWorkspace />} />
+          <Route path="/analysis" element={<AnalysisPage />} />
+          <Route path="/knowledge" element={<KnowledgePage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/my-feedback" element={<MyFeedbackPage />} />
+          <Route path="/preferences" element={<PreferencesPage />} />
+        </Route>
+        <Route
+          path="/admin/:section"
+          element={
+            <RequireAuth>
+              <RequireAdmin>
+                <AdminShell>
+                  <AdminSectionBridge />
+                </AdminShell>
+              </RequireAdmin>
+            </RequireAuth>
+          }
+        />
+        {/* M1：默认落地页 = 企业助手 */}
+        <Route path="/" element={<DefaultWorkspace />} />
+        <Route path="*" element={<DefaultWorkspace />} />
+      </Routes>
+    </Suspense>
   );
 }
 
