@@ -24,7 +24,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.audit import AuditLog
-from ..core.identity import AccessDenied, AccountStore
+from ..core.identity import AccessDenied, AccountStore, authorize
 from ..improvement.eval_candidates import (
     CandidateEvalStore,
     CandidateStatus,

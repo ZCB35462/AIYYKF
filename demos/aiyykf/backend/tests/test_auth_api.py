@@ -52,3 +52,13 @@ def test_me_invalid_after_logout(tmp_path) -> None:
     csrf = r.json()["csrf_token"]
     client.post("/api/auth/logout", headers={"X-CSRF-Token": csrf})
     assert client.get("/api/me").status_code == 401
+
+
+def test_login_rejects_oversized_password_before_scrypt(tmp_path) -> None:
+    client = _app(tmp_path)
+    response = client.post(
+        "/api/auth/login",
+        json={"username": "ops_east", "password": "x" * 10_000},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"

@@ -24,6 +24,7 @@ from ..core.runtime_config import (
     mask_secret,
     resolve_embedding_settings,
     resolve_model_settings,
+    same_origin,
     validate_embedding_overrides,
     PURPOSES,
     purpose_fingerprint,
@@ -340,6 +341,17 @@ def build_admin_settings_router(
                 if prefix == "embedding":
                     fields["provider"] = section.provider
                 suffix_map = _FIELD_KEY_SUFFIX[prefix]
+                api_key_name = f"{prefix}.api_key"
+                current_base = resulting.get(f"{prefix}.base_url", "")
+                if (
+                    section.api_key is None
+                    and section.base_url is not None
+                    and current_base
+                    and not same_origin(section.base_url, current_base)
+                    and api_key_name in resulting
+                ):
+                    ops.append(("cleared", api_key_name, ""))
+                    del resulting[api_key_name]
                 for name, value in fields.items():
                     key = f"{prefix}.{suffix_map[name]}"
                     if value is None:
@@ -364,6 +376,24 @@ def build_admin_settings_router(
                         )
                     if section.base_url:
                         validate_model_overrides({"base_url": section.base_url})
+                    purpose_api_key = purpose_key(purpose, "api_key")
+                    purpose_base_url = purpose_key(purpose, "base_url")
+                    current_purpose_base = resulting.get(purpose_base_url, "")
+                    fallback_base = (
+                        resulting.get("embedding.base_url", "")
+                        if purpose == "embedding"
+                        else resulting.get("model.base_url", "")
+                    )
+                    effective_current_base = current_purpose_base or fallback_base
+                    if (
+                        section.api_key is None
+                        and section.base_url is not None
+                        and effective_current_base
+                        and not same_origin(section.base_url, effective_current_base)
+                        and purpose_api_key in resulting
+                    ):
+                        ops.append(("cleared", purpose_api_key, ""))
+                        del resulting[purpose_api_key]
                     for name, value in (
                         ("api_key", section.api_key),
                         ("base_url", section.base_url),
@@ -459,8 +489,19 @@ def build_admin_settings_router(
                 422,
             )
         base = resolve_purpose_settings(runtime, purpose)
+        if payload.base_url:
+            validate_model_overrides({"base_url": payload.base_url})
+        api_key = (
+            payload.api_key
+            if payload.api_key is not None
+            else (
+                ""
+                if payload.base_url and not same_origin(payload.base_url, base.base_url)
+                else base.api_key
+            )
+        )
         merged = {
-            "api_key": payload.api_key if payload.api_key is not None else base.api_key,
+            "api_key": api_key,
             "base_url": payload.base_url if payload.base_url is not None else base.base_url,
             "model": payload.model if payload.model is not None else base.model,
         }
@@ -501,6 +542,17 @@ def build_admin_settings_router(
         from ..knowledge.embeddings import get_embedding_provider
 
         base = resolve_embedding_settings(runtime)
+        if payload.base_url:
+            validate_embedding_overrides({"base_url": payload.base_url})
+        api_key = (
+            payload.api_key
+            if payload.api_key is not None
+            else (
+                ""
+                if payload.base_url and not same_origin(payload.base_url, base.base_url)
+                else base.api_key
+            )
+        )
         merged = EmbeddingSettings(
             provider=(
                 payload.provider if payload.provider is not None else base.provider
@@ -508,9 +560,7 @@ def build_admin_settings_router(
             base_url=(
                 payload.base_url if payload.base_url is not None else base.base_url
             ),
-            api_key=(
-                payload.api_key if payload.api_key is not None else base.api_key
-            ),
+            api_key=api_key,
             model=payload.model if payload.model is not None else base.model,
         )
         if not merged.forced_hash and (bool(merged.base_url) != bool(merged.model)):

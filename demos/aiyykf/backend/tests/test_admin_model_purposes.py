@@ -63,6 +63,17 @@ def test_default_fallback_to_single_model_config(tmp_path: Path) -> None:
     assert judge.model == "base-model" and judge.configured is False
 
 
+def test_purpose_base_url_change_does_not_inherit_global_api_key(tmp_path: Path) -> None:
+    cfg = _store(tmp_path)
+    cfg.set("model.base_url", "https://global.example/v1", updated_by="t")
+    cfg.set("model.api_key", "sk-global-secret", updated_by="t")
+    cfg.set("purpose.judge.base_url", "https://judge.example/v1", updated_by="t")
+
+    judge = resolve_purpose_settings(cfg, "judge")
+    assert judge.base_url == "https://judge.example/v1"
+    assert judge.api_key == ""
+
+
 def test_unconfigured_judge_shows_not_configured(tmp_path: Path) -> None:
     client, csrf = _client(tmp_path)
     r = client.get("/api/admin/settings", headers=_headers(csrf))

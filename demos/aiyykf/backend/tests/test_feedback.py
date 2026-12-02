@@ -434,3 +434,39 @@ def test_api_reviewer_lists_submitters_feedback(tmp_path) -> None:
     # reviewer workbench needs the same projection as the detail view
     assert "root_cause" in items[0]
     assert "accepted_fix" in items[0]
+
+
+def test_api_knowledge_feedback_enforces_submit_capability(tmp_path) -> None:
+    client = _client(tmp_path)
+    csrf = _login(client, "ops_east", "demo-ops-east")
+    response = client.post(
+        "/api/knowledge/feedback",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "question": "病假证明材料有什么要求？",
+            "kind": "citation_irrelevant",
+            "comment": "引用不相关",
+            "cited_chunk_ids": ["ZSK-HR-002#9"],
+        },
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["feedback"]["submitter_id"] == "ops_east"
+    assert body["candidate"]["kind"] == "citation_irrelevant"
+
+
+def test_api_knowledge_feedback_capability_gate_rejects_editor(tmp_path) -> None:
+    client = _client(tmp_path)
+    csrf = _login(client, "content_editor", "demo-content")
+    response = client.post(
+        "/api/knowledge/feedback",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "question": "病假证明材料有什么要求？",
+            "kind": "citation_irrelevant",
+            "comment": "引用不相关",
+            "cited_chunk_ids": ["ZSK-HR-002#9"],
+        },
+    )
+    assert response.status_code == 403, response.text
+    assert response.json()["error"]["code"] == "ACCESS_DENIED"
