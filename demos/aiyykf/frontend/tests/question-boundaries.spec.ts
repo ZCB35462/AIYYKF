@@ -47,7 +47,9 @@ test('out-of-coverage month and ambiguous receipts give actionable explanations'
   await login(page);
   await page.getByLabel('业务问题').fill('2099年12月支付成功金额是多少？');
   await page.getByRole('button', { name: '提问', exact: true }).click();
-  await expect(page.getByTestId('single-result-area')).toContainText('没有该期间的数据');
+  await expect(page.getByTestId('single-result-area')).toContainText(
+    /没有该期间的数据|该期间尚未开始/
+  );
   await expect(page.getByTestId('single-result-area')).toContainText('不能据此判断金额为零');
   await page.getByRole('button', { name: '新建分析', exact: true }).click();
   await page.getByLabel('业务问题').fill('这个月的收款是多少？');

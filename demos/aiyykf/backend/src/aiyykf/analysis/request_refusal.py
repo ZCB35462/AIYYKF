@@ -45,6 +45,9 @@ def data_request_refusal(question, identity, database_path, catalog, history=Non
     except (OSError, sqlite3.Error):
         return None
     if lo and hi and (period['start'] > hi[:10] or period['end'] <= lo[:10]):
+        if period['start'] > business_today().isoformat():
+            return {'code': 'REQUESTED_PERIOD_NOT_STARTED', 'period': period,
+                'answer': f"所问期间为 {period['start']} 至 {period['end']}（不含结束日），该期间尚未开始。当前已授权数据覆盖 {lo[:10]} 至 {hi[:10]}；未来期间没有可确认的累计值，不能据此判断金额为零。"}
         return {'code': 'REQUESTED_PERIOD_UNAVAILABLE', 'period': period,
             'answer': f"所问期间为 {period['start']} 至 {period['end']}（不含结束日），当前已授权数据仅覆盖 {lo[:10]} 至 {hi[:10]}，没有该期间的数据，不能据此判断金额为零。请修改期间，或联系管理员补充数据。"}
     if count == 0:

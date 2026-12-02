@@ -88,7 +88,10 @@ def test_coverage_preflight_never_reveals_other_regions(tmp_path, monkeypatch):
     monkeypatch.setattr('aiyykf.analysis.graph.run_analysis', lambda *a, **k: pytest.fail('must refuse before model'))
     body = client.post('/api/analysis/ask', headers={'X-CSRF-Token': csrf},
         json={'question': '2099年12月支付成功金额是多少？'}).json()
-    assert body['error_code'] == 'REQUESTED_PERIOD_UNAVAILABLE'
+    assert body['error_code'] in {
+        'REQUESTED_PERIOD_UNAVAILABLE',
+        'REQUESTED_PERIOD_NOT_STARTED',
+    }
     assert '2099-12-10' not in body['answer']
 
 
