@@ -5,7 +5,7 @@
 ## 版本与环境分工
 
 - `infra/install.local.yaml`：新安装，默认5211/8899/36339，项目独立卷，不指向当前正式数据。没有导入数据时后台显示空状态，可直接上传CSV。
-- `infra/serving.local.yaml`：这台机器现有正式安装。2026-12-03已切换到应用提交`392ae7b`的后端`3cf19a35…`、前端`fa552145…`和状态卷`aiyykf-serving-20261130-state-392ae7b-20261203-final`，继续使用原有Qdrant卷及5173/8765端口。`serving_control.py`只接受与此规格匹配的既有容器，不负责首次安装或升级。
+- `infra/serving.local.yaml`：这台机器现有正式安装。2026-12-03已切换到应用提交`46bc1ff`的后端`cf2cad43…`、前端`d0f3b04e…`和状态卷`aiyykf-serving-20261130-state-46bc1ff-20261203-final`，继续使用原有Qdrant卷及5173/8765端口。`serving_control.py`只接受与此规格匹配的既有容器，不负责首次安装或升级。
 - `scripts/build_release.py`：从指定Git提交的归档构建，输出镜像标签/ID、提交标签、源文件摘要和日志，不读取工作区未提交应用改动，不自动部署。
 
 新安装操作和开发启动见[当前README](../README.md)。运行库、会话和模型密钥不随Git传递；镜像也不包含这台机器的业务历史。未配置模型或数据时ready503与进程live200可以同时出现。
