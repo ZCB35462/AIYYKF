@@ -83,9 +83,9 @@ jobs:
         run: docker logs aiyykf-ci-qdrant || true
 
   serving-controls:
-    name: Windows local serving controls
+    name: Windows full backend suite and serving controls
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
 
@@ -93,21 +93,23 @@ jobs:
         with:
           python-version: "3.12"
 
-      # The old planning-only verifier freezes historical files and local D:/
-      # image links. It is not a portable gate for the implemented product.
-      - name: Install test runner
-        run: python -m pip install pytest==8.3.3
+      - name: Install backend dependencies from the lock file
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r demos/aiyykf/backend/requirements.lock
 
-      - name: Check local service controls without Docker or application fixtures
+      - name: Run the Windows backend suite
         working-directory: demos/aiyykf/backend
+        env:
+          PYTHONPATH: ${{ github.workspace }}/demos/aiyykf/backend/src
         run: >-
-          python -m pytest -q --noconftest tests/test_serving_control.py --tb=short
-          --junitxml="${{ github.workspace }}/serving-control-junit.xml"
+          python -m pytest -q --tb=short
+          --junitxml="${{ github.workspace }}/backend-windows-junit.xml"
 
       - name: Upload serving control report
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: serving-control-junit
-          path: serving-control-junit.xml
+          name: backend-windows-junit
+          path: backend-windows-junit.xml
           if-no-files-found: warn
