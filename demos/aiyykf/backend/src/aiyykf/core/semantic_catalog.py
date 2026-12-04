@@ -2155,9 +2155,21 @@ class SemanticCatalogStore:
             }
         if active is None:
             base["diff"] = self._diff_release_snapshots({}, draft)
+            base["active_dependencies"] = None
+            try:
+                base["draft_dependencies"] = self._dependency_summary(draft, None)
+            except (SemanticCatalogError, SemanticRegistryError, OSError, ValueError):
+                base["draft_dependencies"] = None
+            base["recent_releases"] = self._recent_release_summaries()
             return base
         active_snapshot = json.loads(active["snapshot_json"])
         base["diff"] = self._diff_release_snapshots(active_snapshot, draft)
+        base["active_dependencies"] = self._dependency_summary(active_snapshot, active)
+        try:
+            base["draft_dependencies"] = self._dependency_summary(draft, None)
+        except (SemanticCatalogError, SemanticRegistryError, OSError, ValueError):
+            base["draft_dependencies"] = None
+        base["recent_releases"] = self._recent_release_summaries()
         try:
             with state_connection(self.db_path) as conn:
                 row = conn.execute(
@@ -2183,6 +2195,109 @@ class SemanticCatalogStore:
                 row = None
         base["impacted_sessions"] = int(row["count"] or 0) if row is not None else 0
         return base
+
+    def _dependency_summary(self, snapshot: dict[str, Any], release: Any) -> dict[str, Any]:
+        """Describe the exact connection, objects and bindings of one release."""
+        metrics: list[dict[str, Any]] = []
+        catalog_metrics = (snapshot.get("catalog") or {}).get("metrics") or {}
+        for binding in snapshot.get("metric_bindings") or []:
+            metric_id = str(binding.get("metric_id") or "")
+            meta = catalog_metrics.get(metric_id) or {}
+            metrics.append({
+                "metric_id": metric_id,
+                "display_name": str(meta.get("name") or metric_id),
+                "operator": str(binding.get("operator") or ""),
+                "source_view": binding.get("source_view"),
+                "source_column": binding.get("source_column"),
+                "bases": list(binding.get("bases") or []),
+            })
+        dimensions = [
+            {
+                "field_key": str(name),
+                "label": str(raw.get("label") or name),
+                "column": str(raw.get("column") or ""),
+                "type": str(raw.get("type") or "string"),
+            }
+            for name, raw in sorted((snapshot.get("dimensions") or {}).items())
+        ]
+        fingerprints = snapshot.get("asset_fingerprints") or {}
+        views = [
+            {"name": str(name), "fingerprint": fingerprints.get(str(name))}
+            for name in snapshot.get("view_refs") or []
+        ]
+        connection_id = str(snapshot.get("connection_id") or "")
+        with state_connection(self.db_path) as conn:
+            connection_row = conn.execute(
+                "SELECT connection_id,name,connector,database_name,enabled,status FROM data_connections WHERE connection_id=?",
+                (connection_id,),
+            ).fetchone()
+        connection = {
+            "connection_id": connection_id,
+            "name": connection_row["name"] if connection_row is not None else connection_id,
+            "connector": connection_row["connector"] if connection_row is not None else "",
+            "database_name": connection_row["database_name"] if connection_row is not None else "",
+            "enabled": bool(connection_row["enabled"]) if connection_row is not None else False,
+            "status": connection_row["status"] if connection_row is not None else "missing",
+        }
+        scope_rules = list(snapshot.get("scope_rules") or [])
+        masked_columns = sorted(
+            f"{view}.{column}"
+            for view, columns in (snapshot.get("masked_columns") or {}).items()
+            for column in columns
+        )
+        release_meta = {
+            "release_id": release["release_id"] if release is not None else None,
+            "model_revision": int(release["model_revision"]) if release is not None else int(snapshot.get("revision") or 0),
+            "fingerprint": release["fingerprint"] if release is not None else None,
+            "state": release["state"] if release is not None else "draft",
+            "published_at": release["published_at"] if release is not None else None,
+            "published_by": release["published_by"] if release is not None else None,
+            "previous_release_id": release["previous_release_id"] if release is not None else None,
+        }
+        return {
+            "release": release_meta,
+            "connection": connection,
+            "views": views,
+            "metrics": sorted(metrics, key=lambda item: item["metric_id"]),
+            "dimensions": dimensions,
+            "scope": {
+                "field": str(snapshot.get("scope_field") or "region"),
+                "column": str(snapshot.get("scope_column") or "region_code"),
+                "rule_count": len(scope_rules),
+                "rules": scope_rules,
+            },
+            "masked_columns": masked_columns,
+            "terms_count": len(snapshot.get("terms") or {}),
+        }
+
+    def _recent_release_summaries(self, limit: int = 5) -> list[dict[str, Any]]:
+        with state_connection(self.db_path) as conn:
+            rows = conn.execute(
+                """
+                SELECT release_id,model_revision,fingerprint,state,published_at,
+                       published_by,previous_release_id,snapshot_json
+                FROM semantic_releases
+                WHERE model_id=?
+                ORDER BY published_at DESC LIMIT ?
+                """,
+                (BUILTIN_MODEL_ID, int(limit)),
+            ).fetchall()
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            snapshot = json.loads(row["snapshot_json"] or "{}")
+            result.append({
+                "release_id": row["release_id"],
+                "model_revision": int(row["model_revision"]),
+                "fingerprint": row["fingerprint"],
+                "state": row["state"],
+                "published_at": row["published_at"],
+                "published_by": row["published_by"],
+                "previous_release_id": row["previous_release_id"],
+                "metrics": len(snapshot.get("metric_bindings") or []),
+                "views": len(snapshot.get("view_refs") or []),
+                "connection_id": snapshot.get("connection_id"),
+            })
+        return result
 
     def validate(self, model_id: str) -> dict[str, Any]:
         if model_id != BUILTIN_MODEL_ID:

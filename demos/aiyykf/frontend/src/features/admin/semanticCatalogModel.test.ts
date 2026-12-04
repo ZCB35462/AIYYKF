@@ -3,6 +3,7 @@ import {
   buildSemanticCatalogView,
   formatScopeRules,
   parseScopeRules,
+  releaseDependencyLines,
   releaseImpactLines,
   sourceCheckSummary,
   type SemanticCatalogPayload,
@@ -209,6 +210,53 @@ describe("release impact view model", () => {
       diff: null,
     };
     expect(releaseImpactLines(impact)[0]).toContain("首次发布");
+  });
+
+  it("summarizes active release dependencies", () => {
+    const impact: ReleaseImpact = {
+      active_release_id: "sem-1",
+      active_release_revision: 3,
+      active_fingerprint: "abc",
+      previous_release_id: "sem-0",
+      draft_valid: true,
+      draft_fingerprint: "def",
+      impacted_sessions: 0,
+      diff: null,
+      active_dependencies: {
+        release: {
+          release_id: "sem-1",
+          model_revision: 3,
+          fingerprint: "abc",
+          state: "active",
+          published_at: "2026-12-05T00:00:00Z",
+          published_by: "demo",
+          previous_release_id: "sem-0",
+        },
+        connection: {
+          connection_id: "local-demo",
+          name: "本地演示数据",
+          connector: "sqlite",
+          database_name: "retail-demo-v1",
+          enabled: true,
+          status: "connected",
+        },
+        views: [{ name: "dm_cash", fingerprint: "view-fp" }],
+        metrics: [
+          { metric_id: "M01", display_name: "支付成功金额", operator: "sum", source_view: "dm_cash", source_column: "amount_cent", bases: [] },
+          { metric_id: "M06", display_name: "支付订单客单价", operator: "derived_divide", source_view: null, source_column: null, bases: ["M01", "M04"] },
+        ],
+        dimensions: [{ field_key: "region", label: "地区", column: "region_code", type: "string" }],
+        scope: { field: "region", column: "region_code", rule_count: 2 },
+        masked_columns: ["dm_cash.source_ref"],
+        terms_count: 3,
+      },
+    };
+    const text = releaseDependencyLines(impact).join("\n");
+    expect(text).toContain("dm_cash");
+    expect(text).toContain("M06 支付订单客单价");
+    expect(text).toContain("本地演示数据");
+    expect(text).toContain("2 条规则");
+    expect(text).toContain("脱敏字段：1");
   });
 });
 

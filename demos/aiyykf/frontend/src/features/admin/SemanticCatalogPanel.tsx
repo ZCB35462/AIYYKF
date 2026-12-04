@@ -9,6 +9,7 @@ import {
   buildSemanticCatalogView,
   formatScopeRules,
   parseScopeRules,
+  releaseDependencyLines,
   releaseImpactLines,
   sourceCheckSummary,
   type ConnectionImpact,
@@ -802,6 +803,25 @@ export function SemanticCatalogPanel({ mode }: Props) {
               </ul>
             )}
           </div>
+          <details className="semantic-dependencies">
+            <summary>发布依赖详情</summary>
+            {releaseImpact && <ul>{releaseDependencyLines(releaseImpact).map((line) => <li key={line}>{line}</li>)}</ul>}
+            {!!releaseImpact?.recent_releases?.length && (
+              <div className="maintenance-table-wrap">
+                <table>
+                  <caption className="sr-only">最近语义发布</caption>
+                  <thead><tr><th scope="col">版本</th><th scope="col">发布</th><th scope="col">状态</th><th scope="col">依赖</th><th scope="col">时间</th></tr></thead>
+                  <tbody>{releaseImpact.recent_releases.map((item) => <tr key={item.release_id}>
+                    <td>revision {item.model_revision}</td>
+                    <td><code>{item.release_id}</code></td>
+                    <td>{item.state}</td>
+                    <td>{item.metrics} 指标 · {item.views} 视图</td>
+                    <td>{businessTime(item.published_at)}</td>
+                  </tr>)}</tbody>
+                </table>
+              </div>
+            )}
+          </details>
           <p className="maintenance-subtle">发布后，经营分析和直接查询使用相同定义。旧会话保留快照，定义变化后需重新查询才能查看或导出数据。</p>
           <footer>
             <button

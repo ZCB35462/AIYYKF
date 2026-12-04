@@ -129,6 +129,55 @@ export interface ReleaseImpact {
   diff: ReleaseDiff | null;
   impacted_sessions: number;
   error?: { code: string; message: string } | null;
+  active_dependencies?: ReleaseDependencySummary | null;
+  draft_dependencies?: ReleaseDependencySummary | null;
+  recent_releases?: RecentRelease[];
+}
+
+export interface ReleaseDependencySummary {
+  release: {
+    release_id: string | null;
+    model_revision: number;
+    fingerprint: string | null;
+    state: string;
+    published_at: string | null;
+    published_by: string | null;
+    previous_release_id: string | null;
+  };
+  connection: {
+    connection_id: string;
+    name: string;
+    connector: string;
+    database_name: string;
+    enabled: boolean;
+    status: string;
+  } | null;
+  views: Array<{ name: string; fingerprint: string | null }>;
+  metrics: Array<{
+    metric_id: string;
+    display_name: string;
+    operator: string;
+    source_view: string | null;
+    source_column: string | null;
+    bases: string[];
+  }>;
+  dimensions: Array<{ field_key: string; label: string; column: string; type: string }>;
+  scope: { field: string; column: string; rule_count: number };
+  masked_columns: string[];
+  terms_count: number;
+}
+
+export interface RecentRelease {
+  release_id: string;
+  model_revision: number;
+  fingerprint: string;
+  state: string;
+  published_at: string | null;
+  published_by: string;
+  previous_release_id: string | null;
+  metrics: number;
+  views: number;
+  connection_id: string;
 }
 
 export interface SourceCheckObject {
@@ -294,6 +343,21 @@ export function releaseImpactLines(result: ReleaseImpact): string[] {
   if (diff.dimensions_changed.length) lines.push(`维度定义变化：${diff.dimensions_changed.join("、")}`);
   if (result.impacted_sessions > 0) lines.push(`受影响历史会话：${result.impacted_sessions}`);
   return lines.length ? lines : ["与当前活动发布一致"];
+}
+
+export function releaseDependencyLines(result: ReleaseImpact): string[] {
+  const dependency = result.active_dependencies;
+  if (!dependency) return ["尚未发布活动语义版本"];
+  const release = dependency.release;
+  return [
+    `活动版本：revision ${release.model_revision} · ${release.release_id || "—"}`,
+    `数据连接：${dependency.connection?.name || dependency.connection?.connection_id || "未知"}（${dependency.connection?.connector || "unknown"}）`,
+    `视图：${dependency.views.map(item => item.name).join("、") || "无"}`,
+    `指标：${dependency.metrics.map(item => `${item.metric_id} ${item.display_name}`).join("、") || "无"}`,
+    `维度：${dependency.dimensions.map(item => item.label).join("、") || "无"}`,
+    `数据权限：${dependency.scope.field}/${dependency.scope.column} · ${dependency.scope.rule_count} 条规则`,
+    `脱敏字段：${dependency.masked_columns.length}`,
+  ];
 }
 
 export function formatScopeRules(rules: SemanticScopeRule[] | undefined): string {

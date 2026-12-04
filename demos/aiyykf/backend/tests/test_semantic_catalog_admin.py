@@ -654,6 +654,31 @@ def test_semantic_field_update_rejects_stale_revision(tmp_path: Path) -> None:
     assert stale.json()["error"]["code"] == "REVISION_MISMATCH"
 
 
+def test_release_impact_exposes_dependency_details(tmp_path: Path) -> None:
+    client, csrf = _app(tmp_path)
+    catalog = view(client)
+    published = client.post(
+        "/api/admin/workspace/semantic-catalog/publish",
+        headers={"X-CSRF-Token": csrf},
+        json={"expected_revision": catalog["revision"]},
+    )
+    assert published.status_code == 200, published.text
+    impact = client.get("/api/admin/workspace/semantic-catalog/release-impact").json()
+    active = impact["active_dependencies"]
+    assert active["release"]["release_id"] == impact["active_release_id"]
+    assert active["connection"]["connection_id"] == "local-demo"
+    assert {view_item["name"] for view_item in active["views"]} == {"dm_cash"}
+    assert {metric["metric_id"] for metric in active["metrics"]} == {
+        "M01", "M02", "M03", "M04", "M06",
+    }
+    assert {dimension["field_key"] for dimension in active["dimensions"]} == {
+        "channel", "date", "region",
+    }
+    assert active["scope"]["rule_count"] >= 0
+    assert impact["recent_releases"][0]["release_id"] == active["release"]["release_id"]
+    assert impact["draft_dependencies"]["release"]["state"] == "draft"
+
+
 def test_publish_installs_the_selected_semantic_model(tmp_path: Path) -> None:
     client, csrf = _app(tmp_path)
     catalog = client.get(
