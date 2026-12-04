@@ -146,7 +146,7 @@ class SemanticHealthIssueIn(Input):
 class SemanticHealthPolicyIn(Input):
     overdue_hours: int = Field(ge=1, le=720)
     escalation_hours: int = Field(ge=1, le=720)
-    notification_channel: str = Field(default="in_app", pattern=r'^in_app$')
+    notification_channel: str = Field(default="in_app", pattern=r'^(in_app|webhook)$')
 
 
 class SemanticWatermarkIn(RevisionIn):
@@ -404,6 +404,25 @@ def build_admin_workspace_router(
                 'overdue_hours': payload.overdue_hours,
                 'escalation_hours': payload.escalation_hours,
             },
+        )
+        return result
+
+    @router.post('/semantic-catalog/health-notifications/dispatch')
+    @guarded
+    def dispatch_semantic_health_notifications(
+        session: str | None = Cookie(None),
+        x_csrf_token: str | None = Header(None),
+    ):
+        identity = actor(
+            session, x_csrf_token, caps={'publish_config'}, write=True
+        )
+        result = semantic_catalog.dispatch_health_notifications()
+        audit.record(
+            action='maintenance.semantic.health_notification_dispatch',
+            user_id=identity.user_id,
+            trace_id=uuid.uuid4().hex,
+            outcome='success',
+            safe_details=result,
         )
         return result
 

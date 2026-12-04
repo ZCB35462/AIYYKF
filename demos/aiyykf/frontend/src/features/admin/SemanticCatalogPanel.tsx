@@ -41,6 +41,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
   const [scopeRuleText, setScopeRuleText] = useState("");
   const [healthOverdueHours, setHealthOverdueHours] = useState(24);
   const [healthEscalationHours, setHealthEscalationHours] = useState(48);
+  const [healthChannel, setHealthChannel] = useState<"in_app" | "webhook">("in_app");
   const [connectionDraft, setConnectionDraft] = useState({
     name: "",
     database_name: "",
@@ -67,6 +68,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
     setScopeRuleText(formatScopeRules(value.semantic_model.scope_rules));
     setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
     setHealthEscalationHours(value.health?.policy?.escalation_hours || 48);
+    setHealthChannel(value.health?.policy?.notification_channel === "webhook" ? "webhook" : "in_app");
   }
 
   useEffect(() => {
@@ -90,6 +92,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
         setScopeRuleText(formatScopeRules(value.semantic_model.scope_rules));
         setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
         setHealthEscalationHours(value.health?.policy?.escalation_hours || 48);
+        setHealthChannel(value.health?.policy?.notification_channel === "webhook" ? "webhook" : "in_app");
       })
       .catch((reason) => {
         if (!ignore) setError((reason as Error).message);
@@ -266,10 +269,22 @@ export function SemanticCatalogPanel({ mode }: Props) {
           body: {
             overdue_hours: healthOverdueHours,
             escalation_hours: healthEscalationHours,
-            notification_channel: "in_app",
+            notification_channel: healthChannel,
           },
         }),
       "健康问题策略已保存",
+    );
+  }
+
+  async function dispatchHealthNotifications() {
+    await run(
+      () =>
+        api("/api/admin/workspace/semantic-catalog/health-notifications/dispatch", {
+          method: "POST",
+          csrf,
+          body: {},
+        }),
+      "待处理健康通知已尝试发送",
     );
   }
 
@@ -335,14 +350,29 @@ export function SemanticCatalogPanel({ mode }: Props) {
                 ? `定时检查每 ${catalog.health.scheduler_interval_seconds} 秒`
                 : "定时检查未启用"}。
             </p>
+            {catalog.health.notifications && (
+              <p className="maintenance-subtle">
+                外部通知：待发送 {catalog.health.notifications.pending}，失败 {catalog.health.notifications.failed}，
+                已发送 {catalog.health.notifications.sent}，跳过 {catalog.health.notifications.skipped}。
+              </p>
+            )}
             <details className="maintenance-advanced">
               <summary>超时与升级策略</summary>
               <div className="maintenance-form-grid">
                 <label>超时小时<input type="number" min={1} max={720} value={healthOverdueHours} onChange={(event) => setHealthOverdueHours(Number(event.target.value))} /></label>
                 <label>升级小时<input type="number" min={1} max={720} value={healthEscalationHours} onChange={(event) => setHealthEscalationHours(Number(event.target.value))} /></label>
+                <label>通知渠道<select value={healthChannel} onChange={(event) => setHealthChannel(event.target.value as "in_app" | "webhook")}>
+                  <option value="in_app">仅应用内</option><option value="webhook">Webhook</option>
+                </select></label>
               </div>
+              {healthChannel === "webhook" && !catalog.health.policy?.webhook_configured && (
+                <p className="maintenance-error" role="alert">服务端未配置 AIYYKF_HEALTH_WEBHOOK_URL，通知会标记为跳过。</p>
+              )}
               <div className="maintenance-toolbar">
                 <button type="button" className="maintenance-secondary" disabled={busy} onClick={() => void saveHealthPolicy()}>保存健康策略</button>
+                {healthChannel === "webhook" && (catalog.health.notifications?.pending || 0) + (catalog.health.notifications?.failed || 0) > 0 && (
+                  <button type="button" className="maintenance-secondary" disabled={busy} onClick={() => void dispatchHealthNotifications()}>发送待处理通知</button>
+                )}
               </div>
             </details>
             {catalog.health.issues.map((issue) => (

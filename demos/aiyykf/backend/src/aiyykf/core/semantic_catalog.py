@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import copy
 import json
+import os
 import re
 import sqlite3
 import tempfile
@@ -418,6 +419,21 @@ class SemanticCatalogStore:
                     notification_channel TEXT NOT NULL DEFAULT 'in_app',
                     updated_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS data_health_notifications (
+                    notification_id TEXT PRIMARY KEY,
+                    issue_id TEXT NOT NULL,
+                    event TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    attempts INTEGER NOT NULL DEFAULT 0,
+                    last_error TEXT,
+                    created_at TEXT NOT NULL,
+                    next_attempt_at TEXT NOT NULL,
+                    sent_at TEXT
+                );
+                CREATE INDEX IF NOT EXISTS data_health_notifications_pending
+                    ON data_health_notifications(status, next_attempt_at, created_at);
                 """
             )
             connection_columns = {r[1] for r in conn.execute("PRAGMA table_info(data_connections)")}
@@ -832,6 +848,17 @@ class SemanticCatalogStore:
                 "SELECT * FROM data_health_policy WHERE model_id=?",
                 (BUILTIN_MODEL_ID,),
             ).fetchone()
+            notification_rows = conn.execute(
+                "SELECT status,COUNT(*) AS count FROM data_health_notifications GROUP BY status"
+            ).fetchall()
+            recent_notifications = conn.execute(
+                """
+                SELECT notification_id,issue_id,event,status,attempts,last_error,
+                       created_at,sent_at
+                FROM data_health_notifications
+                ORDER BY created_at DESC LIMIT 5
+                """
+            ).fetchall()
             model_count = conn.execute("SELECT COUNT(*) AS count FROM semantic_models").fetchone()["count"]
             asset_count = conn.execute(
                 "SELECT COUNT(*) AS count FROM data_assets WHERE schema_hash!='missing'"
@@ -844,6 +871,27 @@ class SemanticCatalogStore:
             "overdue_hours": int(policy_row["overdue_hours"]) if policy_row else 24,
             "escalation_hours": int(policy_row["escalation_hours"]) if policy_row else 48,
             "notification_channel": policy_row["notification_channel"] if policy_row else "in_app",
+            "webhook_configured": bool((os.environ.get("AIYYKF_HEALTH_WEBHOOK_URL") or "").strip()),
+        }
+        notification_counts = {str(row["status"]): int(row["count"]) for row in notification_rows}
+        notifications = {
+            "pending": notification_counts.get("pending", 0),
+            "sent": notification_counts.get("sent", 0),
+            "failed": notification_counts.get("failed", 0),
+            "skipped": notification_counts.get("skipped", 0),
+            "recent": [
+                {
+                    "notification_id": row["notification_id"],
+                    "issue_id": row["issue_id"],
+                    "event": row["event"],
+                    "status": row["status"],
+                    "attempts": int(row["attempts"]),
+                    "last_error": row["last_error"],
+                    "created_at": row["created_at"],
+                    "sent_at": row["sent_at"],
+                }
+                for row in recent_notifications
+            ],
         }
         for row in check_rows:
             latest_checks.setdefault(
@@ -940,6 +988,7 @@ class SemanticCatalogStore:
             },
             "connections": items,
             "issues": issues,
+            "notifications": notifications,
         }
 
     def update_health_issue(
@@ -1005,8 +1054,8 @@ class SemanticCatalogStore:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "健康阈值必须在 1..720 小时")
         if escalation_hours < overdue_hours:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "升级阈值不能早于超时阈值")
-        if notification_channel != "in_app":
-            raise SemanticCatalogError("INVALID_HEALTH_POLICY", "当前仅支持应用内通知")
+        if notification_channel not in {"in_app", "webhook"}:
+            raise SemanticCatalogError("INVALID_HEALTH_POLICY", "通知渠道只支持应用内或 Webhook")
         with state_connection(self.db_path, write=True) as conn:
             conn.execute(
                 """
@@ -1204,6 +1253,7 @@ class SemanticCatalogStore:
             str(result["connection_id"]),
             result,
         )
+        self.dispatch_health_notifications()
         return result
 
     def _sync_source_health_issue(
@@ -1236,6 +1286,9 @@ class SemanticCatalogStore:
                     self._insert_health_issue_event(
                         conn, row["issue_id"], "resolved", actor="system", note="来源检查恢复", details=details
                     )
+                    self._enqueue_health_notification(
+                        conn, row["issue_id"], "resolved", note="来源检查恢复", details=details
+                    )
                 return
             if row is None:
                 issue_id = f"issue-{uuid.uuid4().hex[:12]}"
@@ -1259,6 +1312,9 @@ class SemanticCatalogStore:
                 self._insert_health_issue_event(
                     conn, issue_id, "opened", actor="system", note="来源检查发现漂移", details=details
                 )
+                self._enqueue_health_notification(
+                    conn, issue_id, "opened", note="来源检查发现漂移", details=details
+                )
                 return
             status = "open" if row["status"] == "resolved" else row["status"]
             conn.execute(
@@ -1274,6 +1330,9 @@ class SemanticCatalogStore:
             if row["status"] == "resolved":
                 self._insert_health_issue_event(
                     conn, row["issue_id"], "reopened", actor="system", note="来源漂移再次出现", details=details
+                )
+                self._enqueue_health_notification(
+                    conn, row["issue_id"], "reopened", note="来源漂移再次出现", details=details
                 )
 
     @staticmethod
@@ -1302,6 +1361,136 @@ class SemanticCatalogStore:
                 details,
             ),
         )
+
+    @staticmethod
+    def _enqueue_health_notification(
+        conn,
+        issue_id: str,
+        event: str,
+        *,
+        note: str | None,
+        details: str,
+    ) -> None:
+        policy = conn.execute(
+            "SELECT notification_channel FROM data_health_policy WHERE model_id=?",
+            (BUILTIN_MODEL_ID,),
+        ).fetchone()
+        if policy is None or policy["notification_channel"] != "webhook":
+            return
+        try:
+            detail_payload = json.loads(details or "{}")
+        except (TypeError, ValueError):
+            detail_payload = {}
+        payload = {
+            "event": event,
+            "issue_id": issue_id,
+            "note": note,
+            "details": detail_payload,
+        }
+        now = _now()
+        conn.execute(
+            """
+            INSERT INTO data_health_notifications(
+                notification_id,issue_id,event,channel,payload_json,status,
+                attempts,last_error,created_at,next_attempt_at,sent_at
+            ) VALUES (?,?,?,'webhook',?,'pending',0,NULL,?, ?,NULL)
+            """,
+            (
+                f"notify-{uuid.uuid4().hex[:12]}",
+                issue_id,
+                event,
+                json.dumps(payload, ensure_ascii=False, sort_keys=True),
+                now,
+                now,
+            ),
+        )
+
+    def dispatch_health_notifications(self, *, limit: int = 20) -> dict[str, int]:
+        """Send pending webhook outbox rows without leaking URL or response bodies."""
+        import os
+        import urllib.error
+        import urllib.request
+        from datetime import timedelta
+
+        url = (os.environ.get("AIYYKF_HEALTH_WEBHOOK_URL") or "").strip()
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat()
+        sent = failed = skipped = 0
+        with state_connection(self.db_path, write=True) as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM data_health_notifications
+                WHERE status IN ('pending','failed') AND next_attempt_at<=?
+                ORDER BY created_at LIMIT ?
+                """,
+                (now, int(limit)),
+            ).fetchall()
+            for row in rows:
+                if not url:
+                    conn.execute(
+                        """
+                        UPDATE data_health_notifications
+                        SET status='skipped',attempts=attempts+1,
+                            last_error='WEBHOOK_NOT_CONFIGURED'
+                        WHERE notification_id=?
+                        """,
+                        (row["notification_id"],),
+                    )
+                    skipped += 1
+                    continue
+                attempts = int(row["attempts"]) + 1
+                error = ""
+                try:
+                    request = urllib.request.Request(
+                        url,
+                        data=str(row["payload_json"]).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(request, timeout=5) as response:
+                        if not 200 <= int(response.status) < 300:
+                            error = f"HTTP_{int(response.status)}"
+                except urllib.error.HTTPError as exc:
+                    error = f"HTTP_{int(exc.code)}"
+                except Exception as exc:  # noqa: BLE001 — safe class-only diagnostic
+                    error = type(exc).__name__
+                if not error:
+                    conn.execute(
+                        """
+                        UPDATE data_health_notifications
+                        SET status='sent',attempts=?,last_error=NULL,
+                            next_attempt_at=?,sent_at=?
+                        WHERE notification_id=?
+                        """,
+                        (attempts, now, now, row["notification_id"]),
+                    )
+                    sent += 1
+                    continue
+                status = "skipped" if attempts >= 5 else "failed"
+                delay = min(300, 30 * (2 ** min(max(attempts - 1, 0), 4)))
+                next_attempt = (now_dt + timedelta(seconds=delay)).isoformat()
+                conn.execute(
+                    """
+                    UPDATE data_health_notifications
+                    SET status=?,attempts=?,last_error=?,next_attempt_at=?
+                    WHERE notification_id=?
+                    """,
+                    (status, attempts, error, next_attempt, row["notification_id"]),
+                )
+                if status == "failed":
+                    failed += 1
+                else:
+                    skipped += 1
+            pending = conn.execute(
+                "SELECT COUNT(*) AS count FROM data_health_notifications WHERE status='pending'"
+            ).fetchone()["count"]
+        return {
+            "selected": len(rows),
+            "sent": sent,
+            "failed": failed,
+            "skipped": skipped,
+            "pending": int(pending or 0),
+        }
 
     def _connector(self, connection_id: str, *, database_path: Path | str):
         with state_connection(self.db_path) as conn:

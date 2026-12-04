@@ -231,6 +231,7 @@ export interface HealthOverview {
     overdue_hours: number;
     escalation_hours: number;
     notification_channel: string;
+    webhook_configured?: boolean;
   };
   summary: {
     connections: number;
@@ -251,6 +252,22 @@ export interface HealthOverview {
     last_check?: SourceCheckResult | null;
   }>;
   issues: HealthIssue[];
+  notifications?: {
+    pending: number;
+    sent: number;
+    failed: number;
+    skipped: number;
+    recent: Array<{
+      notification_id: string;
+      issue_id: string;
+      event: string;
+      status: string;
+      attempts: number;
+      last_error: string | null;
+      created_at: string;
+      sent_at: string | null;
+    }>;
+  };
 }
 
 export interface SemanticCatalogPayload {
