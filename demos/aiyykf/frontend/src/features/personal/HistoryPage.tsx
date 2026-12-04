@@ -177,6 +177,10 @@ function Detail({ item }: { item: HistoryItem }) {
         );
         return;
       }
+      if (item.scene === "analysis" || item.scene === "knowledge") {
+        window.location.assign(`/${item.scene}?thread=${encodeURIComponent(id)}`);
+        return;
+      }
       // 快照回填：只登记会话元数据供工作台续问；
       // 问答内容不落 localStorage（M0-P01：旧答案不再落盘）
       const meta: StoredConversationMeta = {

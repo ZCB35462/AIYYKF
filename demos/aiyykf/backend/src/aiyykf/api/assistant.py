@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..analysis.enterprise_assistant import answer as run_assistant_answer
-from ..core.audit import AuditLog
+from ..core.audit import AuditLog, log_error_response
 from ..core.identity import AccessDenied, AccountStore
 
 SESSION_COOKIE = "session"
@@ -85,19 +85,18 @@ class AssistantAskIn(BaseModel):
 
 
 def _err(code: str, message: str, status: int) -> JSONResponse:
-    """错误体：code + 安全文案；不带堆栈、不带异常细节。"""
-    return JSONResponse(
-        status_code=status,
-        content={
-            "error": {
-                "code": code,
-                "message": _scrub_text(str(message)),
-                "trace_id": secrets.token_hex(8),
-                "retryable": False,
-                "safe_details": {},
-            }
-        },
-    )
+    """错误体：code + 安全文案；不带堆栈、不带异常细节。返回前落服务端日志。"""
+    body = {
+        "error": {
+            "code": code,
+            "message": _scrub_text(str(message)),
+            "trace_id": secrets.token_hex(8),
+            "retryable": False,
+            "safe_details": {},
+        }
+    }
+    log_error_response(body)
+    return JSONResponse(status_code=status, content=body)
 
 
 def build_assistant_router(store: AccountStore, audit: AuditLog) -> APIRouter:
@@ -160,6 +159,9 @@ def build_assistant_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     data_request=payload.data_request,
                     database_path=database_path,
                     corpus_dir=_corpus_dir(request),
+                    # 零售指标（受治理指标目录）唯一数据源；与企业库分离（H1-A）
+                    business_db_path=getattr(request.app.state, "business_db_path", None),
+                    dataset_id=getattr(request.app.state, "dataset_id", None),
                 )
             except Exception:  # noqa: BLE001 — 编排异常只回 code，不回堆栈
                 return _err("ASSISTANT_EXECUTION_ERROR", "助手执行失败", 500)

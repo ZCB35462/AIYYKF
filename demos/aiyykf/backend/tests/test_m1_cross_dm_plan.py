@@ -73,9 +73,8 @@ def _model():
 
 
 def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Path:
-    """generate(retail-demo-v1) 后重写现金事件并重建分层；DM 视图保持发布定义。"""
+    """generate(retail-demo-v1) 后重写现金事件；DM 视图实时聚合，无需重建。"""
     from aiyykf.data.generator import GeneratorConfig, generate
-    from aiyykf.data.transform import build_all, caliber_rules_from_catalog
 
     manifest = generate(
         GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
@@ -83,13 +82,7 @@ def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Pa
     )
     db = manifest.database_path
     conn = sqlite3.connect(str(db))
-    for table in (
-        "cash_events", "inventory_events",
-        "ods_cash_events", "ods_inventory_events",
-        "dwd_cash_fact", "dwd_inventory_fact",
-        "dws_cash_daily_dim", "dws_inventory_daily_dim",
-        "ads_cash_metric", "ads_inventory_metric",
-    ):
+    for table in ("cash_events", "inventory_events"):
         conn.execute(f"DELETE FROM {table}")
     rows = []
     for eid, amount, occurred, channel in payments:
@@ -102,8 +95,6 @@ def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Pa
         " VALUES (?,?,?,?,?,?,?,?,?,?)",
         rows,
     )
-    conn.commit()
-    build_all(conn, caliber_rules_from_catalog())
     conn.commit()
     conn.close()
     return db
@@ -166,10 +157,10 @@ def test_cross_dm_net_is_100_minus_two_refunds_equals_70(tmp_path: Path) -> None
     assert out.totals["M02"] == oracle["M02"] == 3000
     assert out.totals["M03"] == oracle["M03"] == 7000, "净额 70 元必须由分别聚合后相减得到"
 
-    # 编译产物逐条过 D0 DM AST 白名单，且只落在两张 DM 视图上
+    # 编译产物逐条过 D0 DM AST 白名单，且只落在 DM 行级视图上
     for q in queries:
         guard_chatbi_compiled(q.sql, q.params, q.allowed_tables)
-        assert set(q.allowed_tables) <= {"dm_payment_daily", "dm_refund_daily"}
+        assert set(q.allowed_tables) <= {"dm_cash"}
     assert all(q.params for q in queries), "参数化查询 —— 用户值不进 SQL 文本"
 
 
@@ -178,9 +169,14 @@ def test_cross_dm_net_is_100_minus_two_refunds_equals_70(tmp_path: Path) -> None
 # ---------------------------------------------------------------------------
 
 
-def test_cross_period_versions_label_per_period_and_withhold_mixed(
+def test_cross_period_comparison_is_current_version_and_plain_difference(
     tmp_path: Path,
 ) -> None:
+    """单版（R3）：任意期间都是当前版，跨期对比直接给差值、无版本混用拦截。
+
+    两时代版本并存/跨期漂移拦截的用例主体已消失 —— 变更历史在目录 versions，
+    出数恒为 current_semver（M02=2.0.0）；对比就是差值，不再是「不给裸差值」。
+    """
     payments = [
         ("p1", 10000, "2026-01-10T10:00:00", "offline"),
         ("p2", 5000, "2026-02-05T10:00:00", "offline"),
@@ -189,24 +185,25 @@ def test_cross_period_versions_label_per_period_and_withhold_mixed(
         ("r1", 500, "2026-01-20T10:00:00", "offline"),
         ("r2", 1000, "2026-02-08T10:00:00", "offline"),
     ]
-    # 单月查询：各自口径版本内正确
+    # 单月查询：分期正确值（手算 9500 / 4000）
     _, _, _, _, jan = _run(tmp_path, ["M01", "M02", "M03"], period=JAN,
                            payments=payments, refunds=refunds)
     db, _, _, _, feb = _run(tmp_path, ["M01", "M02", "M03"], period=FEB,
                             payments=payments, refunds=refunds)
     assert jan.totals["M03"] == _oracle(db, "2026-01-01", "2026-02-01")["M03"] == 9500
     assert feb.totals["M03"] == _oracle(db, "2026-02-01", "2026-03-01")["M03"] == 4000
+    # 单版：变更点两侧的版本标签都是当前版，不再一分为二
     jan_v = {v for row in jan.rows for v in row.versions.get("M02", ())}
     feb_v = {v for row in feb.rows for v in row.versions.get("M02", ())}
-    assert jan_v == {"1.0.0"}, jan_v
+    assert jan_v == {"2.0.0"}, jan_v
     assert feb_v == {"2.0.0"}, feb_v
 
-    # 跨版本窗口：各侧混版本 → 不给裸差值（明确拒绝），分侧值仍照报
-    _, _, _, _, mixed = _run(tmp_path, ["M01", "M02", "M03"], period=JAN_FEB,
-                             payments=payments, refunds=refunds)
-    assert mixed.totals["M01"] == 15000 and mixed.totals["M02"] == 1500
-    assert mixed.totals["M03"] is None, "跨口径版本不出裸差值"
-    assert any("版本" in n for n in mixed.limitations)
+    # 跨期窗口：同一当前版口径 → 直接给差值，无版本混用拦截/漂移警告
+    _, _, _, _, both = _run(tmp_path, ["M01", "M02", "M03"], period=JAN_FEB,
+                            payments=payments, refunds=refunds)
+    assert both.totals["M01"] == 15000 and both.totals["M02"] == 1500
+    assert both.totals["M03"] == 13500, "对比直接给差值（15000 − 1500）"
+    assert not any("版本" in n for n in both.limitations), both.limitations
 
 
 # ---------------------------------------------------------------------------
@@ -308,7 +305,8 @@ def test_source_timeout_is_partial_failure_not_a_zero(tmp_path: Path) -> None:
     real_fetch = qp._fetch_side
 
     def flaky(conn, compiled):
-        if compiled.allowed_tables == ("dm_refund_daily",):
+        # 计划 25：M01/M02 同在 dm_cash —— 按指标区分失败侧，不再按视图名。
+        if compiled.metric_ids == ("M02",):
             raise ExecutionError("BUDGET_EXCEEDED", "来源超时")
         return real_fetch(conn, compiled)
 

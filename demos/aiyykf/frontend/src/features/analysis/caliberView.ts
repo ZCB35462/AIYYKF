@@ -3,7 +3,7 @@
 // 前端**不做解释性改写**：口径的每一项都来自后端对指标目录的结构化投影。
 // 这里只负责「怎么显示」和「能不能显示」。
 
-import type { CaliberCitation, DriftWarningView } from "../../app/contracts";
+import type { CaliberCitation } from "../../app/contracts";
 
 /** 口径摘要：指标名@版本，逗号分隔。用于折叠态一行摘要。 */
 export function caliberSummary(citations: CaliberCitation[]): string {
@@ -38,17 +38,27 @@ export function versionBadges(
     }));
 }
 
-/** 漂移警告是否阻断对比 —— 阻断级：没有警告直接出两个裸数字是缺陷。 */
-export function driftBlocksComparison(drift: DriftWarningView | null | undefined): boolean {
-  if (!drift) return false;
-  return drift.blocks_comparison !== false;
+/** 口径变更历史条目（计划 25 R3：只出当前版，历史退为展示信息）。 */
+export interface CaliberHistoryEntry {
+  version: string;
+  current: boolean;
+  validFrom: string;
+  validTo: string | null;
+  changeReason: string;
+  approvedBy: string;
 }
 
-/** 推荐处理方式（三选一里的 recommended）。 */
-export function recommendedDriftOption(
-  drift: DriftWarningView | null | undefined
-): string | null {
-  if (!drift) return null;
-  const rec = (drift.options || []).find((o) => o.recommended);
-  return rec ? rec.key : null;
+/** 口径变更历史：当前版一条目起步，列表化布局可随未来历史链扩展。 */
+export function caliberHistory(c: CaliberCitation): CaliberHistoryEntry[] {
+  if (!c || !c.semver) return [];
+  return [
+    {
+      version: c.semver,
+      current: true,
+      validFrom: c.valid_from || "",
+      validTo: c.valid_to ?? null,
+      changeReason: c.change_reason || "",
+      approvedBy: c.approved_by || "",
+    },
+  ];
 }

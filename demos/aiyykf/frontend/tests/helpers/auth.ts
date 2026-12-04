@@ -26,6 +26,6 @@ export async function loginAs(
   // 测试过期修正（M1）：登录成功后的默认落地页由 /analysis 改为 /assistant
   // （main.tsx 三处路由同步，full-pass 落地断言已由实现方同步）；
   // 此处等待条件同步到新落地语义，否则所有经 loginAs 的用例都会在此超时。
-  await page.waitForURL("**/assistant");
+  await page.waitForURL(/\/(analysis|knowledge)$/);
   void request;
 }

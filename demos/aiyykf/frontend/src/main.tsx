@@ -1,7 +1,7 @@
 // 计划 T14：真实路由 + 路由保护。路由守卫只负责体验，
 // 服务器负责实际授权；直达无权后台路由显示「无权访问」页。
 
-import React from "react";
+import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
   BrowserRouter,
@@ -13,7 +13,7 @@ import {
   useLocation,
 } from "react-router-dom";
 import { AnalysisPage } from "./features/analysis/AnalysisPage";
-import { AssistantPage } from "./features/assistant/AssistantPage";
+import { defaultWorkspace, pageTitle } from "./app/navigation";
 import { KnowledgePage } from "./features/knowledge/KnowledgePage";
 import { LoginPage } from "./features/auth/LoginPage";
 import { HistoryPage } from "./features/personal/HistoryPage";
@@ -22,34 +22,34 @@ import { PreferencesPage } from "./features/personal/PreferencesPage";
 import { AdminShell, BusinessShell } from "./app/shell";
 import { canAccess } from "./app/access";
 import { StatusPanel } from "./app/StatusPanel";
-import { AgentConfigPage } from "./features/admin/AgentConfigPage";
-import { DataScenariosPage } from "./features/admin/DataScenariosPage";
-import { DocumentsMetricsPage } from "./features/admin/DocumentsMetricsPage";
-import { FeedbackPage } from "./features/admin/FeedbackPage";
-import { ReleasesPage } from "./features/admin/ReleasesPage";
-import { RuntimePermissionsPage } from "./features/admin/RuntimePermissionsPage";
+import { DataMaintenancePage } from "./features/admin/DataMaintenancePage";
+import { DocumentMaintenancePage } from "./features/admin/DocumentMaintenancePage";
+import { FeedbackMaintenancePage } from "./features/admin/FeedbackMaintenancePage";
+import { SystemMaintenancePage } from "./features/admin/SystemMaintenancePage";
+import { defaultAdminPath } from "./features/admin/adminWorkspaceModel";
 import { AuthProvider, useAuth } from "./app/auth";
 import "./app/tokens.css";
 
 function AdminSection({ section }: { section: string }) {
   const { me } = useAuth();
-  const csrf = me?.csrf_token || "";
-  const user = me?.user_id || "";
   switch (section) {
+    case "data": return <DataMaintenancePage />;
+    case "documents": return <DocumentMaintenancePage />;
+    case "settings": return <SystemMaintenancePage />;
     case "agents":
-      return <AgentConfigPage csrf={csrf} user={user} />;
+      return <Navigate to="/admin/settings" replace />;
     case "datasets":
-      return <DataScenariosPage />;
+      return <Navigate to="/admin/data" replace />;
     case "assets":
-      return <DocumentsMetricsPage />;
+      return <Navigate to="/admin/documents" replace />;
     case "feedback":
-      return <FeedbackPage csrf={csrf} user={user} />;
+      return <FeedbackMaintenancePage />;
     case "releases":
-      return <ReleasesPage csrf={csrf} user={user} />;
+      return <Navigate to="/admin/data" replace />;
     case "runtime":
-      return <RuntimePermissionsPage />;
+      return <Navigate to="/admin/settings" replace />;
     default:
-      return <Navigate to="/admin/agents" replace />;
+      return <Navigate to={defaultAdminPath(me?.capabilities || [])} replace />;
   }
 }
 
@@ -103,47 +103,63 @@ function LoginRoute() {
       </div>
     );
   }
-  if (me) return <Navigate to="/assistant" replace />;
+  if (me) return <Navigate to={defaultWorkspace(me)} replace />;
   return <LoginPage />;
 }
 
 function AppRoutes() {
   return (
-    <Routes>
-      <Route path="/login" element={<LoginRoute />} />
-      <Route
-        element={
-          <RequireAuth>
-            <BusinessShell>
-              <Outlet />
-            </BusinessShell>
-          </RequireAuth>
-        }
-      >
-        <Route path="/assistant" element={<AssistantPage />} />
-        <Route path="/analysis" element={<AnalysisPage />} />
-        <Route path="/knowledge" element={<KnowledgePage />} />
-        <Route path="/history" element={<HistoryPage />} />
-        <Route path="/my-feedback" element={<MyFeedbackPage />} />
-        <Route path="/preferences" element={<PreferencesPage />} />
-      </Route>
-      <Route
-        path="/admin/:section"
-        element={
-          <RequireAuth>
-            <RequireAdmin>
-              <AdminShell>
-                <AdminSectionBridge />
-              </AdminShell>
-            </RequireAdmin>
-          </RequireAuth>
-        }
-      />
-      {/* M1：默认落地页 = 企业助手 */}
-      <Route path="/" element={<Navigate to="/assistant" replace />} />
-      <Route path="*" element={<Navigate to="/assistant" replace />} />
-    </Routes>
+    <>
+      <DocumentTitle />
+      <Routes>
+        <Route path="/login" element={<LoginRoute />} />
+        <Route
+          element={
+            <RequireAuth>
+              <BusinessShell>
+                <Outlet />
+              </BusinessShell>
+            </RequireAuth>
+          }
+        >
+          <Route path="/assistant" element={<DefaultWorkspace />} />
+          <Route path="/analysis" element={<AnalysisPage />} />
+          <Route path="/knowledge" element={<KnowledgePage />} />
+          <Route path="/history" element={<HistoryPage />} />
+          <Route path="/my-feedback" element={<MyFeedbackPage />} />
+          <Route path="/preferences" element={<PreferencesPage />} />
+        </Route>
+        <Route
+          path="/admin/:section"
+          element={
+            <RequireAuth>
+              <RequireAdmin>
+                <AdminShell>
+                  <AdminSectionBridge />
+                </AdminShell>
+              </RequireAdmin>
+            </RequireAuth>
+          }
+        />
+        {/* M1：默认落地页 = 企业助手 */}
+        <Route path="/" element={<DefaultWorkspace />} />
+        <Route path="*" element={<DefaultWorkspace />} />
+      </Routes>
+    </>
   );
+}
+
+function DocumentTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    document.title = pageTitle(pathname);
+  }, [pathname]);
+  return null;
+}
+
+function DefaultWorkspace() {
+  const { me } = useAuth();
+  return <Navigate to={defaultWorkspace(me)} replace />;
 }
 
 function AdminSectionBridge() {

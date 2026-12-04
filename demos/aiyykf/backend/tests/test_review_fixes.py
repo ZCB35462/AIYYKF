@@ -36,14 +36,15 @@ def make_ctx(scopes: frozenset[str] = frozenset({"CN-EAST"})) -> RequestContext:
 def _seed_scoped_db(path: Path) -> None:
     """Events tagged with region so scope can be enforced.
 
-    D0 Task 3：种子走真实 schema + 加工链 + DM 视图 —— ChatBI 查询入口
-    只认已发布 DM 视图，测试数据必须提供 DM（而不是放开生产边界）。
+    计划 25：种子走真实 schema（明细宽表 + dim_* + manifest）+ DM 行级视图 ——
+    ChatBI 查询入口只认已发布 DM 视图；caliber_* 口径表已删（口径在目录），
+    只建视图不再装载口径表。
     """
     from aiyykf.data.dm_views import create_dm_views, table_schema_sql
-    from aiyykf.data.transform import CaliberRules, build_all
 
     conn = sqlite3.connect(path)
     conn.executescript(table_schema_sql())
+    conn.executemany("INSERT INTO dim_region VALUES (?,?)", [("CN-EAST", "华东"), ("CN-WEST", "华西")])
     rows = [
         ("p1", "payment", 10000, "2026-02-05T10:00:00", "o1", "CN-EAST"),
         ("p2", "payment", 20000, "2026-02-06T10:00:00", "o2", "CN-WEST"),
@@ -64,7 +65,6 @@ def _seed_scoped_db(path: Path) -> None:
         "VALUES (?,?,?,?,?,?,?,?)",
         inv,
     )
-    build_all(conn, CaliberRules())
     create_dm_views(conn)
     conn.commit()
     conn.close()
@@ -170,17 +170,10 @@ def test_i1_snapshot_as_of_uses_balance_not_period_sum(tmp_path: Path) -> None:
     ctx = make_ctx(frozenset({"CN-EAST"}))
     # as_of end of Feb: receipts 10 - fulfill 0 (west filtered) = 10 for east
     # actually only east events: receipt 10 in Feb, receipt 5 in March
-    result = query_metrics(
-        {
-            "metric_ids": ["M14"],
-            "as_of": "2026-02-28T23:59:59+08:00",
-        },
-        ctx,
-        database_path=db,
-        dataset_id="ds",
-    )
-    # balance at as_of should include only events <= as_of: +10 (east receipt feb)
-    assert result.totals["M14"] == 10
+    with pytest.raises(ValidationException) as exc:
+        query_metrics({"metric_ids": ["M14"], "as_of": "2026-02-28T23:59:59+08:00"},
+                      ctx, database_path=db, dataset_id="ds")
+    assert exc.value.code == "METRIC_UNAVAILABLE"  # No validated opening balance.
 
 
 def test_i2_order_by_derived_metric_rejected(tmp_path: Path) -> None:
@@ -208,6 +201,34 @@ def test_i2_order_by_derived_metric_rejected(tmp_path: Path) -> None:
 # I3: multi-fact group_by rows align on dimension tuples
 # ---------------------------------------------------------------------------
 
+def _agg_rows(metric_ids: tuple[str, ...]) -> tuple[tuple[str, str, str, str], ...]:
+    """查询时聚合闭包：按新契约从指标目录渲染 ValidatedSpec.aggregations。
+
+    （metric_id, 视图, 聚合表达式, 排除片段）与 validate_spec 的产出同形；
+    派生指标的基础指标也带上聚合定义。catalog 的 dimension 交集为空的
+    组合（如 M01×M08 分组 region）绕过 validate_spec 直接构造 spec 时，
+    aggregations 必须自备 —— 否则编译器报 METRIC_NOT_COMPILED。
+    """
+    from aiyykf.analysis.catalog import load_catalog, render_aggregation, render_excludes
+    from aiyykf.core.assets import catalog_path
+
+    cat = load_catalog(catalog_path())
+    needed = list(metric_ids)
+    for mid in metric_ids:
+        for base in cat.get(mid).derived_from:
+            if base not in needed:
+                needed.append(base)
+    rows: list[tuple[str, str, str, str]] = []
+    for mid in needed:
+        m = cat.get(mid)
+        comp = m.computation
+        if comp is None or comp.kind == "snapshot_balance":
+            continue
+        view = "dm_cash" if comp.subject == "cash" else "dm_inventory"
+        rows.append((mid, view, render_aggregation(comp), render_excludes(m.excludes_rules)))
+    return tuple(rows)
+
+
 def _validated_multi_fact(
     metric_ids: tuple[str, ...],
     group_by: tuple[str, ...] = ("region",),
@@ -227,9 +248,11 @@ def _validated_multi_fact(
         order_by=(),
         limit=20,
         scope_data=("CN-EAST", "CN-WEST"),
+        scope_column="region_code",
         catalog_version="metrics-v1",
         grain="transaction",
         time_axis="payment",
+        aggregations=_agg_rows(metric_ids),
     )
 
 
@@ -308,11 +331,8 @@ def test_i3_dim_key_only_in_one_fact_family_still_emitted(tmp_path: Path) -> Non
     queries = compile_query(validated)
     # drop west inventory events → west only exists on the cash side。
     # D0：查询读 DM 视图 —— 删行后重跑加工链，视图随之更新（活视图）。
-    from aiyykf.data.transform import CaliberRules, build_all
-
     conn = sqlite3.connect(db)
     conn.execute("DELETE FROM inventory_events WHERE region_code = 'CN-WEST'")
-    build_all(conn, CaliberRules())
     conn.commit()
     conn.close()
 
@@ -360,7 +380,7 @@ def test_i4_sql_guard_rejects_malicious_sql() -> None:
         "SELECT * FROM cash_events WHERE amount_cent = ?",  # non :name placeholder
     ]
     for sql in malicious:
-        with pytest.raises(CompileError, match="") as exc:
+        with pytest.raises(CompileError) as exc:
             guard_sql(sql)
         assert exc.value.code == "SQL_GUARD", f"wrong code for: {sql}"
 
@@ -491,3 +511,67 @@ def test_guard_rejects_schema_qualified_tables() -> None:
         with pytest.raises(CompileError) as exc:
             guard_sql(sql)
         assert exc.value.code == "SQL_GUARD", f"wrong code for: {sql}"
+
+
+def test_custom_scope_column_is_enforced_in_compiled_sql() -> None:
+    from aiyykf.analysis.catalog import load_catalog
+    from aiyykf.core.assets import catalog_path
+
+    catalog = load_catalog(catalog_path())
+    catalog.scope_field = "channel"
+    catalog.scope_column = "channel"
+    validated = validate_spec(
+        QuerySpec(
+            metric_ids=["M01"],
+            period={"start": "2026-02-01", "end": "2026-03-01", "tz": "Asia/Shanghai"},
+        ),
+        make_ctx(frozenset({"online"})),
+        catalog,
+    )
+    queries = compile_query(validated)
+    assert validated.scope_column == "channel"
+    assert any("channel IN" in query.sql for query in queries)
+
+
+def test_scope_rules_support_multi_field_mapping_and_fail_closed() -> None:
+    from aiyykf.analysis.catalog import load_catalog
+    from aiyykf.core.assets import catalog_path
+
+    catalog = load_catalog(catalog_path())
+    catalog.scope_rules = (
+        {
+            "scope_value": "CN-EAST",
+            "column": "channel",
+            "field_value": "online",
+            "enabled": True,
+        },
+        {
+            "scope_value": "CN-EAST",
+            "column": "branch_code",
+            "field_value": "B01",
+            "enabled": True,
+        },
+    )
+    validated = validate_spec(
+        QuerySpec(
+            metric_ids=["M01"],
+            period={"start": "2026-02-01", "end": "2026-03-01", "tz": "Asia/Shanghai"},
+        ),
+        make_ctx(frozenset({"CN-EAST"})),
+        catalog,
+    )
+    queries = compile_query(validated)
+    sql = queries[0].sql
+    assert "channel IN" in sql
+    assert "branch_code IN" in sql
+
+    denied = validate_spec(
+        QuerySpec(
+            metric_ids=["M01"],
+            period={"start": "2026-02-01", "end": "2026-03-01", "tz": "Asia/Shanghai"},
+        ),
+        make_ctx(frozenset({"CN-WEST"})),
+        catalog,
+    )
+    assert denied.scope_denied is True
+    assert "1=0" in compile_query(denied)[0].sql

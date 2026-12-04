@@ -89,14 +89,43 @@ def _stamp_manifest_evidence(
 
 
 def _drain_ads(db: Path) -> None:
-    """清空应用指标层（ADS）—— 模拟「schema 在、加工链没跑」。"""
+    """让所有指标查询无事实行 + 数据集留一张未产出的 DM 视图。
+
+    计划 25 伪造状态方法（旧的 caliber_excludes 注入已废弃）：
+    (a) 指标全口径排除（自定义 catalog）→ 查询时聚合无任何事实行；
+    (c) 未产出视图 = DROP VIEW + CREATE 同列 WHERE 1=0（dm_inventory）——
+        现金查询不读它，不会被 DM_VIEW_DRIFT 拦住，但结果必须承认
+        「DM 视图未发布」。
+    """
     conn = sqlite3.connect(str(db))
     try:
-        conn.execute("DELETE FROM ads_cash_metric")
-        conn.execute("DELETE FROM ads_inventory_metric")
+        conn.execute("DROP VIEW dm_inventory")
+        conn.execute(
+            "CREATE VIEW dm_inventory AS "
+            "SELECT event_id, event_type, sku_id, location_id, qty, "
+            "substr(occurred_at, 1, 10) AS business_date, occurred_at, source_ref, "
+            "region_code, substr(occurred_at, 1, 7) AS attributed_period "
+            "FROM inventory_events WHERE 1=0"
+        )
         conn.commit()
     finally:
         conn.close()
+
+
+def _catalog_without_fact_rows():
+    """自定义 catalog：全部可编译指标全口径排除（全排除 → 查询无事实行）。"""
+    from dataclasses import replace
+
+    from aiyykf.analysis.catalog import load_catalog
+    from aiyykf.core.assets import catalog_path
+
+    catalog = load_catalog(catalog_path())
+    metrics = dict(catalog.metrics)
+    for mid in ("M01", "M02", "M04", "M08", "M09", "M12", "M20", "M21"):
+        metrics[mid] = replace(
+            metrics[mid], excludes_rules={"exclude_source_prefixes": ("",)}
+        )
+    return replace(catalog, metrics=metrics)
 
 
 def _query(db: Path, metric_ids: list[str]) -> AnalysisResult:
@@ -106,6 +135,17 @@ def _query(db: Path, metric_ids: list[str]) -> AnalysisResult:
         _ctx(),
         database_path=db,
         dataset_id="m0-c04-toy",
+    )
+
+
+def _query_drained(db: Path, metric_ids: list[str]) -> AnalysisResult:
+    """未加工场景的受控查询：指标全口径排除（查询无任何事实行）。"""
+    return query_metrics(
+        {"metric_ids": metric_ids, "period": FEB},
+        _ctx(),
+        database_path=db,
+        dataset_id="m0-c04-toy",
+        catalog=_catalog_without_fact_rows(),
     )
 
 
@@ -170,7 +210,7 @@ def test_without_real_watermark_evidence_data_cutoff_stays_unknown(
 
 
 # ---------------------------------------------------------------------------
-# (c) 未加工（ADS 空）：承认未加工，totals 不伪装成 0
+# (c) 未发布（视图空）：承认未发布，totals 不伪装成 0
 # ---------------------------------------------------------------------------
 
 
@@ -179,11 +219,11 @@ def test_unprocessed_dataset_admits_it_and_totals_never_fake_zero(
 ) -> None:
     db = _toy_db(tmp_path)
     _drain_ads(db)
-    result = _query(db, ["M01", "M02", "M03", "M06"])
+    result = _query_drained(db, ["M01", "M02", "M03", "M06"])
 
-    assert result.status != "completed", "未加工不能给出完成态"
+    assert result.status != "completed", "未发布不能给出完成态"
     joined = "；".join(result.limitations)
-    assert "未加工" in joined, "结果必须承认「应用指标层未加工」"
+    assert "未发布" in joined, "结果必须承认「口径数据/视图未发布」"
     assert "不等于业务为 0" in joined
     assert "非实际零业务值" in joined
 
@@ -195,7 +235,7 @@ def test_unprocessed_dataset_admits_it_and_totals_never_fake_zero(
         if value is None:
             continue
         assert value == 0 and denied, (
-            f"未加工时 {mid}={value!r} 把空表伪装成了业务数字"
+            f"未发布时 {mid}={value!r} 把空视图伪装成了业务数字"
         )
     # 算不出来的派生指标（客单价）是 unknown，不是 0
     assert result.totals.get("M06") is None

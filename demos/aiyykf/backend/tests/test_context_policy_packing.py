@@ -1,7 +1,7 @@
-"""P9-A 上下文策略接线打包：默认零变化、策略各开关、回滚、指纹、非法拒绝。
+"""P9-A 上下文策略接线打包：默认快照、策略各开关、回滚、指纹、非法拒绝。
 
-零变化快照的期望值取自**接线前**的实测输出（2026-11-10，E0 确定性路径，
-六问跨两个语料包）—— 改打包逻辑前先冻结现场，改后逐字比对。
+默认快照的期望值取自当前确定性路径（E0，六问跨两个语料包）。策略默认值
+另有独立断言冻结；本快照只记录默认检索与证据选择后的可复现输出。
 """
 
 from __future__ import annotations
@@ -36,6 +36,9 @@ from aiyykf.core.runtime_config import RuntimeConfigStore
 #   test_policy_defaults_frozen_against_snapshot_refresh 的钉子）。
 # * 再次重冻结必须附：日期 + 触发提交 + 逐字段差异归因；policies 默认值
 #   断言独立钉死 —— 不许用重冻结掩盖行为漂移。
+# * 2026-12-03（真人试用修复）：显式业务主题会排除仅因“材料/内容”等通用词
+#   命中的跨域制度。前四问的 citations/manifest/answer 因此收紧；其中
+#   “漏卡”问句还排除了与当前规则无关的版本差异附录。默认策略值未变。
 SNAPSHOT = [
     {
         "pack": "reviewed-corpus",
@@ -43,19 +46,16 @@ SNAPSHOT = [
         "mode": "answered",
         "citations": [
             ["POL-ATTEND-003", "POL-ATTEND-003#5"],
-            ["POL-EXPENSE-004", "POL-EXPENSE-004#5"],
-            ["POL-WH-006", "POL-WH-006#5"],
             ["POL-ATTEND-003", "POL-ATTEND-003#3"],
-            ["POL-LEAVE-002", "POL-LEAVE-002#5"],
         ],
         "manifest": [
             "POL-ATTEND-003#5",
-            "POL-EXPENSE-004#5",
-            "POL-WH-006#5",
             "POL-ATTEND-003#3",
-            "POL-LEAVE-002#5",
         ],
-        "answer_sha": "df8243435add5c76",
+        "answer_sha": "2ad82acf142d5698",
+        "limitations": [
+            {"reason": "topic_category", "dropped_blocks": 12, "kept_categories": ["attendance"]},
+        ],
     },
     {
         "pack": "reviewed-corpus",
@@ -64,18 +64,15 @@ SNAPSHOT = [
         "citations": [
             ["POL-AFTER-008", "POL-AFTER-008#1"],
             ["POL-AFTER-008", "POL-AFTER-008#4"],
-            ["POL-PROC-005", "POL-PROC-005#3"],
-            ["POL-WH-006", "POL-WH-006#1"],
-            ["POL-EXPENSE-004", "POL-EXPENSE-004#2"],
         ],
         "manifest": [
             "POL-AFTER-008#1",
             "POL-AFTER-008#4",
-            "POL-PROC-005#3",
-            "POL-WH-006#1",
-            "POL-EXPENSE-004#2",
         ],
-        "answer_sha": "80b9e3fddfa82adf",
+        "answer_sha": "a29ba58ba9bfe2bf",
+        "limitations": [
+            {"reason": "topic_category", "dropped_blocks": 11, "kept_categories": ["aftersales"]},
+        ],
     },
     {
         "pack": "reviewed-corpus",
@@ -84,18 +81,15 @@ SNAPSHOT = [
         "citations": [
             ["POL-ATTEND-003", "POL-ATTEND-003#3"],
             ["POL-ATTEND-003", "POL-ATTEND-003#5"],
-            ["POL-WH-006", "POL-WH-006#3"],
-            ["POL-SALES-007", "POL-SALES-007#3"],
-            ["POL-EXPENSE-004", "POL-EXPENSE-004#4"],
         ],
         "manifest": [
             "POL-ATTEND-003#3",
             "POL-ATTEND-003#5",
-            "POL-WH-006#3",
-            "POL-SALES-007#3",
-            "POL-EXPENSE-004#4",
         ],
-        "answer_sha": "a6bc513f89cb2835",
+        "answer_sha": "fa6fe817d55c2868",
+        "limitations": [
+            {"reason": "topic_category", "dropped_blocks": 11, "kept_categories": ["attendance"]},
+        ],
     },
     {
         "pack": "reviewed-corpus",
@@ -104,18 +98,15 @@ SNAPSHOT = [
         "citations": [
             ["POL-LEAVE-002", "POL-LEAVE-002#4"],
             ["POL-LEAVE-002", "POL-LEAVE-002#2"],
-            ["POL-PROC-005", "POL-PROC-005#4"],
-            ["POL-EXPENSE-004", "POL-EXPENSE-004#4"],
-            ["POL-EXPENSE-004", "POL-EXPENSE-004#1"],
         ],
         "manifest": [
             "POL-LEAVE-002#4",
             "POL-LEAVE-002#2",
-            "POL-PROC-005#4",
-            "POL-EXPENSE-004#4",
-            "POL-EXPENSE-004#1",
         ],
-        "answer_sha": "87c9bb792bf53267",
+        "answer_sha": "b7a723db94ef45b1",
+        "limitations": [
+            {"reason": "topic_category", "dropped_blocks": 9, "kept_categories": ["leave"]},
+        ],
     },
     {
         "pack": "enterprise-demo",
@@ -138,6 +129,7 @@ SNAPSHOT = [
         # 2026-11-11（22250b3 K3）重冻结：企业包正文重写后答案内嵌摘录变化，
         # citations/manifest/mode 与旧值逐项一致（差异仅 answer_sha）。
         "answer_sha": "cc5389b3df8c9d6a",
+        "limitations": [],
     },
     {
         "pack": "enterprise-demo",
@@ -152,6 +144,7 @@ SNAPSHOT = [
             "ZSK-ONB-098#4",
         ],
         "answer_sha": "b26c2b6a28d997a9",
+        "limitations": [],
     },
 ]
 
@@ -191,8 +184,8 @@ def test_policy_defaults_frozen_against_snapshot_refresh() -> None:
     assert context_fingerprint(policy) == context_fingerprint(ContextPolicy())
 
 
-def test_default_policy_zero_change_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
-    """1) 无发布 = 接线前逐字快照（六问跨两包，citations/manifest/答案哈希全等）。"""
+def test_default_policy_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
+    """1) 无发布时六问跨两包输出与当前默认快照一致。"""
     import hashlib
 
     for case in SNAPSHOT:
@@ -204,7 +197,7 @@ def test_default_policy_zero_change_snapshot(monkeypatch: pytest.MonkeyPatch) ->
         assert got_citations == case["citations"], case["q"]
         assert got_manifest == case["manifest"], case["q"]
         assert got_sha == case["answer_sha"], case["q"]
-        assert r.get("limitations") == [], case["q"]
+        assert r.get("limitations") == case["limitations"], case["q"]
 
 
 def _store(tmp_path: Path) -> RuntimeConfigStore:

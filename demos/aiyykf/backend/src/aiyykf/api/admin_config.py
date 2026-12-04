@@ -364,9 +364,11 @@ def build_admin_config_router(
                 names.append(f":perm{i}")
                 params[f"perm{i}"] = scope
             where = " WHERE region_code IN (" + ", ".join(names) + ")"
+        # 计划 25：DM 是行级视图（无 metric_id/metric_value/caliber_version 列）。
+        # 预览取行级公共列 —— 旧 ADS 列清单在行级视图上会直接 SQL 报错（最小修复）。
         sql = (
-            f"SELECT business_date, region_code, channel, metric_id, metric_value, "
-            f"caliber_version FROM {view}{where} LIMIT :row_limit"
+            f"SELECT event_id, event_type, business_date, occurred_at, region_code "
+            f"FROM {view}{where} LIMIT :row_limit"
         )
         guard_chatbi_compiled(sql, params, (view,))
         conn = _open_readonly(_Path(db_path))

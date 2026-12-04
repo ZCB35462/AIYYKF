@@ -115,6 +115,8 @@ def extract_procedure(
     embedding_provider: EmbeddingProvider | None = None,
     vector_store: Any | None = None,
     k: int = 5,
+    base_result: dict[str, Any] | None = None,
+    strict_grounding: bool = False,
 ) -> dict[str, Any]:
     """Retrieve once, then let a real model structure steps/materials.
 
@@ -122,7 +124,7 @@ def extract_procedure(
     steps/materials (citation-validated), the retrieval citations, and the
     plain extractive answer as grounding.
     """
-    base = answer_policy_question(
+    base = base_result if base_result is not None else answer_policy_question(
         question,
         corpus_dir,
         ctx,
@@ -182,6 +184,19 @@ def extract_procedure(
 
     steps = _validated_items(parsed.get("steps"), retrieved, manifest)
     materials = _validated_items(parsed.get("materials"), retrieved, manifest)
+    if strict_grounding:
+        # The unified business surface only shows verbatim supported instructions.
+        cited = {(c.get("doc_id"), c.get("chunk_id"), c.get("version_id") or
+                  f"{c.get('doc_id')}@{c.get('version')}") for c in citations}
+        def supported(item):
+            if (item["doc_id"], item["chunk_id"], item["version_id"]) not in cited:
+                return False
+            chunk = retrieved[item["citation"]-1]
+            full = next((m.get("text", "") for m in manifest if m.get("doc_id") == chunk.get("doc_id") and m.get("chunk_id") == chunk.get("chunk_id")), chunk.get("snippet", ""))
+            compact = lambda text: "".join(str(text).split())
+            return compact(item["text"]) in compact(full)
+        steps = [item for item in steps if supported(item)]
+        materials = [item for item in materials if supported(item)]
     if not steps and not materials:
         payload["mode"] = "no_procedure"
         return payload

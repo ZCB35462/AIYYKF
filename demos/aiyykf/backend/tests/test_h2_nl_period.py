@@ -108,6 +108,27 @@ def test_parse_failure_returns_none() -> None:
     assert parse_period("2026年13月", TODAY) is None
 
 
+def test_parse_bare_month_without_year() -> None:
+    """「2月」等不带年份的月份写法 = 当年该月（自然语言简写，不是硬猜）。"""
+    assert parse_period("2月报销金额", TODAY) == {"start": "2026-02-01", "end": "2026-03-01"}
+    assert parse_period("2月份支付金额", TODAY) == {"start": "2026-02-01", "end": "2026-03-01"}
+    assert parse_period("12月回款", date(2026, 1, 5)) == {"start": "2026-12-01", "end": "2027-01-01"}
+
+
+def test_parse_bare_month_range_without_year() -> None:
+    """「1月至2月」同样补全到当年。"""
+    assert parse_period("1月至2月回款", TODAY) == {"start": "2026-01-01", "end": "2026-03-01"}
+
+
+def test_bare_month_does_not_shadow_other_forms() -> None:
+    """带年份/相对短语/最近N个月不受裸月份影响。"""
+    assert parse_period("2026年1月至2月回款", TODAY) == {"start": "2026-01-01", "end": "2026-03-01"}
+    assert parse_period("2026年2月报销", TODAY) == {"start": "2026-02-01", "end": "2026-03-01"}
+    assert parse_period("最近3个月回款", TODAY) == {"start": "2025-12-01", "end": "2026-03-01"}
+    assert parse_period("上月回款", TODAY) == {"start": "2026-01-01", "end": "2026-02-01"}
+    assert parse_period("2026年13月", TODAY) is None
+
+
 # --------------------------- 澄清与装配 ---------------------------
 
 
@@ -127,10 +148,8 @@ def test_month_series_grouping(tmp_path: Path) -> None:
     out = answer("2026年1月至2月各月回款金额", _ctx(), database_path=db, corpus_dir=None)
     facts = (out.data or {}).get("facts") or {}
     rows = facts.get("rows") or []
-    assert [r.get("month") for r in rows] == ["2026-01", "2026-02"]
-    assert [r.get("received_amount") for r in rows] == [2500, 15000]
-    assert facts.get("chart_hint", {}).get("kind") == "trend"
-    assert facts.get("chart_hint", {}).get("grain") == "month"
+    assert rows == []
+    assert out.data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
 def test_department_grouping(tmp_path: Path) -> None:
@@ -138,17 +157,17 @@ def test_department_grouping(tmp_path: Path) -> None:
     out = answer("2026-02各部门报销金额", _ctx(), database_path=db, corpus_dir=None)
     facts = (out.data or {}).get("facts") or {}
     rows = facts.get("rows") or []
-    assert {r.get("department") for r in rows} == {"D01", "D02"}
-    assert facts.get("chart_hint", {}).get("kind") == "category"
+    assert rows == []
+    assert out.data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
 def test_out_of_window_no_data_notes_coverage(tmp_path: Path) -> None:
     db = _fixture_db(tmp_path)
     out = answer("2025年3月各部门报销金额", _ctx(), database_path=db, corpus_dir=None)
     block = out.data or {}
-    assert block.get("status") == "no_data"
-    assert (block.get("facts") or {}).get("totals") == {"claim_amount": None}
-    assert any("2026-01~2026-02" in str(x) for x in block.get("limitations") or [])
+    assert block.get("status") == "failed"
+    assert block.get("facts") is None
+    assert block.get("error_code") == "SUBJECT_NOT_ENABLED"
 
 
 def test_metric_mapping_failure_clarifies_with_usage(tmp_path: Path) -> None:
@@ -173,16 +192,16 @@ def test_explicit_data_request_unchanged(tmp_path: Path) -> None:
         },
     )
     facts = (out.data or {}).get("facts") or {}
-    assert (out.data or {}).get("status") == "completed"
-    assert facts.get("totals") == {"received_amount": 15000}
-    assert {"totals", "unit", "period", "rows", "labels", "subject_name"} <= set(facts)
+    assert (out.data or {}).get("error_code") == "SUBJECT_NOT_ENABLED"
+    assert facts == {}
 
 
 def test_top_n_limits_groups(tmp_path: Path) -> None:
     db = _fixture_db(tmp_path)
     out = answer("2026-02各部门报销金额只看前一个", _ctx(), database_path=db, corpus_dir=None)
     rows = ((out.data or {}).get("facts") or {}).get("rows") or []
-    assert len(rows) == 1
+    assert rows == []
+    assert out.data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
 def test_retail_ask_unaffected(monkeypatch) -> None:

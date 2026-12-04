@@ -10,6 +10,7 @@ D0 Task 3：ChatBI 的每一个数据库执行入口（主问数、反向找数�
 
 from __future__ import annotations
 
+import decimal
 import json
 import sqlite3
 import time
@@ -23,8 +24,6 @@ from ..core.identity import authorize
 from .catalog import MetricCatalog, load_catalog
 from .citation import build_caliber_citations
 from .compiler import (
-    ADS_CASH_TABLE,
-    ADS_INVENTORY_TABLE,
     CASH_TABLE,
     INVENTORY_TABLE,
     DERIVED_METRICS,
@@ -33,11 +32,12 @@ from .compiler import (
     compile_query,
     compile_record_ref_query,
     CHATBI_VIEWS,
-    DM_CASH_RECORDS_VIEW,
+    DM_CASH_VIEW,
 )
 from .query_spec import QuerySpec, ValidatedSpec, validate_spec
 from .sql_guard import guard_chatbi_compiled
-from ..data.dm_views import verify_published_views
+from ..data.connectors import ACTIVE_DB_CONNECTOR
+from ..data.dm_views import _VIEW_COLUMNS, verify_published_views
 
 # 已发布维度映射（展示名）：来源是治理后的 dim_* 维表（Task 1 ODS→DIM 发布），
 # 编译期用于筛选值中文名→编码转换，查询后用于输出编码→展示名转换。
@@ -64,43 +64,53 @@ class ExecutionError(Exception):
         super().__init__(message)
 
 
+def _table_columns(conn, table: str) -> frozenset[str]:
+    """Column names for SQLite and external connectors behind one helper."""
+    if hasattr(conn, "column_names"):
+        return frozenset(conn.column_names(table))
+    return frozenset(r[1] for r in conn.execute(f"PRAGMA table_info({table})"))
+
+
 
 def _probe_layer_population(
-    conn_probe: sqlite3.Connection,
+    conn_probe,
     database_path: Path,
 ) -> list[str]:
-    """哪些分层表有列但没有数据 —— 即「数仓没加工」。
+    """哪些 DM 视图有定义但没有数据 —— 即「口径/视图没发布」。
 
     **为什么要在这里查一遍**：数据质量门禁（QR-LAYER-012）挡的是「激活数据集」，
     但查询路径还有别的入口（人工替换的 sqlite 文件、旧数据集、直接调执行器）。
-    DM 视图建立在 ADS 之上，判断「视图有没有数」的依据是**列数**而不是**行数**，
-    所以一个建好表、没灌数据的数据集会让每次查询静默返回空 ——
+    ChatBI 读的是 DM 视图；视图空而明细宽表有数，每次查询就静默返回空 ——
     报表上看着像「这期间没业务」。
 
-    这里把「表在但没数」这件事变成一条显式的 limitation，
-    让结果自己承认「我不是没有业务，我是没加工」。
+    这里把「视图在但没数」这件事变成一条显式的 limitation，
+    让结果自己承认「我不是没有业务，我是没发布」。
     """
-    if not database_path.exists():
+    if getattr(conn_probe, "dialect", "sqlite") != "sqlite" or not database_path.exists():
         return []
     findings: list[str] = []
-    for table, source in (
-        (ADS_CASH_TABLE, CASH_TABLE),
-        (ADS_INVENTORY_TABLE, INVENTORY_TABLE),
+    for view, source in (
+        ("dm_cash", CASH_TABLE),
+        ("dm_inventory", INVENTORY_TABLE),
     ):
-        cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({table})")]
+        cols = _table_columns(conn_probe, view)
         if not cols:
-            # 表根本不存在 —— 旧库缺分层，编译期 DM_UNAVAILABLE 会先拦住。
+            # 视图根本不存在 —— 旧库缺 DM，编译期 DM_UNAVAILABLE 会先拦住。
             # 这里不重复报。
             continue
-        source_cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({source})")]
+        source_cols = _table_columns(conn_probe, source)
         if not source_cols:
             continue
         source_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {source}").fetchone()[0]
         if not source_rows:
             continue
-        layer_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        if layer_rows == 0:
-            findings.append(table)
+        try:
+            view_rows = conn_probe.execute(f"SELECT COUNT(*) FROM {view}").fetchone()[0]
+        except sqlite3.Error:
+            # 视图定义被改坏 —— 指纹校验会以 DM_VIEW_DRIFT 拦住，这里不重复报。
+            continue
+        if view_rows == 0:
+            findings.append(view)
     return findings
 
 def _manifest_evidence(conn: sqlite3.Connection) -> dict[str, str | None]:
@@ -115,10 +125,15 @@ def _manifest_evidence(conn: sqlite3.Connection) -> dict[str, str | None]:
     没有水位字段，所以现库的 data_cutoff 如实为空（U11 补真实水位后再有值）。
     判定基准是**值**而不是「有没有字段」：unknown/空串不算证据。
     """
+    if getattr(conn, "dialect", "sqlite") != "sqlite":
+        # 外部库没有本地 manifest；无来源就如实返回 unknown，
+        # 也避免在只读事务里做一次注定失败的查询把事务拖入 aborted 状态。
+        cutoff = conn.watermark_value() if hasattr(conn, "watermark_value") else None
+        return {"data_cutoff": cutoff, "last_successful_batch_at": None}
     meta: dict[str, Any] = {}
     try:
         rows = conn.execute("SELECT key, value FROM dataset_manifest").fetchall()
-    except sqlite3.Error:
+    except Exception:
         rows = []
     for key, value in rows:
         try:
@@ -148,7 +163,10 @@ def _manifest_evidence(conn: sqlite3.Connection) -> dict[str, str | None]:
     }
 
 
-def _open_readonly(database_path: Path) -> sqlite3.Connection:
+def _open_readonly(database_path: Path):
+    active = ACTIVE_DB_CONNECTOR.get()
+    if active is not None:
+        return active.open_readonly()
     path = Path(database_path)
     if not path.exists():
         raise ExecutionError("DATASET_MISSING", f"数据集不存在: {path.name}")
@@ -159,7 +177,7 @@ def _open_readonly(database_path: Path) -> sqlite3.Connection:
     return conn
 
 
-def _load_dim_display(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
+def _load_dim_display(conn) -> dict[str, dict[str, str]]:
     """加载已发布维度映射 {dim: {code: name}}（治理后的 dim_* 只读投影）。
 
     这是「查询后由已发布映射转换」的映射来源：DM 视图只带业务编码，
@@ -168,7 +186,7 @@ def _load_dim_display(conn: sqlite3.Connection) -> dict[str, dict[str, str]]:
     """
     out: dict[str, dict[str, str]] = {}
     for dim, (table, code_col, name_col) in _DIM_DISPLAY_SOURCES.items():
-        cols = [r[1] for r in conn.execute(f"PRAGMA table_info({table})")]
+        cols = _table_columns(conn, table)
         if code_col not in cols or name_col not in cols:
             continue
         rows = conn.execute(f"SELECT {code_col}, {name_col} FROM {table}").fetchall()
@@ -222,12 +240,14 @@ def _eval_derived(metric_id: str, values: dict[str, Any]) -> Any:
     raise ExecutionError("DERIVED_UNSUPPORTED", f"未实现派生指标: {metric_id} (bases={bases})")
 
 
-def _dry_plan(conn: sqlite3.Connection, query: CompiledQuery) -> list[str]:
+def _dry_plan(conn, query: CompiledQuery) -> list[str]:
     """执行前 EXPLAIN 预检（WrenAI dry-plan 设计借鉴，2026-10-25）。
 
     返回计划警告（全表扫描等），异常转结构化 CompileError——
     把 schema/语法类失败从执行期左移到计划期，错误可回喂自愈。
     """
+    if getattr(conn, "dialect", "sqlite") != "sqlite":
+        return []
     try:
         cur = conn.execute("EXPLAIN QUERY PLAN " + query.sql, dict(query.params))
         details = [str(r[-1]) for r in cur.fetchall()]
@@ -246,7 +266,7 @@ def _dry_plan(conn: sqlite3.Connection, query: CompiledQuery) -> list[str]:
 
 
 def _run_one(
-    conn: sqlite3.Connection,
+    conn,
     query: CompiledQuery,
     row_budget: int,
     duration_budget_seconds: float | None = None,
@@ -285,13 +305,18 @@ def _run_one(
         conn.set_progress_handler(_guard, 1000)
 
     try:
+        if getattr(conn, "dialect", "sqlite") == "postgres" and use_guard:
+            # SET does not accept bind parameters; the value is an internally
+            # derived integer (milliseconds), never user input.
+            millis = max(1, int(float(duration_budget_seconds) * 1000))
+            conn.execute(f"SET LOCAL statement_timeout = {millis}")
         cur = conn.execute(query.sql, params)
         cols = [d[0] for d in cur.description or []]
         out: list[dict[str, Any]] = []
         for row in cur.fetchall():
-            out.append({cols[i]: row[i] for i in range(len(cols))})
+            out.append({cols[i]: _json_value(row[i]) for i in range(len(cols))})
         return out
-    except sqlite3.OperationalError as exc:
+    except Exception as exc:
         if timed_out:
             raise ExecutionError(
                 "BUDGET_EXCEEDED",
@@ -301,6 +326,17 @@ def _run_one(
     finally:
         if use_guard:
             conn.set_progress_handler(None, 0)
+
+
+def _json_value(value: Any) -> Any:
+    """Normalize driver-specific scalars (Decimal/date/UUID) for the API layer."""
+    if isinstance(value, decimal.Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if not isinstance(value, (str, bytes)) and hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    return value
 
 
 def _merge_metric_value(
@@ -400,8 +436,12 @@ def execute_queries(
                     mid = str(row.get("metric_id") or "")
                     value = row.get("metric_value")
                     if mid:
-                        metric_presence.add(mid)
-                        _merge_metric_value(totals, mid, value)
+                        # 计划 25 缺失侧语义：event_count=0 的行是无 GROUP BY
+                        # 聚合的占位行（SUM 空集=0），背后没有任何事实行 ——
+                        # 不算在场、不并入取值；缺失侧才留空而不是补 0 出假净值。
+                        if int(row.get("event_count") or 0) > 0:
+                            metric_presence.add(mid)
+                            _merge_metric_value(totals, mid, value)
                     event_count += int(row.get("event_count") or 0) if mid == (
                         query.metric_ids[0] if query.metric_ids else ""
                     ) else 0
@@ -443,7 +483,8 @@ def execute_queries(
                         # DM 行按 metric_id 区分：值累加到对应指标，
                         # 事件数只在首个指标行计一次（否则按指标数翻倍）。
                         mid = str(row.get("metric_id") or "")
-                        if mid:
+                        # 同上：event_count=0 的占位行不代表组内事实行 —— 不在场。
+                        if mid and int(row.get("event_count") or 0) > 0:
                             presence_by_key.setdefault(key, set()).add(mid)
                             _merge_metric_value(slot, mid, row.get("metric_value"))
                         if mid == (query.metric_ids[0] if query.metric_ids else ""):
@@ -513,18 +554,18 @@ def execute_queries(
         if status == "no_data":
             limitations.append("所选期间/时点无匹配事件（非实际零业务值）")
         # D0 Task 3：口径不再有「回退明细表」路径 —— 缺 DM 直接失败关闭。
-        # 调用方传入的显式限制（如缺 dm_cash_records 致下钻不可用）在此透出。
+        # 调用方传入的显式限制（如缺 dm_cash 致下钻不可用）在此透出。
         limitations.extend(extra_limitations)
         # T40 补：**空的分层表比没有分层表更危险**。
         # 没有 ADS 表 -> 回落明细表，至少口径还是算出来的（只是非标准路径）。
         # 有 ADS 表但没数据 -> 查询命中它、返回空、看上去像「这期间没业务」。
         # 所以这一条必须说清楚：不是没业务，是没加工。
         if empty_layer_tables:
-            # D0 Task 5：这条会随业务投影原样给到业务账号 —— 只说「哪一层没算」，
+            # D0 Task 5：这条会随业务投影原样给到业务账号 —— 只说「哪一层没发布」，
             # 不报物理表名（物理落点是内部实现细节，不是业务语言）。
             limitations.append(
-                "该数据集的分层表存在但没有数据（应用指标层未加工）："
-                "查询命中空表，0 结果不等于业务为 0，请先重跑分层加工链"
+                "该数据集的 DM 视图存在但没有数据（口径数据/视图未发布）："
+                "查询命中空视图，0 结果不等于业务为 0，请检查口径表装载与视图发布"
             )
         # C04：水位未知要自己说清楚 —— 查询时刻是「什么时候问的」，
         # 不是「数据到什么时候」，绝不拿它冒充新鲜度。
@@ -559,7 +600,7 @@ def execute_queries(
         record_refs: list[str] = []
         if record_ref_query is not None:
             try:
-                # 下钻同样过 DM 守卫 —— 只读 dm_cash_records，不旁路。
+                # 下钻同样过 DM 守卫 —— 只读 dm_cash，不旁路。
                 guard_chatbi_compiled(
                     record_ref_query.sql,
                     record_ref_query.params,
@@ -628,30 +669,36 @@ def query_metrics(
         spec = QuerySpec(**spec)
 
     validated: ValidatedSpec = validate_spec(spec, ctx, catalog=catalog)
+    from .capabilities import check_query_capabilities
     # D0 Task 3：探测 DM 视图（存在性 + 列）与已发布维度映射。
     # 缺视图 → 编译期 DM_UNAVAILABLE；缺列 → DIM_UNAVAILABLE（编译期 400，
     # 不留到执行期 500）。旧库缺 DM 绝不回退物理表。
     conn_probe = _open_readonly(database_path)
+    source_drift: dict[str, str] = {}
     try:
         dm_view_columns: dict[str, frozenset[str]] = {}
         for view in sorted(CHATBI_VIEWS):
-            cols = [r[1] for r in conn_probe.execute(f"PRAGMA table_info({view})")]
-            dm_view_columns[view] = frozenset(cols)
+            dm_view_columns[view] = _table_columns(conn_probe, view)
         dim_display = _load_dim_display(conn_probe)
         # D0 Task 5：视图存在还不够 —— 定义必须还是发布时那一版。
         view_problems = verify_published_views(conn_probe)
+        # 外部连接：用发布快照里的对象指纹（DDL + 字段）比对现场结构。
+        if hasattr(conn_probe, "asset_fingerprint_drift"):
+            source_drift = conn_probe.asset_fingerprint_drift(set(CHATBI_VIEWS))
         # T40 补：分层表「有列但没数据」要当场发现，而不是等结果为空才发现。
         empty_layer_tables = _probe_layer_population(conn_probe, database_path)
     finally:
         conn_probe.close()
     compile_started = time.perf_counter()
+    if not view_problems:
+        check_query_capabilities(spec, ctx, database_path, catalog)
     queries = compile_query(
         validated, fact_columns=dm_view_columns, dim_display=dim_display
     )
     _record_sql_compile(ctx, (time.perf_counter() - compile_started) * 1000.0)
 
     # T36: 下钻查询与主查询同 WHERE —— 复用同一份编译结果，
-    # 保证「主查询看不到的，下钻也看不到」。D0 起只读 dm_cash_records；
+    # 保证「主查询看不到的，下钻也看不到」。D0 起只读 dm_cash；
     # 缺该视图时主查询照常、下钻显式受限（不回退物理表、不静默）。
     record_ref_query: CompiledQuery | None
     extra_limitations: tuple[str, ...] = ()
@@ -664,7 +711,7 @@ def query_metrics(
             raise
         record_ref_query = None
         extra_limitations = (
-            f"缺 DM 视图 {DM_CASH_RECORDS_VIEW}，单据下钻不可用"
+            f"缺 DM 视图 {DM_CASH_VIEW}，单据下钻不可用"
             "（DM_UNAVAILABLE，不回退物理表）",
         )
 
@@ -674,7 +721,11 @@ def query_metrics(
     used_views = {table for query in queries for table in query.allowed_tables}
     if record_ref_query is not None:
         used_views |= set(record_ref_query.allowed_tables)
-    drift = {v: reason for v, reason in view_problems.items() if v in used_views}
+    drift = {
+        v: reason
+        for v, reason in {**view_problems, **source_drift}.items()
+        if v in used_views
+    }
     if drift:
         raise ExecutionError(
             "DM_VIEW_DRIFT",
@@ -683,17 +734,25 @@ def query_metrics(
             + "。拒绝执行 —— 视图被改写可能更换口径或放宽授权范围。",
         )
 
+    check_query_capabilities(spec, ctx, database_path, catalog)
+
     metric_names = {
         mid: catalog.get(mid).name
         for mid in validated.metric_ids
         if mid in catalog.metrics
     }
-    # Truthful summary: scopes are enforced via SQL region_code IN (...)
-    scope_summary = (
-        "region_code IN [" + ", ".join(validated.scope_data) + "] (enforced in SQL)"
-        if "CN-ALL" not in validated.scope_data and "*" not in validated.scope_data
-        else "全部地区（CN-ALL 全局范围）"
-    )
+    # Truthful summary: scopes are enforced via the configured scope column.
+    if validated.scope_denied:
+        scope_summary = "无匹配的数据范围规则（已在 SQL 中 fail closed）"
+    elif validated.scope_conditions:
+        scope_summary = " OR ".join(
+            "(" + " AND ".join(
+                f"{column} IN [{', '.join(values)}]" for column, values in group
+            ) + ")"
+            for group in validated.scope_conditions
+        ) + " (enforced in SQL)"
+    else:
+        scope_summary = "全部地区（CN-ALL 全局范围）"
 
     return execute_queries(
         queries,

@@ -29,7 +29,6 @@ standards:
     applies_to:
       - cash_events.amount_cent
       - dwd_cash_fact.amount_cent
-      - ods_cash_events.amount_cent
     severity: blocker
     rationale: 浮点累加会产生分位误差，报表对不上账时无法定位到根因
 
@@ -62,38 +61,38 @@ standards:
     applies_to:
       - cash_events.occurred_at
       - inventory_events.occurred_at
-      - dwd_cash_fact.business_date
-      - dwd_inventory_fact.business_date
     severity: blocker
     rationale: 混用日期/时间戳会让跨期归属期的边界判断随运行时区漂移
 
   - code: STD-PART-005
-    name: 分层分区键统一
+    name: 分区键统一
     domain: 数仓分层
-    rule: 所有事实表统一按 business_date 分区，分区键不得为空
+    rule: 业务日期键（business_date）由事件时间派生为 YYYY-MM-DD，事件时间不得为空
     applies_to:
-      - dwd_cash_fact
-      - dwd_inventory_fact
+      - cash_events
+      - inventory_events
     severity: blocker
     rationale: 没有统一分区键就没法做幂等补跑和跨期对比
 
   - code: STD-ADS-006
-    name: 应用层口径唯一出口
+    name: 发布视图口径唯一出口
     domain: 数仓分层
-    rule: 对外查询只允许命中 ads_ 应用层表；口径计算不放在查询编译期
+    rule: 对外查询只允许命中 dm_ 发布视图；口径计算由视图定义承担，不放在查询编译期
     applies_to:
-      - ads_cash_metric
-      - ads_inventory_metric
+      - dm_payment_daily
+      - dm_refund_daily
+      - dm_inventory_metric
     severity: blocker
     rationale: 让 LLM 直接扫明细是 ChatBI 口径漂移的主因
 
   - code: STD-CAL-007
     name: 口径版本可追溯
     domain: 数仓分层
-    rule: ADS 层每行必须带 caliber_version，标明该行是按哪一版口径算出来的
+    rule: DM 指标视图每行必须带 caliber_version，标明该行是按哪一版口径算出来的
     applies_to:
-      - ads_cash_metric.caliber_version
-      - ads_inventory_metric.caliber_version
+      - dm_payment_daily.caliber_version
+      - dm_refund_daily.caliber_version
+      - dm_inventory_metric.caliber_version
     severity: blocker
     rationale: 没有版本号就无法回答"这个数是哪一版口径算的"
 
@@ -157,15 +156,15 @@ quality_rules:
     name: 分区键完整性
     category: 完整性
     severity: blocker
-    expression: DWD 事实表的 business_date 不得为空
-    rationale: 空分区键的行在补跑与跨期对比里会被静默漏掉
+    expression: 事件时间 occurred_at（业务日期键的物理源头）不得为空
+    rationale: 空时间的行在补跑与跨期对比里会被静默漏掉
     on_fail: block_activation
 
   - code: QR-CAL-008
     name: 口径版本可追溯性
     category: 可追溯性
     severity: blocker
-    expression: ADS 层每行必须有非空 caliber_version
+    expression: DM 指标视图每行必须有非空 caliber_version
     rationale: 没有版本号的数无法回答"按哪版口径算的"，争议无法闭环
     on_fail: block_activation
 
@@ -173,8 +172,8 @@ quality_rules:
     name: 血缘终点收敛
     category: 可追溯性
     severity: blocker
-    expression: 指标目录里每个指标的血缘终点必须是 ads_ 应用层表
-    rationale: 血缘终点不在应用层，说明这个指标的口径还在别处算，两套真相
+    expression: 指标目录里每个指标的血缘终点必须是 dm_ 发布视图
+    rationale: 血缘终点不在发布视图，说明这个指标的口径还在别处算，两套真相
     on_fail: block_activation
 
   - code: QR-CARD-010
@@ -194,11 +193,11 @@ quality_rules:
     on_fail: report_only
 
   - code: QR-LAYER-012
-    name: 分层加工链有数据
+    name: 口径与视图已发布
     category: 完整性
     severity: blocker
-    expression: 当贴源事件表非空时，ODS/DWD/DWS/ADS 四层必须都有数据；层表存在但为空视为未加工
-    rationale: 编译器优先查 ADS 层，层表存在但没数据时每次查询都静默返回空 —— 报表上看着像"这期间没业务"，实际是数仓没加工
+    expression: 当明细宽表非空时，DM 视图必须有数据且 caliber_settings 已装载 fallback_version；视图存在但为空视为未发布
+    rationale: 视图存在但没数据时每次查询都静默返回空 —— 报表上看着像"这期间没业务"，实际是口径/视图没发布；口径表未装载则排除与版本链静默失效
     on_fail: block_activation
 
   - code: QR-COV-011
@@ -213,6 +212,6 @@ quality_rules:
     name: 维度孤儿引用检查（治理来源）
     category: 引用完整性
     severity: blocker
-    expression: 有 ODS 维度来源的数据集里，dim_store.branch_code 必须存在于 dim_branch、dim_branch.region_code 必须存在于 dim_region，事实表维度编码（ALL/CN-ALL 占位除外）必须存在于对应维表
+    expression: 维表非空（有维度种子）的数据集里，dim_store.branch_code 必须存在于 dim_branch、dim_branch.region_code 必须存在于 dim_region，事实表维度编码（ALL/CN-ALL 占位除外）必须存在于对应维表
     rationale: 孤儿维度引用会让分组汇总丢行或错挂父级，COALESCE 假装维度正确只会把错账带进报表
     on_fail: block_activation

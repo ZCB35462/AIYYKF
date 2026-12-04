@@ -66,15 +66,13 @@ export function DataProductCard({ products }: { products: DataProductSummary[] }
                 {p.domain} · {p.layer} · {p.serving_table} · 粒度 {p.grain}
               </div>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-                {p.caliber_versions && p.caliber_versions.length ? (
+                {p.caliber_version ? (
                   <span
                     className="badge badge-neutral"
-                    title="这张数据产品实际服务的全部口径版本"
+                    title="当前口径版本（计划 25 R3：单版出数）"
                   >
-                    口径 {p.caliber_versions.join(" / ")}
+                    口径 {p.caliber_version}（当前）
                   </span>
-                ) : p.caliber_version ? (
-                  <span className="badge badge-neutral">口径 {p.caliber_version}</span>
                 ) : (
                   <span className="badge badge-warn">口径版本未声明</span>
                 )}

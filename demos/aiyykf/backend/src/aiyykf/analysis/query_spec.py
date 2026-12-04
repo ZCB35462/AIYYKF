@@ -10,8 +10,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..core.contracts import RequestContext
-from .caliber import CaliberError, resolve_version
-from .catalog import MetricCatalog, load_catalog
+from .catalog import (
+    MetricCatalog,
+    ScopeGroups,
+    load_catalog,
+    render_aggregation,
+    render_excludes,
+    resolve_scope_conditions,
+)
 
 # LLM 常见的 SQL 风格操作符别名 -> 内部规范操作符
 # 只归一化到编译器真正支持的操作符（eq/in/gte/lte/gt/lt），避免下游无法编译
@@ -127,32 +133,19 @@ class ValidatedSpec:
     order_by: tuple[dict[str, Any], ...]
     limit: int
     scope_data: tuple[str, ...]
+    scope_column: str
     catalog_version: str
     grain: str
     time_axis: str
     # T32: 本次查询实际生效的口径版本（metric_id -> semver）。
-    # 缓存键必须绑它 —— 只绑全局 catalog_version 会在单指标口径变更后命中脏数据。
+    # 计划 25 R3：只按当前版出数 —— 恒为目录的最新版本。
     metric_versions: tuple[tuple[str, str], ...] = ()
-
-
-def _caliber_as_of(spec: QuerySpec) -> date:
-    """The date at which the caliber version is resolved.
-
-    A period query resolves at its **start**: asking for 2026-01 means
-    "the caliber that was in effect when 2026-01 happened". An as-of query
-    resolves at that exact date.
-    """
-    if spec.as_of:
-        try:
-            return date.fromisoformat(str(spec.as_of)[:10])
-        except ValueError:
-            return date.today()
-    if spec.period:
-        try:
-            return date.fromisoformat(spec.period.start)
-        except ValueError:
-            return date.today()
-    return date.today()
+    # 计划 25 R2：查询时聚合（metric_id, 视图, 聚合表达式, 排除 WHERE 片段）。
+    # 由指标目录的 computation/excludes 渲染而来 —— 口径的可执行形态。
+    aggregations: tuple[tuple[str, str, str, str], ...] = ()
+    dimension_columns: tuple[tuple[str, str], ...] = ()
+    scope_conditions: ScopeGroups = ()
+    scope_denied: bool = False
 
 
 def _default_catalog() -> MetricCatalog:
@@ -249,7 +242,7 @@ def validate_spec(
                 "UNSUPPORTED_OP",
                 f"范围条件仅允许日期/数值列，{f.field} 不支持 {f.op}",
             )
-        if f.op in ("eq", "in") and f.field not in KNOWN_DIMENSIONS:
+        if f.op in ("eq", "in") and f.field not in KNOWN_DIMENSIONS | set(catalog.dimensions):
             raise UnsupportedDimension(f"未知过滤字段: {f.field}")
 
     for o in spec.order_by:
@@ -260,6 +253,9 @@ def validate_spec(
         raise ValidationException("BAD_LIMIT", "limit 必须在 1..500")
 
     scope = tuple(sorted(ctx.identity.data_scopes))
+    scope_conditions, scope_denied = resolve_scope_conditions(
+        catalog.scope_rules, scope, default_column=catalog.scope_column
+    )
     period_dict = spec.period.model_dump() if spec.period else None
 
     # —— T32：解析本次查询实际生效的口径版本 ——
@@ -267,19 +263,28 @@ def validate_spec(
     # 查 2026-01 的数就用 1.0.0 的口径，查 2026-02 就用 2.0.0 的口径。
     # 查不到对应版本 -> CALIBER_NOT_YET_EFFECTIVE（越界拒绝，不静默用最新版）。
     metric_versions: list[tuple[str, str]] = []
+    # 计划 25 R2：聚合闭包 —— 派生指标的基础指标也要带上聚合定义。
+    needed: list[str] = list(spec.metric_ids)
+    work = list(spec.metric_ids)
+    while work:
+        m = catalog.get(work.pop())
+        for base in m.derived_from:
+            if base not in needed:
+                needed.append(base)
+                work.append(base)
+    aggregations: list[tuple[str, str, str, str]] = []
+    for mid in needed:
+        m = catalog.get(mid)
+        comp = m.computation
+        if comp is None or comp.kind == "snapshot_balance":
+            continue
+        view = "dm_cash" if comp.subject == "cash" else "dm_inventory"
+        aggregations.append(
+            (mid, view, render_aggregation(comp), render_excludes(m.excludes_rules))
+        )
     for mid in spec.metric_ids:
         m = catalog.get(mid)
-        as_of = _caliber_as_of(spec)
-        try:
-            if m.versions:
-                version = resolve_version(m.versions, as_of, mid)
-            else:
-                # 手工构造的 MetricDef 可能没有版本链 —— 不阻断查询，
-                # 记一个占位版本号（缓存键仍然绑得住）。
-                version = None
-        except CaliberError as exc:
-            raise ValidationException(getattr(exc, "code", "CALIBER_INVALID"), str(exc)) from exc
-        metric_versions.append((mid, version.semver if version else "1.0.0"))
+        metric_versions.append((mid, m.current_semver))
 
     return ValidatedSpec(
         metric_ids=tuple(spec.metric_ids),
@@ -290,8 +295,14 @@ def validate_spec(
         order_by=tuple(o.model_dump() for o in spec.order_by),
         limit=spec.limit,
         scope_data=scope,
+        scope_column=catalog.scope_column,
         catalog_version=catalog.version,
         grain=next(iter(grains)) if grains else "transaction",
         time_axis=next(iter(axes)) if axes else "payment",
         metric_versions=tuple(metric_versions),
+        aggregations=tuple(aggregations),
+        dimension_columns=tuple((name, meta["column"]) for name, meta in catalog.dimensions.items()
+                                if isinstance(meta, dict) and meta.get("column")),
+        scope_conditions=scope_conditions,
+        scope_denied=scope_denied,
     )

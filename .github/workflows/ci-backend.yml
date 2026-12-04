@@ -59,10 +59,28 @@ jobs:
           docker logs aiyykf-ci-qdrant >&2
           exit 1
 
+      - name: Start disposable PostgreSQL and load the DM fixture
+        run: |
+          docker run -d --name aiyykf-ci-postgres \
+            -e POSTGRES_PASSWORD=demo-pass -e POSTGRES_DB=retail \
+            -p 127.0.0.1:55432:5432 postgres:17-alpine
+          for i in $(seq 1 30); do
+            if docker exec aiyykf-ci-postgres psql -h 127.0.0.1 -U postgres -d retail -tAc 'SELECT 1' | grep -qx 1; then
+              docker exec -i aiyykf-ci-postgres psql -U postgres -d retail -v ON_ERROR_STOP=1 \
+                < demos/aiyykf/backend/tests/fixtures/postgres_e2e.sql
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs aiyykf-ci-postgres
+          exit 1
+
       - name: Run the backend test suite
         working-directory: demos/aiyykf/backend
         env:
           PYTHONPATH: ${{ github.workspace }}/demos/aiyykf/backend/src
+          AIYYKF_TEST_POSTGRES_DSN: postgresql://postgres:demo-pass@127.0.0.1:55432/retail
+          AIYYKF_TEST_POSTGRES_READONLY_DSN: postgresql://aiyykf_readonly:readonly-pass@127.0.0.1:55432/retail
         run: |
           python -m pytest -q --tb=short \
             --junitxml="${{ github.workspace }}/backend-junit.xml"
@@ -78,6 +96,14 @@ jobs:
       - name: Qdrant service log (on failure)
         if: failure()
         run: docker logs aiyykf-ci-qdrant || true
+
+      - name: PostgreSQL service log (on failure)
+        if: failure()
+        run: docker logs aiyykf-ci-postgres || true
+
+      - name: Clean up disposable services
+        if: always()
+        run: docker rm -f aiyykf-ci-postgres aiyykf-ci-qdrant || true
 
   plan-docs:
     name: plan artifacts are consistent

@@ -15,8 +15,8 @@
 * 算子白名单：sum / derived_subtract（去重、比率、库存时点余额
   一律拒绝 —— 不支持的组合不猜）；
 * 编译产物逐条过 D0 DM AST 白名单（guard_chatbi_compiled），
-  只落在 dm_payment_daily / dm_refund_daily；
-* 权限范围强制进 SQL（region_code IN ...），不靠调用方自觉。
+  只落在 dm_cash / dm_refund_daily；
+* 权限范围强制进 SQL（按模型配置的 scope 字段 IN ...），不靠调用方自觉。
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+from .catalog import ACTIVE_SCOPE_COLUMN, ACTIVE_SCOPE_RULES, ScopeGroups, resolve_scope_conditions, scope_predicate
 from .compiler import CompileError, CompiledQuery
 from .reconcile import SideResult
 
@@ -45,7 +46,7 @@ __all__ = [
 ]
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_DM_VIEWS = ("dm_payment_daily", "dm_refund_daily")
+_DM_VIEWS = ("dm_cash", "dm_inventory")
 
 
 class PlanError(ValueError):
@@ -67,6 +68,12 @@ class ViewQuery:
     dimensions: tuple[tuple[str, str], ...]  # (维度名, 列名)
     filters: tuple[tuple[str, str], ...]  # (列名, 等值参数值)
     period: tuple[str, str]  # (start, end) 左闭右开
+    # 计划 25 R2：查询时聚合表达式（来自指标目录 computation，注册时渲染）。
+    agg_sql: str = ""
+    # 计划 25 R3：当前口径版本（随行返回）。
+    caliber_version: str = ""
+    # 计划 25 R2：结构化排除 WHERE 片段（空串 = 不排除）。
+    excludes_where: str = ""
 
 
 @dataclass(frozen=True)
@@ -89,6 +96,8 @@ class ControlledPlan:
     permissions: tuple[str, ...]
     period: dict[str, str]
     version_fingerprint: str
+    scope_groups: ScopeGroups | None = None
+    scope_denied: bool = False
 
 
 def _sha(text: str) -> str:
@@ -106,7 +115,7 @@ def _model_hash(model: Any) -> str:
         "id": model.id,
         "revision": model.revision,
         "bindings": sorted(
-            (mid, b.operator, b.source_view, b.source_column, b.caliber_version)
+            (mid, b.operator, b.source_view, b.source_column, b.caliber_version, b.agg_sql)
             for mid, b in model.metric_bindings.items()
         ),
         "dimensions": sorted((d.name, d.column) for d in model.dimensions.values()),
@@ -114,7 +123,12 @@ def _model_hash(model: Any) -> str:
     return _sha(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str))
 
 
-def _version_fingerprint(model: Any, used: Sequence[str]) -> str:
+def _version_fingerprint(
+    model: Any,
+    used: Sequence[str],
+    scope_groups: ScopeGroups | None = None,
+    scope_denied: bool = False,
+) -> str:
     from ..data.dm_views import published_view_fingerprints
 
     payload = {
@@ -125,6 +139,7 @@ def _version_fingerprint(model: Any, used: Sequence[str]) -> str:
             if mid in model.metric_bindings
         ),
         "views": sorted(published_view_fingerprints().items()),
+        "scope": {"denied": scope_denied, "groups": scope_groups or ()},
     }
     return _sha(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str))
 
@@ -244,7 +259,7 @@ def build_plan(
                 if model.lookup(base, ctx, release) is None:
                     raise PlanError(*_refusal_for(base, catalog))
                 base_ids.append(base)
-        elif binding.operator == "sum":
+        elif binding.operator in {"sum", "count", "count_distinct"}:
             base_ids.append(mid)
         else:
             raise PlanError(
@@ -266,9 +281,13 @@ def build_plan(
     view_queries: list[ViewQuery] = []
     for mid in dict.fromkeys(base_ids):
         binding = model.metric_bindings[mid]
-        if binding.operator != "sum" or not binding.source_view or not binding.source_column:
+        if binding.operator not in {"sum", "count", "count_distinct"} or not binding.source_view or not binding.source_column:
             raise PlanError(
                 "UNSUPPORTED_COMBINATION", f"{mid} 缺少可聚合的安全来源绑定"
+            )
+        if not binding.agg_sql:
+            raise PlanError(
+                "UNSUPPORTED_COMBINATION", f"{mid} 缺少查询时聚合定义（目录 computation）"
             )
         if binding.source_view not in _DM_VIEWS:
             raise PlanError(
@@ -282,10 +301,16 @@ def build_plan(
                 dimensions=tuple(dim_columns),
                 filters=filter_items,
                 period=(start.isoformat(), end.isoformat()),
+                agg_sql=binding.agg_sql,
+                caliber_version=binding.caliber_version,
+                excludes_where=binding.excludes_where,
             )
         )
 
     used = tuple(dict.fromkeys([*base_ids, *(s.metric_id for s in derived_steps)]))
+    scope_groups, scope_denied = resolve_scope_conditions(
+        ACTIVE_SCOPE_RULES.get(), scopes, default_column=ACTIVE_SCOPE_COLUMN.get()
+    )
     return ControlledPlan(
         model_hash=_model_hash(model),
         view_queries=tuple(view_queries),
@@ -294,7 +319,11 @@ def build_plan(
         permissions=tuple(sorted(scopes)),
         period={"start": start.isoformat(), "end": end.isoformat(),
                 "tz": str(period.get("tz") or "Asia/Shanghai")},
-        version_fingerprint=_version_fingerprint(model, used),
+        version_fingerprint=_version_fingerprint(
+            model, used, scope_groups, scope_denied
+        ),
+        scope_groups=scope_groups,
+        scope_denied=scope_denied,
     )
 
 
@@ -317,35 +346,40 @@ def compile_plan(plan: ControlledPlan) -> tuple[CompiledQuery, ...]:
     out: list[CompiledQuery] = []
     for vq in plan.view_queries:
         _ident(vq.view)
-        _ident(vq.source_column)
         selects = [f"{_ident(col)} AS {_ident(name)}" for name, col in vq.dimensions]
-        selects.append("caliber_version")
-        selects.append(f"SUM({_ident(vq.source_column)}) AS value")
+        selects.append(":cv AS caliber_version")
+        selects.append(f"{vq.agg_sql} AS value")
         where = [
-            "metric_id = :metric",
             "business_date >= :period_start",
             "business_date < :period_end",
         ]
+        if vq.excludes_where:
+            where.append(f"({vq.excludes_where})")
         params: dict[str, Any] = {
-            "metric": vq.metric_id,
+            "cv": vq.caliber_version,
             "period_start": vq.period[0],
             "period_end": vq.period[1],
         }
         for i, (col, value) in enumerate(vq.filters):
             where.append(f"{_ident(col)} = :f{i}")
             params[f"f{i}"] = value
-        # 权限范围强制进 SQL（CN-ALL / * 表示全域）
-        scoped = [p for p in plan.permissions if p not in ("CN-ALL", "*")]
-        if scoped:
-            names = []
-            for i, scope in enumerate(scoped):
-                names.append(f":perm{i}")
-                params[f"perm{i}"] = scope
-            where.append("region_code IN (" + ", ".join(names) + ")")
-        group = [col for _name, col in vq.dimensions] + ["caliber_version"]
+        # 权限范围强制进 SQL；规则未匹配时 fail closed。
+        if plan.scope_groups is None:
+            scope_conditions, scope_denied = resolve_scope_conditions(
+                ACTIVE_SCOPE_RULES.get(), plan.permissions,
+                default_column=ACTIVE_SCOPE_COLUMN.get(),
+            )
+        else:
+            scope_conditions, scope_denied = plan.scope_groups, plan.scope_denied
+        scope_where = scope_predicate(scope_conditions, scope_denied, params, prefix="perm")
+        if scope_where:
+            where.append(scope_where)
+        group = [col for _name, col in vq.dimensions]
+        # 无维度 = 全量聚合一行；GROUP BY 空列表是 SQL 语法错误（与 compiler 一致）。
+        group_sql = f" GROUP BY {', '.join(group)}" if group else ""
         sql = (
             f"SELECT {', '.join(selects)} FROM {_ident(vq.view)} "
-            f"WHERE {' AND '.join(where)} GROUP BY {', '.join(group)}"
+            f"WHERE {' AND '.join(where)}{group_sql}"
         )
         out.append(
             CompiledQuery(

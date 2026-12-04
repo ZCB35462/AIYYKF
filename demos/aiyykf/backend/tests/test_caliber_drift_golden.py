@@ -93,8 +93,12 @@ def test_the_two_caliber_versions_disagree_on_the_cross_period_refund(demo_db) -
     assert cross_period_refund_cents(demo_db) == CROSS_PERIOD_REFUND_CENTS
 
 
-def test_a_comparison_across_the_change_point_is_blocked(demo_db, catalog) -> None:
-    """**跨版本同比必须被拦住** —— 两期口径不同，差值没有意义。"""
+def test_a_comparison_across_the_change_point_is_comparable(demo_db, catalog) -> None:
+    """计划 25 R3（口径单版化）：跨变更点同比**直接可比** —— 全期间同一口径出数。
+
+    历史上的跨版本拦截（DriftWarning + 三选一）退为休眠守卫：单版下永不触发，
+    一月与两月的 M02 都按当前版 v2.0.0 出数，差值直接给出。
+    """
     from aiyykf.analysis.compare import make_compare_periods_tool
     from aiyykf.core.contracts import RequestContext
     from aiyykf.core.identity import Identity
@@ -121,9 +125,9 @@ def test_a_comparison_across_the_change_point_is_blocked(demo_db, catalog) -> No
         current_period={"start": "2026-02-01", "end": "2026-03-01"},
         metric_ids=["M02"],
     )
-    assert out["comparable"] is False
-    assert out["comparisons"][0]["delta"] is None
-    assert len(out["drift_warnings"]) == 1
+    assert out["comparable"] is True
+    assert out["comparisons"][0]["delta"] is not None
+    assert not out.get("drift_warnings")
 
 
 # ---------------------------------------------------------------------------

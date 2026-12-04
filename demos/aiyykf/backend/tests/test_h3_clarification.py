@@ -119,8 +119,8 @@ def test_data_and_knowledge_both_success_is_completed(ent_env) -> None:
     out = answer(
         "2026 年 2 月报销金额和需要哪些附件？", _ctx(), database_path=db, corpus_dir=corpus
     )
-    assert out.status == "completed"
-    assert (out.data or {}).get("status") == "completed"
+    assert out.status == "partial"
+    assert (out.data or {}).get("error_code") == "SUBJECT_NOT_ENABLED"
     assert out.knowledge and out.knowledge.get("citations")
 
 

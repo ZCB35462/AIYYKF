@@ -71,8 +71,9 @@ def test_every_product_has_identity_and_grain(registry) -> None:
     for pid, product in registry.products.items():
         assert product.name, pid
         assert product.domain, pid
-        assert product.layer == "ads", pid
-        assert product.serving_table.startswith("ads_"), pid
+        # 计划 25：数仓交付物是明细宽表（wide），服务面是 DM 行级视图
+        assert product.layer == "wide", pid
+        assert product.serving_table in ("cash_events", "inventory_events"), pid
         assert product.grain, pid
         assert product.metrics, pid
 

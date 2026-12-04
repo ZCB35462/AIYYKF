@@ -277,11 +277,11 @@ def test_an_empty_layer_table_is_reported_in_the_result(retail_db: Path) -> None
         catalog_version="v1",
         period_or_as_of=FEB,
         scope_summary="CN-ALL",
-        empty_layer_tables=("ads_cash_metric",),
+        empty_layer_tables=("dm_payment_daily",),
     )
-    assert result.limitations, "分层表空的时候必须有限制说明"
-    # D0 Task 5：限制文本会随业务投影原样给业务账号 —— 说「哪一层没算」，
+    assert result.limitations, "视图空的时候必须有限制说明"
+    # D0 Task 5：限制文本会随业务投影原样给业务账号 —— 说「哪一层没发布」，
     # 不报物理表名；物理落点不是业务语言，也不该从业务面泄出去。
-    assert any("未加工" in w for w in result.limitations)
-    assert not any("ads_cash_metric" in w for w in result.limitations)
+    assert any("未发布" in w for w in result.limitations)
+    assert not any("dm_payment_daily" in w for w in result.limitations)
     assert any("不等于业务为 0" in w for w in result.limitations)

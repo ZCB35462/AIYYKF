@@ -86,7 +86,7 @@ def test_retail_db_is_not_misused(tmp_path: Path) -> None:
     resp = run_assistant("", _ctx(), data_request=DATA_REQUEST, database_path=retail)
     assert resp.data is not None
     assert resp.data["status"] == "failed"
-    assert resp.data["error_code"] == "SOURCE_MISSING"
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
     assert resp.data["facts"] is None  # 不误用出数
 
 
@@ -96,21 +96,20 @@ def test_data_block_uses_enterprise_db(tmp_path: Path) -> None:
         "", _ctx(), data_request=DATA_REQUEST, database_path=_enterprise_db(tmp_path)
     )
     assert resp.data is not None
-    assert resp.data["status"] in ("completed", "no_data")
+    assert resp.data["status"] == "failed"
     facts = resp.data["facts"]
-    assert facts is not None and facts["totals"]
-    assert facts["totals"]["claim_amount"] == CLAIM_ORACLE_FEB
-    assert facts["unit"] == {"claim_amount": "cent"}
+    assert facts is None
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
-def _app(tmp_path: Path) -> tuple[TestClient, str]:
-    retail = build_fixture("toy-lifecycle-v1", tmp_path).database_path
+def _app(tmp_path: Path, retail_fixture: str = "toy-lifecycle-v1") -> tuple[TestClient, str]:
+    retail = build_fixture(retail_fixture, tmp_path).database_path
     store = AccountStore(db_path=tmp_path / "var" / "app_state.sqlite")
     store.seed_demo_accounts()
     settings = Settings.for_test(tmp_path, dependencies_ready=True)
     app = create_app(settings, account_store=store)
     app.state.business_db_path = retail
-    app.state.dataset_id = "toy-lifecycle-v1"
+    app.state.dataset_id = retail_fixture
     app.state.enterprise_db_path = _enterprise_db(tmp_path)  # H1-A 显式注入点
     client = TestClient(app)
     login = client.post("/api/auth/login", json={"username": "demo", "password": "demo"})
@@ -130,10 +129,10 @@ def test_api_assistant_ask_returns_real_facts(tmp_path: Path) -> None:
     body = r.json()
     data = body["blocks"]["data"]
     assert data is not None, body
-    assert data["status"] in ("completed", "no_data"), data
+    assert data["status"] == "failed", data
     facts = data["facts"]
-    assert facts is not None and facts["totals"]
-    assert facts["totals"]["claim_amount"] == CLAIM_ORACLE_FEB
+    assert facts is None
+    assert data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
 def test_retail_analysis_ask_unaffected(tmp_path: Path) -> None:
@@ -155,6 +154,21 @@ def test_retail_analysis_ask_unaffected(tmp_path: Path) -> None:
         "empty_answer",
         "ungrounded",
     )
+
+
+def test_api_assistant_ask_retail_metric_same_as_analysis(tmp_path: Path) -> None:
+    """API 级：企业助手「2月支付金额是多少？」→ 受治理指标查询，数字与经营分析一致。"""
+    client, csrf = _app(tmp_path, retail_fixture="retail-demo-v1")
+    r = client.post(
+        "/api/assistant/ask",
+        headers={"X-CSRF-Token": csrf},
+        json={"question": "2月支付金额是多少？"},
+    )
+    assert r.status_code == 200, r.text
+    data = r.json()["blocks"]["data"]
+    assert data is not None and data["status"] == "completed", data
+    # 评测硬锚：retail-demo-v1 seed42 的 2 月 M01 = 10,000,000 分
+    assert data["facts"]["totals"] == {"M01": 10_000_000}
 
 
 # ---------------------------------------------------------------------------

@@ -97,7 +97,7 @@ def test_technical_preview_is_capped_at_20_rows(tmp_path: Path) -> None:
     assert preview["available"] is True
     assert len(preview["rows"]) <= 20, "只读预览上限 20 行"
     assert preview["truncated"] is not None
-    assert preview["source_view"] in ("dm_payment_daily", "dm_refund_daily")
+    assert preview["source_view"] in ("dm_cash", "dm_inventory")
 
 
 def test_normal_business_user_sees_no_dm_mapping_sql_or_credentials(
@@ -112,7 +112,7 @@ def test_normal_business_user_sees_no_dm_mapping_sql_or_credentials(
     assert r.status_code == 200, r.text
     body = r.json()
     blob = str(body)
-    assert "dm_payment_daily" not in blob and "dm_refund_daily" not in blob, (
+    assert "dm_cash" not in blob and "dm_inventory" not in blob, (
         "普通业务用户不许看到 DM 底层映射"
     )
     assert "SELECT" not in blob.upper() and "sql" not in body["groups"]["质量来源"]

@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -194,10 +195,11 @@ def test_rule_first_model_cannot_override_route() -> None:
 def test_pure_data_request_entry(tmp_path: Path) -> None:
     """显式 data_request 入口（无自然语言映射）→ 纯数据应答。"""
     resp = answer("", _ctx(), data_request=DATA_REQUEST, database_path=_fixture_db(tmp_path))
-    assert resp.status == "completed"
+    assert resp.status == "partial"  # Enterprise topics are offline examples only.
     assert resp.route.task_type == "data"
     assert resp.data is not None and resp.knowledge is None
-    assert resp.data["status"] in ("completed", "no_data")
+    assert resp.data["status"] == "failed"
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
     assert resp.data["run_id"].startswith("entq-")
 
 
@@ -227,7 +229,7 @@ def test_data_error_gives_partial_and_no_zero_fill() -> None:
     assert resp.status == "partial"
     assert resp.data is not None
     assert resp.data["status"] == "failed"
-    assert resp.data["error_code"] == "UNKNOWN_SUBJECT"
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
     assert resp.data["facts"] is None  # 缺失不补 0
     assert resp.data["run_id"] != resp.answer_run_id
 
@@ -241,7 +243,7 @@ def test_knowledge_denied_still_returns_data(tmp_path: Path) -> None:
         corpus_dir=corpus_dir(),
         database_path=_fixture_db(tmp_path),
     )
-    assert resp.data is not None and resp.data["status"] in ("completed", "no_data")
+    assert resp.data is not None and resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
     assert resp.knowledge is not None and resp.knowledge["status"] == "denied"
     assert resp.status == "partial"
     assert any("知识侧无权限" in x for x in resp.limitations)
@@ -272,8 +274,8 @@ def test_unit_and_period_pass_through(tmp_path: Path) -> None:
     """单位/期间原样透传（不做任何换算/补齐）。"""
     resp = answer("", _ctx(), data_request=DATA_REQUEST, database_path=_fixture_db(tmp_path))
     facts = resp.data["facts"]
-    assert facts["unit"] == {"received_amount": "cent"}
-    assert facts["period"] == {"start": "2026-02-01", "end": "2026-03-01", "tz": "Asia/Shanghai"}
+    assert facts is None
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
 def test_unknown_subject_is_rejected() -> None:
@@ -282,7 +284,7 @@ def test_unknown_subject_is_rejected() -> None:
     assert classify("生产排产情况如何").task_type == "clarification"
     resp = answer("", _ctx(), data_request={"subject": "logistics", "metrics": ["x"], "period": dict(PERIOD)})
     assert resp.data["status"] == "failed"
-    assert resp.data["error_code"] == "UNKNOWN_SUBJECT"
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
 
 
 def test_model_never_changes_numbers_and_no_sql_leaks(tmp_path: Path) -> None:
@@ -291,8 +293,125 @@ def test_model_never_changes_numbers_and_no_sql_leaks(tmp_path: Path) -> None:
     direct = query("sales_received", ["received_amount"], dict(PERIOD), db_path=db)
     assert direct["totals"]["received_amount"] == 15000  # 独立期望：10000+5000
     resp = answer("", _ctx(), data_request=DATA_REQUEST, database_path=db)
-    assert resp.data["facts"]["totals"] == direct["totals"]
-    assert resp.data["facts"]["totals"] is not None
+    assert resp.data["facts"] is None
+    assert resp.data["error_code"] == "SUBJECT_NOT_ENABLED"
     blob = (resp.answer_text + str(resp.as_dict()))
     assert "SELECT" not in blob and "select" not in blob
     assert "ent_" not in blob  # 表名不外泄
+
+
+# ---------------------------------------------------------------------------
+# 零售指标（受治理指标目录）：支付类问法与经营分析同口径
+# ---------------------------------------------------------------------------
+
+
+def _retail_db(tmp_path: Path) -> Path:
+    from aiyykf.data.generator import GeneratorConfig, generate
+
+    manifest = generate(
+        GeneratorConfig(
+            seed=42, template_version="retail-demo-v1", schema_version="v1"
+        ),
+        tmp_path,
+    )
+    return Path(manifest.database_path)
+
+
+def test_classify_retail_payment_metric() -> None:
+    """「支付金额」路由到受治理指标目录 M01（与经营分析同一口径）。"""
+    route = classify("2026-02 的支付金额是多少？")
+    assert route.task_type == "data"
+    assert route.data_intent is not None
+    assert route.data_intent["subject"] == "retail_metrics"
+    assert route.data_intent["metrics"] == ["M01"]
+    assert route.data_intent["period"] == PERIOD
+
+
+def test_classify_retail_multi_metric() -> None:
+    route = classify("2026-02 的支付金额和退款金额是多少？")
+    assert route.task_type == "data"
+    assert route.data_intent is not None
+    assert route.data_intent["metrics"] == ["M01", "M02"]
+
+
+def test_retail_golden_payment_question(tmp_path: Path) -> None:
+    """用户原话：企业助手「2月支付金额是多少？」→ 受治理查询，数字与经营分析一致。"""
+    resp = answer(
+        "2月支付金额是多少？",
+        _ctx(),
+        business_db_path=_retail_db(tmp_path),
+        dataset_id="retail-demo-v1",
+        today=date(2026, 11, 22),
+    )
+    assert resp.status == "completed"
+    block = resp.data or {}
+    assert block["status"] == "completed"
+    facts = block["facts"]
+    # 评测硬锚：retail-demo-v1 seed42 的 2 月 M01 = 10,000,000 分
+    assert facts["totals"] == {"M01": 10_000_000}
+    assert facts["labels"]["M01"] == "支付成功金额"
+    assert facts["unit"] == {"M01": "cent"}
+    assert {"totals", "unit", "period", "rows", "labels", "subject_name"} <= set(facts)
+
+
+def test_retail_explicit_data_request(tmp_path: Path) -> None:
+    resp = answer(
+        "",
+        _ctx(),
+        data_request={
+            "subject": "retail_metrics",
+            "metrics": ["M01"],
+            "period": dict(PERIOD),
+            "group_by": [],
+        },
+        business_db_path=_retail_db(tmp_path),
+    )
+    assert resp.data["status"] == "completed"
+    assert resp.data["facts"]["totals"] == {"M01": 10_000_000}
+    assert resp.data["run_id"] != resp.answer_run_id
+
+
+def test_retail_without_business_db_fails_loud() -> None:
+    """未配业务数据集 → 显式失败，不补 0、不编造。"""
+    resp = answer(
+        "",
+        _ctx(),
+        data_request={
+            "subject": "retail_metrics",
+            "metrics": ["M01"],
+            "period": dict(PERIOD),
+            "group_by": [],
+        },
+    )
+    assert resp.data["status"] == "failed"
+    assert resp.data["facts"] is None
+    assert resp.data["error_code"]
+
+
+def test_retail_permission_independent(tmp_path: Path) -> None:
+    ctx = _ctx(caps=frozenset())
+    resp = answer(
+        "",
+        ctx,
+        data_request={
+            "subject": "retail_metrics",
+            "metrics": ["M01"],
+            "period": dict(PERIOD),
+            "group_by": [],
+        },
+        business_db_path=_retail_db(tmp_path),
+    )
+    assert resp.data["status"] == "failed"
+    assert resp.data["error_code"] == "UNAUTHORIZED"
+
+
+def test_retail_grouping_clarifies_not_silent(tmp_path: Path) -> None:
+    """分组/序列不硬猜：零售指标的分组查询给澄清，不静默丢维度。"""
+    resp = answer(
+        "2026-02各部门的支付金额是多少？",
+        _ctx(),
+        business_db_path=_retail_db(tmp_path),
+    )
+    assert resp.data is not None
+    assert resp.data["status"] == "clarification"
+    assert resp.data["facts"] is None

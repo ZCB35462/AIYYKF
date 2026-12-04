@@ -37,7 +37,7 @@ version: v1
 id: semantic-cash-v2
 revision: 2
 subject: 现金域扩展（加 M04）
-view_refs: [dm_payment_daily, dm_refund_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
   region: {column: region_code, type: string}
@@ -49,13 +49,13 @@ terms:
   支付订单数: M04
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date, region, channel]
   - metric_id: M02
-    source_view: dm_refund_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date, region, channel]
   - metric_id: M03
@@ -63,8 +63,8 @@ metric_bindings:
     bases: [M01, M02]
     supported_dimensions: [date, region, channel]
   - metric_id: M04
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date, region, channel]
 """
@@ -187,6 +187,7 @@ def test_publish_changes_fingerprints_for_new_sessions(service, tmp_path, seed_v
     res_a = service.run(plan_a, rel_a, identity, database_path=toy_db)
     fp_a = service.run_fingerprints(res_a.run_id)
     assert set(fp_a) == {
+        "dataset_content",
         "model", "catalog", "caliber", "dm_definition", "quality", "dataset", "permission",
     }
 
@@ -244,7 +245,7 @@ def test_retired_view_blocks_stale_plan_immediately(
     # 视图下线/定义变更 → 依赖指纹变化，旧计划缓存立即失效
     monkeypatch.setattr(
         "aiyykf.data.dm_views.published_view_fingerprints",
-        lambda: {"dm_payment_daily": "retired"},
+        lambda: {"dm_cash": "retired"},
     )
     with pytest.raises(ReleaseBlocked) as exc:
         service.run(plan, rel, identity, database_path=toy_db)

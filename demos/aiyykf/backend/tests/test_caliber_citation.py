@@ -10,7 +10,8 @@
 - 答案卡同时显示「指标名 + 版本号 + 口径原文 + 纳入/排除清单」
 - 业务角色账号看不到 compiled_sql（投影纪律不破）
 - 旧构造路径不炸（所有新字段带默认值）
-- 版本随查询期间变化（1 月查 M02 -> v1.0.0，2 月 -> v2.0.0）
+- 版本恒为当前版（计划 25 R3 单版化：任意期间查 M02 -> v2.0.0）；
+  版本链退为口径卡的变更历史
 """
 
 from __future__ import annotations
@@ -73,15 +74,15 @@ def test_the_citation_carries_the_change_reason_and_approver(catalog) -> None:
     assert c.approved_by
 
 
-def test_the_version_follows_the_query_period(catalog) -> None:
-    """1 月查 M02 是 v1.0.0，2 月查是 v2.0.0 —— 版本必须跟着期间走。"""
+def test_the_version_is_always_current(catalog) -> None:
+    """任意期间查 M02 都标 v2.0.0（当前版）—— 单版出数，全期间可比。"""
     january = build_caliber_citations(
         catalog, ["M02"], period={"start": "2026-01-01", "end": "2026-02-01"}
     )
     february = build_caliber_citations(
         catalog, ["M02"], period={"start": "2026-02-01", "end": "2026-03-01"}
     )
-    assert january[0].semver == "1.0.0"
+    assert january[0].semver == "2.0.0"
     assert february[0].semver == "2.0.0"
 
 

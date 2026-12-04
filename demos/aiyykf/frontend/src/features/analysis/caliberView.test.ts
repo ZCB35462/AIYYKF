@@ -1,12 +1,11 @@
 import { describe, it, expect } from "vitest";
-import type { CaliberCitation, DriftWarningView } from "../../app/contracts";
+import type { CaliberCitation } from "../../app/contracts";
 import {
+  caliberHistory,
   caliberSummary,
   isShowableCitation,
   showableCitations,
   versionBadges,
-  driftBlocksComparison,
-  recommendedDriftOption,
 } from "./caliberView";
 
 function cite(over: Partial<CaliberCitation> = {}): CaliberCitation {
@@ -69,38 +68,13 @@ describe("T33 口径展示", () => {
     expect(versionBadges({ M02: "" }, {})).toEqual([]);
   });
 
-  it("漂移警告默认阻断对比", () => {
-    const w: DriftWarningView = {
-      metric_id: "M02",
-      metric_name: "成功退款金额",
-      versions: [],
-      change_reason: "口径变更",
-      change_date: "2026-02-01",
-      approved_by: "营销总监",
-      migration_note: "",
-      blocks_comparison: true,
-      options: [],
-    };
-    expect(driftBlocksComparison(w)).toBe(true);
-    expect(driftBlocksComparison(null)).toBe(false);
-  });
-
-  it("推荐处理方式可被取出", () => {
-    const w: DriftWarningView = {
-      metric_id: "M02",
-      metric_name: "成功退款金额",
-      versions: [],
-      change_reason: "",
-      change_date: "",
-      approved_by: "",
-      migration_note: "",
-      blocks_comparison: true,
-      options: [
-        { key: "recompute_new", label: "按新口径重算", recommended: true },
-        { key: "recompute_old", label: "按旧口径重算", recommended: false },
-      ],
-    };
-    expect(recommendedDriftOption(w)).toBe("recompute_new");
-    expect(recommendedDriftOption(null)).toBeNull();
+  it("变更历史单版起步、列表可扩展（计划 25 R3）", () => {
+    const c = cite({ semver: "2.0.0", valid_from: "2026-02-01", valid_to: null });
+    const history = caliberHistory(c);
+    expect(history.length).toBe(1);
+    expect(history[0].version).toBe("2.0.0");
+    expect(history[0].current).toBe(true);
+    expect(history[0].validFrom).toBe("2026-02-01");
+    expect(caliberHistory(cite({ semver: "" }))).toEqual([]);
   });
 });

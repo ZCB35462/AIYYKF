@@ -178,11 +178,11 @@ def test_dry_plan_rejects_broken_sql_before_exec(retail_db: Path) -> None:
 
     bad = CompiledQuery(
         sql=(
-            "SELECT no_such_col FROM dm_payment_daily"
+            "SELECT no_such_col FROM dm_cash"
             " WHERE business_date >= :period_start LIMIT :row_limit"
         ),
         params={"period_start": "2026-02-01", "row_limit": 10},
-        allowed_tables=("dm_payment_daily",),
+        allowed_tables=("dm_cash",),
         query_hash="h",
         metric_ids=("M01",),
         kind="cash",

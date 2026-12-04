@@ -1,8 +1,12 @@
-"""M1 S01 语义注册测试 —— 两张现金 DM 视图的可运营语义绑定。
+"""M1 S01 语义注册测试 —— DM 行级视图上的可运营语义绑定（计划 25 重钉）。
 
 Global Constraints（20 计划）：只有已发布 DM 视图是查询来源；语义注册不创建
 第二条自由 SQL 路由；金额整数分、退款从自己的来源独立聚合；无源/冲突/无权
 与真实 0 分开；不为 21 个指标造假配置。
+
+计划 25：绑定 source_view=dm_cash（行级视图）、source_column=amount_cent；
+MetricBinding.agg_sql / .excludes_where 从指标目录 computation / excludes_rules
+渲染（查询时聚合的口径真源）。
 
 独立期望：下面的 EXPECTED 表按 metrics-v1.yaml / data-products-v1.yaml /
 schema.sql DM 段手工推导，不从被测代码反推。
@@ -52,27 +56,39 @@ def _model(tmp_path: Path, yaml_text: str):
     return load_semantic_model(path)
 
 
-# 独立期望：来自指标目录/数据产品卡/schema.sql 的手工推导
+# 独立期望：来自指标目录/数据产品卡/schema.sql DM 段的手工推导
+# （计划 25：source_view=dm_cash 行级视图、source_column=amount_cent；
+#   agg_sql 从指标目录 computation 渲染、excludes_where 从 excludes_rules 渲染）。
 EXPECTED = {
     "M01": {
-        "source_view": "dm_payment_daily",
-        "source_column": "metric_value",
+        "source_view": "dm_cash",
+        "source_column": "amount_cent",
         "operator": "sum",
         "unit": "cent",
         "time_axis": "payment",
         "supported_dimensions": ("date", "region", "channel"),
         "caliber_version": "1.0.0",
         "effective_range": ("1970-01-01", None),
+        "agg_sql": (
+            "COALESCE(SUM(CASE WHEN event_type IN ('payment') "
+            "THEN amount_cent ELSE 0 END), 0)"
+        ),
+        "excludes_where": "source_ref NOT LIKE 'test-%'",
     },
     "M02": {
-        "source_view": "dm_refund_daily",
-        "source_column": "metric_value",
+        "source_view": "dm_cash",
+        "source_column": "amount_cent",
         "operator": "sum",
         "unit": "cent",
         "time_axis": "refund",
         "supported_dimensions": ("date", "region", "channel"),
         "caliber_version": "2.0.0",
         "effective_range": ("2026-02-01", None),
+        "agg_sql": (
+            "COALESCE(SUM(CASE WHEN event_type IN ('refund') "
+            "THEN amount_cent ELSE 0 END), 0)"
+        ),
+        "excludes_where": "source_ref NOT LIKE 'test-%'",
     },
     "M03": {
         "source_view": None,
@@ -83,6 +99,8 @@ EXPECTED = {
         "supported_dimensions": ("date", "region", "channel"),
         "caliber_version": "2.0.0",
         "effective_range": ("2026-02-01", None),
+        "agg_sql": "",
+        "excludes_where": "",
     },
 }
 
@@ -142,13 +160,13 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: amount_cent
+    source_view: dm_cash
+    source_column: metric_value
     operator: sum
     supported_dimensions: [date]
 """
@@ -170,7 +188,7 @@ dimensions:
 metric_bindings:
   - metric_id: M01
     source_view: ads_cash_metric
-    source_column: metric_value
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
 """
@@ -178,19 +196,19 @@ metric_bindings:
         _model(tmp_path, physical)
     assert exc.value.code == "NON_DM_SOURCE"
 
-    # 未发布：DM 视图存在但没有数据产品卡把它发布给该指标
+    # 未发布：M08 的权威来源是 dm_inventory，挂到 dm_cash 上没有产品卡发布它
     unpublished = """
 version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M08
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
 """
@@ -205,13 +223,13 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: free_sql
     supported_dimensions: [date]
 """
@@ -228,16 +246,16 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
-    formula: "SUM(metric_value) / 100"
+    formula: "SUM(amount_cent) / 100"
 """
     with pytest.raises(SemanticRegistryError) as exc:
         _model(tmp_path, model_yaml)
@@ -251,13 +269,13 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
     unit: 件
@@ -291,18 +309,18 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily, dm_refund_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
   - metric_id: M01
-    source_view: dm_refund_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
 """
@@ -318,13 +336,13 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M05
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: distinct_by_key
     supported_dimensions: [date]
 """
@@ -337,13 +355,13 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M05
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: distinct_by_key
     entity_key: customer_id
     supported_dimensions: [date]
@@ -364,7 +382,7 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
@@ -381,25 +399,25 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily, dm_refund_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M01
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
   - metric_id: M02
-    source_view: dm_refund_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
   - metric_id: M03
     operator: derived_subtract
     bases: [M01, M02]
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     supported_dimensions: [date]
 """
     with pytest.raises(SemanticRegistryError) as exc2:
@@ -414,13 +432,13 @@ version: v1
 id: semantic-test
 revision: 1
 subject: 测试
-view_refs: [dm_payment_daily]
+view_refs: [dm_cash]
 dimensions:
   date: {column: business_date, type: date}
 metric_bindings:
   - metric_id: M04
-    source_view: dm_payment_daily
-    source_column: metric_value
+    source_view: dm_cash
+    source_column: amount_cent
     operator: sum
     supported_dimensions: [date]
 """
@@ -428,4 +446,4 @@ metric_bindings:
     binding = model.lookup("M04", _ctx(), _release())
     assert binding is not None
     assert binding.unit == "单"  # 权威定义照常从目录投影
-    assert binding.source_view == "dm_payment_daily"
+    assert binding.source_view == "dm_cash"

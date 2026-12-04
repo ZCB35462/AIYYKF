@@ -2009,7 +2009,7 @@ export function DocumentsMetricsPage() {
                               ))}
                             {g.title === "质量来源" ? (
                               <>
-                                <dt>caliber_versions</dt>
+                                <dt>口径版本（当前）</dt>
                                 <dd>
                                   {Object.entries(caliberVersions)
                                     .map(([mid, v]) => `${nameOf(mid)} ${v}`)

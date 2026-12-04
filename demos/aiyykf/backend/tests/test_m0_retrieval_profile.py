@@ -47,7 +47,9 @@ from aiyykf.knowledge.splitters import Chunk
 BACKEND = Path(__file__).resolve().parents[1]
 CORPUS_DIR = BACKEND.parent / "assets" / "reviewed-corpus"
 
-QUESTION = "报销单据怎么填？"
+# Keep profile-release assertions independent from business-topic narrowing.
+# The synthetic expense body still contains the distinctive “单据” terms.
+QUESTION = "单据怎么填？"
 
 
 class FakeProdEmbedding:

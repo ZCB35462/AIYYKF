@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 import secrets
+import re
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -11,7 +13,7 @@ from fastapi import APIRouter, Cookie, Depends, Header, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from ..core.audit import AuditLog
+from ..core.audit import AuditLog, log_error_response
 from ..agents.model_gateway import ModelGateway
 from ..core.dependencies import get_model_gateway
 from ..core.prompt_assets import prompt_fingerprint
@@ -26,7 +28,8 @@ class KnowledgeAskIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     question: str
-    as_of: str | None = None
+    thread_id: str | None = None
+    as_of: date | None = None
     event: str | None = None
     use_real_model: bool | None = None
 
@@ -44,20 +47,19 @@ def _err(code: str, message: str, status: int, **details: Any) -> JSONResponse:
     """错误响应。
 
     `**details` 放进 `safe_details` —— 只放**可安全展示**的内容
-    （规则编号、理由），不放内部路径。
+    （规则编号、理由），不放内部路径。返回前落服务端日志（含阻断项）。
     """
-    return JSONResponse(
-        status_code=status,
-        content={
-            "error": {
-                "code": code,
-                "message": message,
-                "trace_id": secrets.token_hex(8),
-                "retryable": False,
-                "safe_details": details,
-            }
-        },
-    )
+    body = {
+        "error": {
+            "code": code,
+            "message": message,
+            "trace_id": secrets.token_hex(8),
+            "retryable": False,
+            "safe_details": details,
+        }
+    }
+    log_error_response(body)
+    return JSONResponse(status_code=status, content=body)
 
 
 def _default_corpus_dir() -> Path:
@@ -92,6 +94,12 @@ def _vector_store(request: Request):
     rather than an error.
     """
     from ..knowledge.vector import QdrantVectorStore
+    from ..knowledge.publication_index import snapshot_marker, published_vector_store
+    if getattr(request.app.state, 'knowledge_local_only', False):
+        return None
+    marker = snapshot_marker(request.app)
+    if marker:
+        return published_vector_store(request.app)
 
     override = getattr(request.app.state, "vector_store", None)
     if override is not None:
@@ -219,6 +227,18 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             if not question:
                 return _err("EMPTY_QUESTION", "问题不能为空", 400)
 
+            from ..core.conversation_access import read_conversation, history_messages, knowledge_access
+            retrieval_question = question
+            if payload.thread_id:
+                try:
+                    history = history_messages(read_conversation(request.app, identity, payload.thread_id, workspace="knowledge"))
+                except KeyError:
+                    return _err("NOT_FOUND", "记录不存在", 404)
+                except AccessDenied as exc:
+                    return _err(exc.code, exc.message, 409)
+                previous = [m["content"][:500] for m in history if m["role"] == "user"][-3:]
+                retrieval_question = "\n".join([*previous, question])
+
             # T54 体检门禁 —— **不通过就明确拒答**，不静默降级。
             blocked = _gate(request)
             if blocked is not None:
@@ -256,11 +276,13 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             # use_real_model=False → 强制 offline（环境/配置里有密钥也不联网）。
             if payload.use_real_model is False:
                 gateway.force_offline()
+            from ..knowledge.library import consultation_date
+            resolved_date = consultation_date(payload.as_of).isoformat()
             result = answer_policy_question(
-                question,
+                retrieval_question,
                 _corpus_dir(request),
                 ctx,
-                as_of=payload.as_of,
+                as_of=resolved_date,
                 event=payload.event,
                 embedding_provider=embedding,
                 model_gateway=gateway,
@@ -287,6 +309,22 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "refusal_reason": result.get("refusal_reason"),
                 "refusal_detail": result.get("refusal_detail", {}),
             }
+            body["guidance"] = None
+            if result["mode"] == "answered" and re.search(r"材料|步骤|流程|怎么办|如何办理|怎么申请|怎么报销", question):
+                from ..knowledge.procedure import extract_procedure
+                try:
+                    guidance = extract_procedure(retrieval_question, _corpus_dir(request), ctx,
+                        gateway=gateway, base_result=result, strict_grounding=True)
+                    if guidance.get("mode") == "structured" and (guidance.get("steps") or guidance.get("materials")):
+                        body["guidance"] = {"steps": guidance.get("steps", []), "materials": guidance.get("materials", [])}
+                except Exception:
+                    # The cited answer remains usable even if optional extraction fails.
+                    pass
+            dependencies = {d["version_id"]: d for d in result.get("dependencies") or []}
+            for citation in body["citations"]:
+                version_id = citation.get("version_id") or f"{citation.get('doc_id')}@{citation.get('version')}"
+                citation["content_hash"] = dependencies.get(version_id, {}).get("content_hash")
+            body["as_of"] = resolved_date
             audit.record(
                 action="knowledge.ask",
                 user_id=identity.user_id,
@@ -298,19 +336,21 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     "prompt": prompt_fp,
                 },
             )
-            # 本人历史（/api/threads）：记录失败不影响问答主流程
+            body["history_saved"] = False
+            body["thread_id"] = None
+            body["result_id"] = "knowledge-" + ctx.trace_id
             try:
-                store.record_thread(
-                    thread_id=ctx.trace_id,
-                    user_id=identity.user_id,
+                access, dependencies = knowledge_access(identity, result)
+                body["thread_id"] = request.app.state.conversation_store.append_turn(
+                    identity=identity, thread_id=payload.thread_id, turn_id=ctx.trace_id,
                     workspace="knowledge",
-                    title=question[:24],
-                    question=question,
-                    answer=result["answer"],
-                    state=result["mode"],
+                    question=question, answer=result["answer"], response=body,
+                    result_id=body["result_id"], access=access, dependencies=dependencies,
                 )
+                body["history_saved"] = True
             except Exception:
-                pass
+                import logging
+                logging.getLogger("aiyykf.history").warning("knowledge history save failed", exc_info=True)
             return JSONResponse(status_code=200, content=body)
         except AccessDenied as exc:
             status = 401 if exc.code == "UNAUTHORIZED" else 403

@@ -134,15 +134,21 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
 
             cat_path = catalog_path()
             cat = load_catalog(cat_path)
+            from ..analysis.capabilities import resolve_capabilities
+            available = {c.metric_id: c.dimensions for c in resolve_capabilities(
+                catalog=cat,
+                database_path=getattr(request.app.state, "business_db_path", _Path("/__missing_dataset__")),
+                identity=identity) if c.available}
             metrics = [
                 {
                     "metric_id": m.metric_id,
                     "name": m.name,
                     "unit": m.unit,
                     "grain": m.grain,
-                    "dimensions": list(m.dimensions),
+                    "dimensions": list(available[m.metric_id]),
                 }
                 for m in cat.metrics.values()
+                if m.metric_id in available
             ]
             return {
                 "content": [{"type": "text", "text": json.dumps(metrics, ensure_ascii=False)}]
@@ -250,6 +256,9 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     _filters = None
                     break
             if (
+                not (getattr(request.app.state, "semantic_catalog_store", None)
+                     and request.app.state.semantic_catalog_store.active_snapshot()[0])
+                and
                 _service is not None
                 and _model is not None
                 and _release is not None
@@ -344,7 +353,7 @@ def build_mcp_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "rows": result.rows[:50],
                 "period": result.period_or_as_of,
                 "limitations": result.limitations,
-                "sql": result.compiled_sql,
+                "sql": None,
             }
             return {
                 "content": [{"type": "text", "text": json.dumps(payload, ensure_ascii=False)}]

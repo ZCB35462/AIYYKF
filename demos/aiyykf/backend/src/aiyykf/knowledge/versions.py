@@ -164,6 +164,8 @@ def resolve_applicable(
     as_of_date = _parse_as_of(as_of)
     out: list[ApplicableVersion] = []
     for doc in docs:
+        if doc.status in {'retired', 'withdrawn', 'draft', 'candidate', '废止', '已废止', '草稿'}:
+            continue
         try:
             er = parse_effective_range(doc.effective_range)
         except VersionError:

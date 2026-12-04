@@ -122,25 +122,25 @@ def test_every_metric_declares_lineage(catalog) -> None:
         assert m.lineage.fact_table, m.metric_id
 
 
-def test_the_lineage_ends_at_the_ads_layer(catalog) -> None:
-    """血缘终点必须是 ADS —— 口径唯一出口。
+def test_the_lineage_ends_at_the_dm_view(catalog) -> None:
+    """血缘终点必须是 dm_ 发布视图 —— 口径唯一出口。
 
-    如果某个指标的血缘终点不是 ads_ 表，说明它的口径还在别处算，
-    那它没有真正被 T40 的分层收口。
+    如果某个指标的血缘终点不是发布视图，说明它的口径还在别处算，
+    两套真相没有被收口。
     """
     for m in catalog.metrics.values():
-        assert m.lineage.serving_table.startswith("ads_"), (
+        assert m.lineage.serving_table.startswith("dm_"), (
             f"{m.metric_id} 的血缘终点是 {m.lineage.serving_table}"
         )
 
 
-def test_the_lineage_runs_ods_to_dwd_to_ads(catalog) -> None:
-    """血缘链必须完整覆盖四层加工路径。"""
+def test_the_lineage_runs_source_to_served_view(catalog) -> None:
+    """血缘链必须完整覆盖「明细宽表 → 发布视图」。"""
     for m in catalog.metrics.values():
         lin = m.lineage
-        assert any(t.startswith("ods_") for t in lin.source_tables), m.metric_id
-        assert lin.fact_table.startswith("dwd_"), m.metric_id
-        assert lin.serving_table.startswith("ads_"), m.metric_id
+        assert any(t in ("cash_events", "inventory_events") for t in lin.source_tables), m.metric_id
+        assert lin.fact_table in ("cash_events", "inventory_events"), m.metric_id
+        assert lin.serving_table.startswith("dm_"), m.metric_id
 
 
 # --- 刷新与上游 -----------------------------------------------------------
@@ -247,9 +247,9 @@ def test_semantic_domains_endpoint_returns_the_domain_view(tmp_path: Path) -> No
     resp = client.get("/api/analysis/semantic/domains")
     assert resp.status_code == 200, resp.text
     body = resp.json()
-    assert body["metric_count"] == 21
+    assert body["metric_count"] == 5
     domains = {d["domain"]: d for d in body["domains"]}
-    assert len(domains) == 5
+    assert {m["metric_id"] for d in domains.values() for m in d["metrics"]} == {"M01", "M02", "M03", "M04", "M06"}
     for domain, d in domains.items():
         assert d["owner"], domain
         assert d["steward"], domain
@@ -260,7 +260,7 @@ def test_semantic_domains_endpoint_returns_the_domain_view(tmp_path: Path) -> No
             assert m["caliber"] is not None
             assert m["caliber"]["includes"]
             assert m["caliber"]["excludes"]
-            assert m["lineage"]["serving_table"].startswith("ads_")
+            assert m["lineage"] is None  # Technical lineage is not a business response.
 
 
 def test_semantic_domains_requires_auth(tmp_path: Path) -> None:

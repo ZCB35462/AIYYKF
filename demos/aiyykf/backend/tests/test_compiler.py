@@ -22,8 +22,8 @@ import pytest
 from aiyykf.analysis.catalog import load_catalog
 from aiyykf.analysis.compiler import (
     CHATBI_VIEWS,
-    DM_PAYMENT_VIEW,
-    DM_REFUND_VIEW,
+    DM_CASH_VIEW,
+    DM_INVENTORY_VIEW,
     CompileError,
     compile_query,
 )
@@ -167,7 +167,7 @@ def test_the_compiler_only_compiles_dm_views(catalog, retail_db: Path) -> None:
     queries = compile_query(spec, fact_columns=_fact_columns(retail_db))
     assert queries
     assert queries[0].layer == "dm"
-    assert DM_PAYMENT_VIEW in queries[0].sql
+    assert DM_CASH_VIEW in queries[0].sql
     assert "ads_" not in queries[0].sql
     assert "cash_events" not in queries[0].sql
 
@@ -209,18 +209,19 @@ def test_the_compiled_query_records_its_allowed_tables(
 
 
 def test_the_compiled_query_records_its_metric_ids(catalog, retail_db: Path) -> None:
-    """D0 Task 3：M01/M02 分属支付与退款两个 DM 视图，必须拆成两条查询。
+    """查询时聚合下 M01/M02 各自一条单 SELECT（禁 UNION），必须拆成两条查询。
 
-    支付与退款各自聚合后再在程序里对齐，**不能**塞进同一条 SQL ——
-    那正是「一笔支付对两笔退款被关联放大」的来源。
-    所以断言从「第一条查询带两个指标」改成「所有查询的指标并集一个不少」。
+    计划 25：支付/退款不再分属两张视图 —— 同在 dm_cash 行级宽表上，
+    用事件类型 CASE 过滤聚合。但每指标一条 SELECT 的拆分不变，
+    **不能**塞进同一条 SQL —— 那正是「一笔支付对两笔退款被关联放大」的来源。
+    断言仍是「所有查询的指标并集一个不少、每查询恰一个指标」。
     """
     spec = _validated(catalog, metric_ids=["M01", "M02"], period=FEB)
     queries = compile_query(spec, fact_columns=_fact_columns(retail_db))
     assert queries
     assert {m for q in queries for m in q.metric_ids} == {"M01", "M02"}
     assert all(len(q.metric_ids) == 1 for q in queries)
-    assert {q.allowed_tables[0] for q in queries} == {DM_PAYMENT_VIEW, DM_REFUND_VIEW}
+    assert {q.allowed_tables[0] for q in queries} == {DM_CASH_VIEW}
 
 
 def test_the_compiled_query_has_a_stable_hash(catalog, retail_db: Path) -> None:

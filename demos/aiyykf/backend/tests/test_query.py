@@ -259,9 +259,8 @@ def test_a_scoped_identity_still_gets_the_global_rows(toy_db, catalog) -> None:
     )
     final = run_analysis(gateway, registry, ctx=ctx, question="2月净收是多少？")
     obs = final["observations"][0]
-    assert obs["status"] == "ok"
-    # 过滤发生在 SQL 层，不是事后过滤 —— 证据里就是过滤后的数
-    assert final["evidence"][0]["totals"] == {"M03": 20000}
+    assert obs["status"] == "error"
+    assert final["evidence"] == []  # A global fixture cannot grant a regional identity access.
 
 
 # ---------------------------------------------------------------------------

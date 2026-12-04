@@ -6,6 +6,7 @@ import hashlib
 import json
 import time
 import uuid
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -43,6 +44,15 @@ class ReleaseView(BaseModel):
     created_by: str
     created_at: float
     previous_release_id: str | None = None
+
+
+@dataclass(frozen=True)
+class PreparedPersistedModel:
+    model: Any
+    candidate_hash: str
+    release_id: str
+    revision: int
+    created_by: str
 
 
 class ReleaseService:
@@ -236,6 +246,69 @@ class ReleaseService:
         entry = self._model_candidates.get(release.candidate_hash)
         return entry["model"] if entry else None
 
+    def install_persisted_model(
+        self,
+        model: Any,
+        *,
+        release_id: str,
+        revision: int,
+        created_by: str,
+    ) -> ReleaseView:
+        """Restore a validated model from the persisted semantic catalog.
+
+        This path is used only after the admin semantic-catalog store has
+        validated and snapshotted the model. It avoids fabricating evaluation
+        evidence while still making the persisted release available to the
+        shared execution service.
+        """
+        return self.commit_persisted_model(
+            self.prepare_persisted_model(
+                model, release_id=release_id, revision=revision, created_by=created_by
+            )
+        )
+
+    def prepare_persisted_model(
+        self,
+        model: Any,
+        *,
+        release_id: str,
+        revision: int,
+        created_by: str,
+    ) -> PreparedPersistedModel:
+        from ..analysis.query_plan import _model_hash
+        return PreparedPersistedModel(
+            model=model,
+            candidate_hash=_model_hash(model),
+            release_id=release_id,
+            revision=max(self._revision + 1, int(revision)),
+            created_by=created_by,
+        )
+
+    def commit_persisted_model(self, prepared: PreparedPersistedModel) -> ReleaseView:
+        self._model_candidates[prepared.candidate_hash] = {
+            "model": prepared.model,
+            "saved_by": prepared.created_by,
+        }
+        if self._active_release_id:
+            for index, release in enumerate(self._releases):
+                if release.release_id == self._active_release_id and release.state == "active":
+                    self._releases[index] = release.model_copy(
+                        update={"state": "superseded"}
+                    )
+        self._revision = prepared.revision
+        manifest = ReleaseManifest(
+            release_id=prepared.release_id,
+            candidate_hash=prepared.candidate_hash,
+            revision=self._revision,
+            state="active",
+            created_by=prepared.created_by,
+            created_at=time.time(),
+            previous_release_id=self._active_release_id,
+        )
+        self._releases.append(manifest)
+        self._active_release_id = prepared.release_id
+        return _to_view(manifest)
+
     # —— M2 O04：Prompt 候选 → 验证 → 发布 → 回滚（沿用同一条发布链） ——
 
     def register_prompt_candidate(
@@ -324,17 +397,32 @@ class ReleaseService:
                 ]
             )
         )
-        # 依赖指纹即时核验：下线视图/定义/口径变更 → 旧计划缓存立即失效
-        if _version_fingerprint(model, used) != plan.version_fingerprint:
-            raise ReleaseBlocked(
-                "PLAN_STALE", "视图定义/口径/依赖已变更，旧计划失效 —— 请重建计划"
-            )
-        scopes = frozenset(getattr(identity, "data_scopes", ()) or ())
-        if not set(plan.permissions) <= set(scopes):
-            raise ReleaseBlocked(
-                "PERMISSION_REVISED", "授权已修订/收窄 —— 旧计划不可执行"
-            )
+        if _version_fingerprint(
+            model,
+            used,
+            getattr(plan, "scope_groups", None),
+            bool(getattr(plan, "scope_denied", False)),
+        ) != plan.version_fingerprint:
+            raise ReleaseBlocked("PLAN_STALE", "计划依赖已变更，请重建计划")
+        if not set(plan.permissions) <= set(identity.data_scopes):
+            raise ReleaseBlocked("PERMISSION_REVISED", "授权已收窄，旧计划不可执行")
+        from ..analysis.capabilities import check_query_capabilities
+        from ..analysis.query_spec import QuerySpec, ValidationException
+        from ..core.contracts import RequestContext
+        from ..core.settings import Budget
+        from ..analysis.catalog import load_catalog
+        from ..core.assets import catalog_path
+        try:
+            check_query_capabilities(QuerySpec(metric_ids=list(used), period=dict(plan.period),
+                    group_by=list(plan.align_dimensions)),
+                RequestContext(identity=identity, release_id=active_release.release_id,
+                    trace_id="capability-check", budget=Budget()),
+                database_path, load_catalog(catalog_path()))
+        except ValidationException as exc:
+            raise ReleaseBlocked(exc.code, exc.message) from exc
         fingerprints = self._run_fingerprints(plan, used, model, identity, dataset_id)
+        from ..analysis.capabilities import dataset_fingerprint
+        fingerprints["dataset_content"] = dataset_fingerprint(database_path)
         cache_key = _sha(
             json.dumps(fingerprints, sort_keys=True)
             + json.dumps(dict(plan.period), sort_keys=True)

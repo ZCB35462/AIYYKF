@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import os
 from pathlib import Path
+import threading
+import asyncio
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
@@ -25,7 +28,14 @@ def create_app(
     store = account_store or AccountStore(db_path=db_path)
     if account_store is None:
         store.seed_demo_accounts()
-    audit_log = audit or AuditLog()
+    db_path = store._db_path or db_path
+    from .core.account_admin import initialize_accounts
+    from .core.maintenance import MaintenanceStore
+    initialize_accounts(store)
+    maintenance_store = MaintenanceStore(db_path)
+    from .core.conversations import ConversationStore
+    conversation_store = ConversationStore(db_path)
+    audit_log = audit or AuditLog(db_path=db_path)
     from .core.runtime_config import RuntimeConfigStore
 
     runtime_config = RuntimeConfigStore(db_path=db_path)
@@ -35,6 +45,7 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        maintenance_store.recover(getattr(app.state,'publication_store',None))
         app.state.settings = settings
         app.state.account_store = store
         app.state.audit = audit_log
@@ -52,11 +63,49 @@ def create_app(
             logging.getLogger("aiyykf.knowledge.index").warning(
                 "knowledge index self-heal aborted", exc_info=True
             )
-        yield
-        store.close()
-        runtime_config.close()
+        if health_interval > 0:
+            stop_health = threading.Event()
+
+            def health_loop() -> None:
+                while not stop_health.wait(health_interval):
+                    try:
+                        path = getattr(app.state, "business_db_path", None)
+                        if path:
+                            app.state.semantic_catalog_store.check_source(database_path=path)
+                    except Exception:
+                        import logging
+                        logging.getLogger("aiyykf.semantic.health").warning(
+                            "scheduled source health check failed", exc_info=True
+                        )
+
+            health_thread = threading.Thread(
+                target=health_loop, name="aiyykf-source-health", daemon=True
+            )
+            app.state.health_stop_event = stop_health
+            app.state.health_thread = health_thread
+            health_thread.start()
+        try:
+            yield
+        finally:
+            if health_interval > 0:
+                stop_health.set()
+                await asyncio.to_thread(health_thread.join)
+            store.close()
+            runtime_config.close()
 
     app = FastAPI(title="AIYYKF", lifespan=lifespan)
+    from .api.product_boundary import install_product_boundary
+    install_product_boundary(app,store,settings)
+    app.state.conversation_store = conversation_store
+    app.state.account_store = store
+    app.state.audit = audit_log
+    app.state.maintenance_store = maintenance_store
+    app.state.runtime_config = runtime_config
+    publication_path = Path(db_path).parent / "knowledge_publication.sqlite"
+    if publication_path.is_file():
+        from .knowledge.publication import PublicationStore
+        app.state.publication_store = PublicationStore(
+            publication_path, active_dir=Path(db_path).parent / "active-corpus")
     # 挂在 lifespan 之外：TestClient 直用（不进 lifespan）时也可见
     app.state.fewshot_store = fewshot_store
 
@@ -131,8 +180,8 @@ def create_app(
         evaluation_store, settings.root / "reports" / "eval", settings.root / "eval"
     )
     release_service = ReleaseService(evaluation_store=evaluation_store)
-    feedback_service = FeedbackService()
-    preference_service = PreferenceService()
+    feedback_service = FeedbackService(db_path=db_path)
+    preference_service = PreferenceService(db_path=db_path)
     app.state.evaluation_store = evaluation_store
     app.state.release_service = release_service
     app.state.feedback_service = feedback_service
@@ -140,8 +189,12 @@ def create_app(
 
     app.include_router(build_auth_router(store, audit_log))
     app.include_router(build_runs_router(store, audit_log))
+    from .api.analysis_actions import build_analysis_actions_router
+    app.include_router(build_analysis_actions_router(store))
     app.include_router(build_analysis_router(store, audit_log))
     app.include_router(build_knowledge_router(store, audit_log))
+    from .api.knowledge_library import build_knowledge_library_router
+    app.include_router(build_knowledge_library_router(store))
     # P4-D：统一企业助手入口（数据/知识双块应答，复用同一条鉴权链）
     from .api.assistant import build_assistant_router
 
@@ -185,6 +238,65 @@ def create_app(
         app.state.business_db_path = db_path
         app.state.dataset_id = dataset_id
 
+    from .api.admin_workspace import build_admin_workspace_router, restore_maintenance_dataset
+    app.include_router(
+        build_admin_workspace_router(
+            app,
+            store,
+            audit_log,
+            runtime_config,
+            maintenance_store,
+            _switch_dataset,
+            release_service=release_service,
+        )
+    )
+    restore_maintenance_dataset(app, runtime_config)
+    app.state.semantic_catalog_store.restore_runtime(release_service)
+    health_interval = int(os.environ.get("AIYYKF_HEALTH_INTERVAL_SECONDS", "0") or "0")
+    app.state.health_interval_seconds = health_interval
+    app.state.semantic_catalog_store.health_interval_seconds = health_interval
+    @app.middleware("http")
+    async def published_catalog_context(request, call_next):
+        from .analysis.catalog import (
+            ACTIVE_MASKED_COLUMNS,
+            ACTIVE_QUERY_CATALOG,
+            ACTIVE_SCOPE_COLUMN,
+            ACTIVE_SCOPE_RULES,
+        )
+        from .data.connectors import ACTIVE_DB_CONNECTOR
+        runtime_path = request.url.path.startswith('/api/analysis') or request.url.path.rstrip('/') == '/mcp' or (
+            request.url.path == '/api/analysis/query'
+        )
+        release_id, snapshot = app.state.semantic_catalog_store.active_snapshot() if runtime_path else (None, None)
+        if runtime_path and snapshot is None:
+            release = release_service.active_release()
+            release_id = release.release_id if release else None
+        token = ACTIVE_QUERY_CATALOG.set(snapshot.get('catalog') if snapshot else None)
+        scope_token = ACTIVE_SCOPE_COLUMN.set(
+            str((snapshot or {}).get('scope_column') or 'region_code')
+        )
+        rules_token = ACTIVE_SCOPE_RULES.set(
+            tuple((snapshot or {}).get('scope_rules') or ())
+        )
+        mask_token = ACTIVE_MASKED_COLUMNS.set(
+            dict((snapshot or {}).get('masked_columns') or {})
+        )
+        connector_token = ACTIVE_DB_CONNECTOR.set(
+            app.state.semantic_catalog_store.connector_for_snapshot(
+                snapshot,
+                database_path=getattr(app.state, 'business_db_path', settings.root / 'var'),
+            ) if snapshot else None
+        )
+        request.state.semantic_release_id = release_id
+        try:
+            return await call_next(request)
+        finally:
+            ACTIVE_DB_CONNECTOR.reset(connector_token)
+            ACTIVE_SCOPE_COLUMN.reset(scope_token)
+            ACTIVE_SCOPE_RULES.reset(rules_token)
+            ACTIVE_MASKED_COLUMNS.reset(mask_token)
+            ACTIVE_QUERY_CATALOG.reset(token)
+
     app.include_router(
         build_admin_datasets_router(
             store, audit_log, job_store, runtime_config, settings.root, _switch_dataset
@@ -217,6 +329,10 @@ def create_app_factory() -> FastAPI:
     from .core.runtime_config import RuntimeConfigStore
 
     rc = RuntimeConfigStore(root / "var" / "app_state.sqlite")
+    from .api.admin_workspace import restore_maintenance_dataset
+    if restore_maintenance_dataset(app, rc):
+        rc.close()
+        return app
     active = rc.get("active_dataset")
     rc.close()
     candidates = ([active] if active else []) + ["retail-demo-v1", "toy-lifecycle-v1"]

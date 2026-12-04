@@ -74,7 +74,10 @@ def test_truncation_recomputed_with_new_estimate(tmp_path, monkeypatch) -> None:
         budget=Budget(),
     )
     r = answer_policy_question(
-        "请病假连续两天需要什么材料？",
+        # Keep this test focused on token truncation. “病假” intentionally
+        # narrows policy evidence before packing and would leave fewer than
+        # the five candidates this measurement needs.
+        "连续两天需要什么材料？",
         resolve_corpus_dir(),
         ctx,
         context_runtime=store,

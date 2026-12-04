@@ -118,10 +118,15 @@ class QdrantVectorStore:
         return int(count) if isinstance(count, int) else None
 
     def delete_points(self, keys: list[str]) -> int:
-        """按 payload 里的 point_key 删点。返回删除条数。"""
+        """按 payload 里的 point_key 删点。返回删除条数。
+
+        Qdrant 的 /points/delete 只认**点 ID**（uint64/uuid）——
+        而 keys 是业务键（chunk_id），必须先过 _stable_id 映射
+        （与 upsert 写入时同一映射）。直接把业务键当点 ID 发会 400。
+        """
         if not keys:
             return 0
-        payload = {"points": list(keys)}
+        payload = {"points": [_stable_id(k) for k in keys]}
         self._req(
             "POST",
             f"/collections/{self.collection}/points/delete",
@@ -176,11 +181,16 @@ class QdrantVectorStore:
                 break
         return stale
 
-    def search(self, vector: list[float], k: int = 5) -> list[tuple[str, float, dict[str, Any]]]:
+    def search(self, vector: list[float], k: int = 5, *, allowed_ids: list[str] | None = None) -> list[tuple[str, float, dict[str, Any]]]:
+        if allowed_ids is not None and not allowed_ids:
+            return []
+        body = {"vector": vector, "limit": k, "with_payload": True}
+        if allowed_ids is not None:
+            body['filter'] = {'must': [{'has_id': [_stable_id(key) for key in allowed_ids]}]}
         res = self._req(
             "POST",
             f"/collections/{self.collection}/points/search",
-            {"vector": vector, "limit": k, "with_payload": True},
+            body,
         )
         out = []
         for item in res.get("result", []):

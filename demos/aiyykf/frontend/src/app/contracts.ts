@@ -118,7 +118,7 @@ export interface AnalysisResultView {
 export interface ChartSpec {
   type: string;
   categories: string[];
-  series: Array<{ name: string; data: number[] }>;
+  series: Array<{ name: string; data: Array<number | null> }>;
   unit?: string;
   display_unit?: string;
 }
@@ -140,25 +140,8 @@ export interface CaliberCitation {
   source_version: string;
 }
 
-// T32 口径漂移警告：跨版本对比时必须先看到它，再看数字。
-export interface DriftWarningView {
-  metric_id: string;
-  metric_name: string;
-  versions: Array<{
-    semver: string;
-    period_start: string;
-    period_end: string;
-    valid_from: string;
-    valid_to: string | null;
-    status: string;
-  }>;
-  change_reason: string;
-  change_date: string;
-  approved_by: string;
-  migration_note: string;
-  blocks_comparison: boolean;
-  options: Array<{ key: string; label: string; recommended: boolean }>;
-}
+// 计划 25 R3（口径单版化）：DriftWarningView 已下线 —— 跨期同比按当前版
+// 直接可比，漂移横幅与三选一交互退场；跨版本抑制保留为防御性契约（不触发）。
 
 // T42b 数据产品契约摘要（答案卡挂载）。
 export interface DataProductSummary {
@@ -173,7 +156,7 @@ export interface DataProductSummary {
   consumers: string[];
   freshness: string;
   caliber_version: string;
-  // T32: 契约声明它服务的全部口径版本
+  // 历史版本集合（容错保留，后端可能仍带）；展示只用 caliber_version 当前版。
   caliber_versions?: string[];
   quality_gate: string[];
 }

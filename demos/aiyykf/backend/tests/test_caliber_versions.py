@@ -12,10 +12,13 @@
 - 跨版本对比返回 DriftWarning 而非两个裸数字
 - 越界拒绝（早于 valid_from -> CALIBER_NOT_YET_EFFECTIVE）
 - cache_key 绑定 metric_versions（单指标口径变更后缓存必须失效）
+- 计划 25 R3：版本链住目录（versions = 变更历史 + current_semver），
+  caliber_* 口径表已删、版本不落行；出数版本恒为 current_semver
 """
 
 from __future__ import annotations
 
+import sqlite3
 from datetime import date
 from pathlib import Path
 
@@ -530,110 +533,115 @@ def test_the_drift_check_requires_auth(tmp_path: Path) -> None:
     assert r.status_code in (401, 403)
 
 
-# --- ADS 层的版本链挂载 ----------------------------------------------------
+# --- 计划 25 R3：版本链住目录（versions = 变更历史 + current_semver）-----
+#
+# caliber_change_points / caliber_settings 表已删（data/caliber.py 模块已删）：
+# 口径版本不再落行、不再随查询按归属日期解析历史版本。变更历史就是
+# 目录里的 versions 链，出数版本恒为 current_semver（valid_from 最大的 semver）。
 
 
-def test_the_caliber_rules_carry_the_catalog_version_chain(catalog) -> None:
-    """口径规则集从指标目录拿到版本链 —— 目录是唯一真源。"""
-    from aiyykf.data.transform import caliber_rules_from_catalog
-
-    rules = caliber_rules_from_catalog(catalog)
-    assert rules.version_by_metric_date
-    assert rules.version_by_metric_date["M02"]["2026-02-01"] == "2.0.0"
-    assert rules.version_by_metric_date["M01"]["1970-01-01"] == "1.0.0"
-
-
-def test_the_version_expression_is_a_case_over_the_change_points(catalog) -> None:
-    from aiyykf.data.transform import _version_expression, caliber_rules_from_catalog
-
-    rules = caliber_rules_from_catalog(catalog)
-    expr = _version_expression("M02", rules, rules.version, date_column="f.attributed_date")
-    assert expr.startswith("CASE ")
-    assert expr.endswith(" END")
-    assert "2026-02-01" in expr
-    assert "1.0.0" in expr
-    assert "2.0.0" in expr
+def test_the_catalog_versions_are_the_change_history(catalog) -> None:
+    """目录 versions 即变更历史 —— 变更点、理由、审批人都在链上。"""
+    m02 = catalog.get("M02")
+    chain = {v.semver: v for v in m02.versions}
+    # 变更点落在 valid_from/valid_to 边界上（不再是库里的一行）
+    assert chain["1.0.0"].valid_from == date(1970, 1, 1)
+    assert chain["1.0.0"].valid_to == date(2026, 1, 31)
+    assert chain["2.0.0"].valid_from == date(2026, 2, 1)
+    assert chain["2.0.0"].valid_to is None
+    # 历史版本是 superseded、当前版 active —— 链本身就是变更记录
+    assert chain["1.0.0"].status == "superseded"
+    assert chain["2.0.0"].status == "active"
+    assert m02.current_semver == "2.0.0"
 
 
-def test_a_metric_without_a_version_chain_gets_the_pipeline_version(catalog) -> None:
-    from aiyykf.data.transform import _version_expression, caliber_rules_from_catalog
+def test_the_version_chain_does_not_land_in_the_database(catalog) -> None:
+    """版本链不落行：caliber_* 三张口径表已从 schema 删除。"""
+    from aiyykf.data.dm_views import table_schema_sql
 
-    rules = caliber_rules_from_catalog(catalog)
-    expr = _version_expression("M01", rules, rules.version)
-    assert expr == "'1.0.0'"
+    conn = sqlite3.connect(":memory:")
+    try:
+        conn.executescript(table_schema_sql())
+        tables = {
+            r[0]
+            for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+    finally:
+        conn.close()
+    assert "caliber_change_points" not in tables
+    assert "caliber_excludes" not in tables
+    assert "caliber_settings" not in tables
+    # 出数版本恒为 current_semver（不再按归属日期查行）
+    assert catalog.get("M02").current_semver == "2.0.0"
 
 
-def test_the_sql_literal_rejects_quotes_and_semicolons() -> None:
-    """口径版本字面量来自目录，但仍然拒绝引号和分号 —— 防御性检查。"""
-    from aiyykf.data.transform import _sql_literal
+def test_a_metric_without_a_version_chain_falls_back_to_1_0_0() -> None:
+    """没有版本链的指标：current_semver 兜底 1.0.0，不猜、不空。"""
+    from aiyykf.analysis.catalog import MetricDef
 
-    assert _sql_literal("1.0.0") == "'1.0.0'"
-    with pytest.raises(ValueError):
-        _sql_literal("1.0.0'; DROP TABLE ads_cash_metric; --")
-    with pytest.raises(ValueError):
-        _sql_literal("a'b")
+    bare = MetricDef(
+        metric_id="MX", name="x", grain="transaction", time_axis="payment",
+        unit="cent", formula="x", dimensions=(),
+    )
+    assert bare.versions == ()
+    assert bare.current_semver == "1.0.0"
 
 
-def test_the_ads_layer_physically_carries_two_caliber_versions() -> None:
-    """口径变更的物理痕迹落在数据里 —— 不是文档里写"口径变过"。
+def test_version_strings_stay_bound_parameters_not_sql() -> None:
+    """口径版本串只随参数绑定（:cv）传递 —— 引号/分号只是普通数据，不可能注入。"""
+    from aiyykf.analysis.query_plan import ControlledPlan, ViewQuery, compile_plan
 
-    这是 T32 最有说服力的证据：数仓的每一行自己记着自己是用哪一版算出来的。
+    weird = "1.0.0'; DROP TABLE dm_cash; --"
+    plan = ControlledPlan(
+        model_hash="h",
+        view_queries=(
+            ViewQuery(
+                view="dm_cash",
+                metric_id="M01",
+                source_column="amount_cent",
+                dimensions=(("date", "business_date"),),
+                filters=(),
+                period=("2026-02-01", "2026-03-01"),
+                agg_sql="COALESCE(SUM(amount_cent), 0)",
+                caliber_version=weird,
+                excludes_where="",
+            ),
+        ),
+        align_dimensions=("date",),
+        derived_steps=(),
+        permissions=("CN-ALL",),
+        period={"start": "2026-02-01", "end": "2026-03-01"},
+        version_fingerprint="f",
+    )
+    (compiled,) = compile_plan(plan)
+    assert ":cv AS caliber_version" in compiled.sql
+    assert compiled.params["cv"] == weird
+    assert weird not in compiled.sql
+
+
+def test_the_two_era_history_lives_in_the_catalog_versions(catalog) -> None:
+    """两时代版本并存的证据在目录 versions 链上，不在数据行上。
+
+    行级 DM 视图不再携带 caliber_version 列 —— 版本只随结果标注。
     """
-    import sqlite3
-    import tempfile
-    from pathlib import Path as _Path
+    from aiyykf.data.dm_views import _VIEW_COLUMNS
 
-    from aiyykf.data.generator import GeneratorConfig, generate
-
-    tmp = _Path(tempfile.mkdtemp())
-    manifest = generate(
-        GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
-        tmp,
-    )
-    conn = sqlite3.connect(manifest.database_path)
-    try:
-        rows = conn.execute(
-            "SELECT metric_id, caliber_version, COUNT(*), "
-            "MIN(business_date), MAX(business_date) "
-            "FROM ads_cash_metric GROUP BY 1, 2 ORDER BY 1, 2"
-        ).fetchall()
-    finally:
-        conn.close()
-
-    by_metric: dict[str, set[str]] = {}
-    for metric_id, version, _count, _min_d, _max_d in rows:
-        by_metric.setdefault(metric_id, set()).add(version)
-    # M01/M04 没有口径变更 —— 只有一版。
-    assert by_metric["M01"] == {"1.0.0"}
-    assert by_metric["M04"] == {"1.0.0"}
-    # M02 在 2026-02-01 变了口径 —— ADS 里真的同时存在两版。
-    assert by_metric["M02"] == {"1.0.0", "2.0.0"}
+    m02 = catalog.get("M02")
+    assert [v.semver for v in m02.versions] == ["1.0.0", "2.0.0"]
+    assert m02.current_semver == "2.0.0"
+    for view, columns in _VIEW_COLUMNS.items():
+        assert "caliber_version" not in columns, view
 
 
-def test_the_ads_version_boundary_has_no_overlap() -> None:
-    """旧版覆盖变更点之前，新版覆盖变更点之后 —— 没有交叉，没有空洞。"""
-    import sqlite3
-    import tempfile
-    from pathlib import Path as _Path
-
-    from aiyykf.data.generator import GeneratorConfig, generate
-
-    tmp = _Path(tempfile.mkdtemp())
-    manifest = generate(
-        GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
-        tmp,
-    )
-    conn = sqlite3.connect(manifest.database_path)
-    try:
-        rows = conn.execute(
-            "SELECT caliber_version, MIN(business_date), MAX(business_date) "
-            "FROM ads_cash_metric WHERE metric_id = 'M02' GROUP BY 1"
-        ).fetchall()
-    finally:
-        conn.close()
-    by_version = {r[0]: (r[1], r[2]) for r in rows}
-    assert by_version["1.0.0"][1] < "2026-02-01"
-    assert by_version["2.0.0"][0] >= "2026-02-01"
+def test_the_version_boundary_in_the_catalog_has_no_overlap(catalog) -> None:
+    """旧版覆盖变更点之前、新版覆盖变更点之后 —— 边界相接，无交叉、无空洞。"""
+    m02 = catalog.get("M02")
+    v1, v2 = m02.versions
+    assert v1.valid_to == date(2026, 1, 31)
+    assert v2.valid_from == date(2026, 2, 1)
+    assert v1.valid_to < v2.valid_from
+    assert v1.contains(date(2026, 1, 31)) and not v1.contains(date(2026, 2, 1))
+    assert v2.contains(date(2026, 2, 1))
 
 
 def test_the_mcp_exposes_the_caliber_version_chain(tmp_path: Path) -> None:

@@ -3,6 +3,7 @@
 支持短语（确定性；today 由调用方注入，便于测试）：
   * 相对：本月 / 上月 / 今年 / 去年 / 本季度 / 上季度 / 最近N个月（N 中文或阿拉伯数字）
   * 绝对：2026-02、2026年2月、2026 年 2 月、2026年1月至2月（至/到/-/~）、2026 Q1（Q1..Q4）
+  * 裸月份（补全为 today.year）：2月、2月份、12月；裸月区间：1月至2月
 返回 {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"}（左闭右开）或 None（解析不出）。
 失败不抛异常、不猜：调用方拿 None 走澄清。
 """
@@ -23,6 +24,12 @@ _MONTH_PLAIN_RE = re.compile(r"(?<!\d)(\d{4})-(\d{2})(?!\d)")
 _MONTH_RANGE_RE = re.compile(
     r"(\d{4})\s*年\s*(\d{1,2})\s*月\s*[至到~\-]\s*(\d{1,2})\s*月"
 )
+# 裸月份/裸月区间（不带年份）→ 补全为 today.year（如「2月」「1月至2月」）；
+# 带年份的形式由上面的正则先命中，这里只兜自然语言简写。
+_MONTH_BARE_RANGE_RE = re.compile(
+    r"(?<!\d)(\d{1,2})\s*月(?:份)?\s*[至到~\-]\s*(\d{1,2})\s*月"
+)
+_MONTH_BARE_RE = re.compile(r"(?<![\d\-])(\d{1,2})\s*月(?:份)?(?!\d)")
 _QUARTER_RE = re.compile(r"(?<!\d)(\d{4})\s*[Qq]\s*([1-4])(?!\d)")
 _RECENT_N_RE = re.compile(r"最近\s*(\d{1,2}|[一二两三四五六七八九十])\s*个?月")
 
@@ -73,6 +80,23 @@ def parse_period(text: str, today: date) -> dict[str, str] | None:
         year, month = int(m.group(1)), int(m.group(2))
         if 1 <= month <= 12:
             start = date(year, month, 1)
+            return _pack(start, _add_months(start, 1))
+        return None
+
+    # —— 裸月份/裸月区间（不带年份 → 当年）——
+    m = _MONTH_BARE_RANGE_RE.search(t)
+    if m:
+        m1, m2 = int(m.group(1)), int(m.group(2))
+        if 1 <= m1 <= 12 and 1 <= m2 <= 12 and m1 <= m2:
+            return _pack(
+                date(today.year, m1, 1), _add_months(date(today.year, m2, 1), 1)
+            )
+        return None
+    m = _MONTH_BARE_RE.search(t)
+    if m:
+        month = int(m.group(1))
+        if 1 <= month <= 12:
+            start = date(today.year, month, 1)
             return _pack(start, _add_months(start, 1))
         return None
 

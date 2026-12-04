@@ -78,7 +78,48 @@ _GENERIC_ACTION_GRAMS = frozenset(
     }
 )
 
+# Questions that explicitly name a business topic must not pull unrelated
+# policies just because a generic word such as “材料” appears in every process.
+# Values are corpus categories rather than document ids so this remains valid
+# when an organisation replaces a policy document.
+_QUESTION_CATEGORY_TERMS: dict[str, tuple[str, ...]] = {
+    "leave": (
+        "请假", "休假", "病假", "事假", "年假", "婚假", "丧假", "产假",
+        "陪产假", "调休",
+    ),
+    "expense": (
+        "报销", "差旅", "费用", "发票", "住宿费", "交通费", "报账",
+    ),
+    "attendance": (
+        "考勤", "打卡", "补卡", "漏卡", "排班", "迟到", "早退", "加班",
+    ),
+    "procurement": (
+        "采购", "供应商", "到货", "收货", "退供",
+    ),
+    "warehouse": (
+        "仓储", "库存", "盘点", "调拨",
+    ),
+    "sales": (
+        "销售", "促销", "履约", "发货", "取消",
+    ),
+    "aftersales": (
+        "售后", "退换", "换货", "退货", "退回", "退款",
+    ),
+    "data": (
+        "指标", "口径", "数据使用", "数据更正", "取数权限", "数据保密",
+    ),
+    "company": (
+        "员工手册", "组织职责", "行为准则", "职责分工",
+    ),
+}
+
 _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
+_VERSION_HISTORY_TERMS = frozenset(
+    {"版本", "旧版", "新版", "历史", "变更", "修订记录"}
+)
+_VERSION_HISTORY_HEADINGS = frozenset(
+    {"版本差异", "历史版本", "版本变更", "变更记录", "版本记录", "修订记录"}
+)
 # Calibrated 2026-10-23 against the reviewed corpus. Pass rule (any of):
 #   1. best-hit bigram coverage ≥ 0.3   (in-scope 0.43–1.00 / out 0.00–0.14)
 #   2. ≥2 distinct matched bigrams      (small corpora phrase differently)
@@ -200,6 +241,35 @@ def _gate_bigrams(question: str) -> set[str]:
         for i in range(len(run) - 1):
             out.add(run[i : i + 2])
     return out
+
+
+def _question_categories(question: str) -> set[str]:
+    """Return explicit business categories named by the question.
+
+    A generic process word is insufficient to select a category. For example,
+    “材料” occurs in leave, procurement, and expense processes, while “病假”
+    unambiguously identifies the leave policy family.
+    """
+    return {
+        category
+        for category, terms in _QUESTION_CATEGORY_TERMS.items()
+        if any(term in question for term in terms)
+    }
+
+
+def _asks_for_version_history(question: str) -> bool:
+    """Whether the user explicitly wants version history or differences."""
+    return any(term in question for term in _VERSION_HISTORY_TERMS)
+
+
+def _is_version_history_chunk(hit: Any) -> bool:
+    """Version-difference tables support audit questions, not current-rule asks."""
+    headings = getattr(hit, "heading_path", ()) or ()
+    return any(
+        marker in heading
+        for heading in headings
+        for marker in _VERSION_HISTORY_HEADINGS
+    )
 
 
 #: P5-E（2026-11-10）：问句「点名制度」检测 —— 书名号/ZSK 编号/标题关键词。
@@ -471,10 +541,10 @@ def _why_not_applicable(er: Any, as_of: date) -> str:
 
 
 def _conflict_categories(docs: list[DocumentMeta]) -> set[str]:
-    seen: dict[str, int] = {}
+    seen: dict[str, set[str]] = {}
     for d in docs:
-        seen[d.category] = seen.get(d.category, 0) + 1
-    return {c for c, n in seen.items() if n > 1}
+        seen.setdefault(d.category, set()).add(version_identity(d))
+    return {category for category, versions in seen.items() if len(versions) > 1}
 
 
 def answer_policy_question(
@@ -676,6 +746,46 @@ def answer_policy_question(
         for h in hits
         if h.doc_id in by_doc and version_identity(by_doc[h.doc_id]) in visible_ids
     ]
+    # Explicit business categories narrow the evidence window before the
+    # per-document packing step. A question can name several categories; then
+    # evidence from each named category remains eligible. Named-document
+    # questions bypass this filter because the user has already chosen the
+    # authoritative policy explicitly.
+    explicit_categories = _question_categories(q)
+    top_category = by_doc[hits[0].doc_id].category if hits else ""
+    if explicit_categories and not named and top_category in explicit_categories:
+        category_hits = [
+            h
+            for h in hits
+            if by_doc[h.doc_id].category in explicit_categories
+        ]
+        if category_hits:
+            dropped = len(hits) - len(category_hits)
+            if dropped:
+                limitations.append(
+                    {
+                        "reason": "topic_category",
+                        "dropped_blocks": dropped,
+                        "kept_categories": sorted(explicit_categories),
+                    }
+                )
+            hits = category_hits
+    # Version-difference appendices are often retrieved by lexical overlap but
+    # should not displace the operative rule for a normal "what do I do now"
+    # question. Keep them when the user explicitly asks about versions/history.
+    if hits and not _asks_for_version_history(q):
+        without_version_history = [
+            h for h in hits if not _is_version_history_chunk(h)
+        ]
+        dropped = len(hits) - len(without_version_history)
+        if dropped:
+            limitations.append(
+                {
+                    "reason": "version_history_context",
+                    "dropped_blocks": dropped,
+                }
+            )
+            hits = without_version_history
     # P9-A：打包窗口由生效上下文策略驱动（per_doc_cap/token_budget/dedupe）。
     # 默认策略 = 现行行为（每文档 2 块、不去重、预算不截断）—— 无发布零变化。
     #

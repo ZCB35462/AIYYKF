@@ -1,15 +1,14 @@
-"""DM（Data Mart）消费视图层 —— ChatBI 的唯一数据消费入口（D0 Task 2）。
+"""DM（Data Mart）行级消费视图 —— ChatBI 的唯一数据消费入口。
 
 视图 DDL 的唯一真源是 schema.sql 的 DM 段（``-- DM-VIEWS-BEGIN``/``-- DM-VIEWS-END``）；
 本模块负责在**受控候选库**上应用它并做契约校验：
 
-* 新库：生成器完整加工成功后调用 :func:`create_dm_views` 并 :func:`validate_dm_views`；
+* 新库：生成器造数成功后调用 :func:`create_dm_views` 并 :func:`validate_dm_views`；
 * 旧库：只复制到隔离候选文件后创建视图并验证，活动库绝不修改。
 
-两张现金视图从 ``ads_cash_metric`` 拆分投影（M01/M04 支付侧、M02 退款侧），
-M03（净收款 = M01 − M02）由程序派生，DM 不伪造第三份事实。
-库存 flow 投影 ``ads_inventory_metric``；库存快照事件与现金单据从 DWD
-只读投影必要列（同归属日期 + 授权范围列），ChatBI SQL 不再出现 DWD 表名。
+计划 25 R1：dm_cash / dm_inventory 是明细宽表的**行级拷贝**（裁列 + 计算列），
+**不聚合** —— 指标聚合由受控编译器按指标目录口径定义查询时生成（GROUP BY）。
+口径版本只按当前版出数；聚合口径的可执行形态在指标目录，不在库里。
 """
 
 from __future__ import annotations
@@ -19,52 +18,20 @@ import re
 import sqlite3
 from pathlib import Path
 
-DM_CASH_VIEWS = ("dm_payment_daily", "dm_refund_daily")
-DM_INVENTORY_VIEWS = ("dm_inventory_metric", "dm_inventory_snapshot_events")
-DM_RECORD_VIEWS = ("dm_cash_records",)
+DM_CASH_VIEWS = ("dm_cash",)
+DM_INVENTORY_VIEWS = ("dm_inventory",)
 
 _SCHEMA_PATH = Path(__file__).parent / "schema.sql"
 _DM_VIEWS_BEGIN = "-- DM-VIEWS-BEGIN"
 _DM_VIEWS_END = "-- DM-VIEWS-END"
 
-# 视图 -> 投影源表。校验时用来做同行键对账与缺源限制说明。
+# 视图 -> 行级源表。校验时用来做非空对账与缺源限制说明。
 _VIEW_SOURCES: dict[str, str] = {
-    "dm_payment_daily": "ads_cash_metric",
-    "dm_refund_daily": "ads_cash_metric",
-    "dm_inventory_metric": "ads_inventory_metric",
-    "dm_inventory_snapshot_events": "dwd_inventory_fact",
-    "dm_cash_records": "dwd_cash_fact",
-}
-
-# 现金视图各自承载的指标行 —— 支付/退款必须分别聚合，M03 不落 DM。
-_CASH_VIEW_METRICS: dict[str, tuple[str, ...]] = {
-    "dm_payment_daily": ("M01", "M04"),
-    "dm_refund_daily": ("M02",),
+    "dm_cash": "cash_events",
+    "dm_inventory": "inventory_events",
 }
 
 _CASH_COLS = (
-    "business_date",
-    "region_code",
-    "channel",
-    "branch_code",
-    "store_code",
-    "sku_code",
-    "metric_id",
-    "metric_value",
-    "event_count",
-    "caliber_version",
-)
-_INVENTORY_COLS = (
-    "business_date",
-    "region_code",
-    "sku_id",
-    "location_id",
-    "metric_id",
-    "metric_value",
-    "event_count",
-    "caliber_version",
-)
-_CASH_RECORD_COLS = (
     "event_id",
     "event_type",
     "amount_cent",
@@ -79,7 +46,7 @@ _CASH_RECORD_COLS = (
     "attributed_period",
     "attributed_date",
 )
-_SNAPSHOT_EVENT_COLS = (
+_INVENTORY_COLS = (
     "event_id",
     "event_type",
     "sku_id",
@@ -93,11 +60,8 @@ _SNAPSHOT_EVENT_COLS = (
 )
 
 _VIEW_COLUMNS: dict[str, tuple[str, ...]] = {
-    "dm_payment_daily": _CASH_COLS,
-    "dm_refund_daily": _CASH_COLS,
-    "dm_inventory_metric": _INVENTORY_COLS,
-    "dm_inventory_snapshot_events": _SNAPSHOT_EVENT_COLS,
-    "dm_cash_records": _CASH_RECORD_COLS,
+    "dm_cash": _CASH_COLS,
+    "dm_inventory": _INVENTORY_COLS,
 }
 
 
@@ -143,16 +107,17 @@ def _count(conn: sqlite3.Connection, table: str, where: str = "") -> int:
 
 
 def validate_dm_views(conn: sqlite3.Connection) -> list[str]:
-    """返回缺失/空视图/不匹配/未加工原因；空列表 = 通过。
+    """返回缺失/空视图/缺源原因；空列表 = 通过。
 
-    「未加工」与「真实零」绝不合并：源事件非空而 ADS 无行时报告未加工，
-    不可认定为 0 业务。旧库缺投影源表时给出明确限制原因，不静默通过。
+    「未产出」与「真实零」绝不合并：源事件非空而视图无行时报告未产出，
+    不可认定为 0 业务。旧库缺源表时给出明确限制原因，不静默通过。
+    视图定义被改写由 verify_published_views 的指纹机制负责，这里只查可用性。
     """
     problems: list[str] = []
     views = {
         r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='view'")
     }
-    all_views = (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS, *DM_RECORD_VIEWS)
+    all_views = (*DM_CASH_VIEWS, *DM_INVENTORY_VIEWS)
 
     for name in all_views:
         if name not in views:
@@ -161,37 +126,10 @@ def validate_dm_views(conn: sqlite3.Connection) -> list[str]:
     for view, source in _VIEW_SOURCES.items():
         if not _has_table(conn, source):
             problems.append(
-                f"缺失源表: {source}，{view} 无法安全投影（明确限制：不可下钻/不可服务）"
+                f"缺失源表: {source}，{view} 无法安全服务（明确限制：不可下钻/不可服务）"
             )
 
-    # 未加工：源事件非空而 ADS 无行 —— 不是 0 业务，是没算过。
-    if _has_table(conn, "cash_events") and _has_table(conn, "ads_cash_metric"):
-        if _count(conn, "cash_events") and not _count(conn, "ads_cash_metric"):
-            problems.append(
-                "未加工: 源现金事件非空但 ads_cash_metric 为空，不可认定为 0 业务"
-            )
-        else:
-            if _count(conn, "cash_events", "event_type='payment'") and not _count(
-                conn, "ads_cash_metric", "metric_id IN ('M01','M04')"
-            ):
-                problems.append(
-                    "未加工: 支付侧源事件非空但 ads_cash_metric 无 M01/M04 行，不可认定为 0 业务"
-                )
-            if _count(conn, "cash_events", "event_type='refund'") and not _count(
-                conn, "ads_cash_metric", "metric_id='M02'"
-            ):
-                problems.append(
-                    "未加工: 退款侧源事件非空但 ads_cash_metric 无 M02 行，不可认定为 0 业务"
-                )
-    if _has_table(conn, "inventory_events") and _has_table(
-        conn, "ads_inventory_metric"
-    ):
-        if _count(conn, "inventory_events") and not _count(conn, "ads_inventory_metric"):
-            problems.append(
-                "未加工: 源库存事件非空但 ads_inventory_metric 为空，不可认定为 0 业务"
-            )
-
-    # 空视图 / 不匹配：视图行与源表投影按同行键逐行对账。
+    # 空视图 / 列契约：源非空时视图不得为空；列投影必须符合契约。
     for view, columns in _VIEW_COLUMNS.items():
         if view not in views:
             continue
@@ -199,27 +137,16 @@ def validate_dm_views(conn: sqlite3.Connection) -> list[str]:
         if not _has_table(conn, source):
             continue
         col_sql = ", ".join(columns)
-        metric_ids = _CASH_VIEW_METRICS.get(view)
-        if metric_ids:
-            placeholders = ", ".join("?" for _ in metric_ids)
-            where = f" WHERE metric_id IN ({placeholders})"
-            params: tuple = metric_ids
-        else:
-            where, params = "", ()
         try:
             view_rows = conn.execute(f"SELECT {col_sql} FROM {view}").fetchall()
-            source_rows = conn.execute(
-                f"SELECT {col_sql} FROM {source}{where}", params
-            ).fetchall()
+            source_count = _count(conn, source)
         except sqlite3.Error as exc:  # 视图被改坏 → 报不匹配，不抛给调用方
             problems.append(f"不匹配: {view} 列投影不符合契约（{exc}）")
             continue
-        if not view_rows and source_rows:
-            problems.append(f"空视图: {view} 无行但 {source} 存在 {len(source_rows)} 行")
-        elif sorted(view_rows) != sorted(source_rows):
+        if not view_rows and source_count:
             problems.append(
-                f"不匹配: {view} 与 {source} 按同行键比较不一致"
-                "（metric_value/event_count/caliber_version/明细列）"
+                f"空视图: {view} 无行但 {source} 存在 {source_count} 行"
+                "（不可认定为 0 业务）"
             )
 
     return problems
@@ -282,6 +209,10 @@ def verify_published_views(conn: sqlite3.Connection) -> dict[str, str]:
     缺视图与「定义被改写」都不放过 —— 改写过的视图可能悄悄换掉口径、
     放宽授权范围，或把过滤条件删掉，那比没有视图更危险。
     """
+    if getattr(conn, "dialect", "sqlite") != "sqlite":
+        # 外部库没有 sqlite_master，也没有本地 schema.sql 作为 DDL 真源。
+        # 外部连接改用发布快照里的对象指纹（connectors._ExternalConnection）。
+        return {}
     published = published_view_fingerprints()
     live = live_view_fingerprints(conn)
     problems: dict[str, str] = {}
@@ -297,16 +228,16 @@ def verify_published_views(conn: sqlite3.Connection) -> dict[str, str]:
 # 指标 -> 唯一 DM 视图（与 analysis.compiler 的编译口径一致）。
 # 派生指标（M03/M06）由程序计算，不落任何视图，故不在此表内。
 _METRIC_VIEWS: dict[str, str] = {
-    "M01": "dm_payment_daily",
-    "M04": "dm_payment_daily",
-    "M02": "dm_refund_daily",
-    "M08": "dm_inventory_metric",
-    "M09": "dm_inventory_metric",
-    "M12": "dm_inventory_metric",
-    "M20": "dm_inventory_metric",
-    "M21": "dm_inventory_metric",
-    "M14": "dm_inventory_snapshot_events",
-    "M15": "dm_inventory_snapshot_events",
+    "M01": "dm_cash",
+    "M04": "dm_cash",
+    "M02": "dm_cash",
+    "M08": "dm_inventory",
+    "M09": "dm_inventory",
+    "M12": "dm_inventory",
+    "M20": "dm_inventory",
+    "M21": "dm_inventory",
+    "M14": "dm_inventory",
+    "M15": "dm_inventory",
 }
 
 

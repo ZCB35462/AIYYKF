@@ -32,7 +32,7 @@ from pathlib import Path
 
 import pytest
 
-from aiyykf.analysis.executor import query_metrics
+from aiyykf.analysis.executor import ExecutionError, query_metrics
 from aiyykf.core.contracts import RequestContext
 from aiyykf.core.identity import Identity
 from aiyykf.core.settings import Budget
@@ -40,14 +40,8 @@ from aiyykf.data.generator import GeneratorConfig, generate
 from aiyykf.data.validators import validate_dataset, validate_dataset_detailed
 
 LAYER_TABLES = (
-    "ods_cash_events",
-    "ods_inventory_events",
-    "dwd_cash_fact",
-    "dwd_inventory_fact",
-    "dws_cash_daily_dim",
-    "dws_inventory_daily_dim",
-    "ads_cash_metric",
-    "ads_inventory_metric",
+    "dm_cash",
+    "dm_inventory",
 )
 
 
@@ -62,11 +56,32 @@ def retail_db(tmp_path: Path) -> Path:
 
 
 def _wipe_layers(db_path: Path) -> None:
-    """把八张分层表全部清空 —— 模拟「schema 已升级但加工链没跑」。"""
+    """让所有 DM 视图空转（源事件在）—— 模拟「视图在、口径/发布没跑」。
+
+    计划 25 (c)：伪造空视图 = DROP VIEW + CREATE **同列** WHERE 1=0
+    （旧的 caliber_excludes 注入已废弃）。
+    """
+    bodies = {
+        "dm_cash": (
+            "SELECT event_id, event_type, amount_cent, source_ref, "
+            "substr(occurred_at, 1, 10) AS business_date, occurred_at, region_code, "
+            "channel, branch_code, store_code, sku_code, "
+            "substr(occurred_at, 1, 7) AS attributed_period, "
+            "substr(occurred_at, 1, 10) AS attributed_date "
+            "FROM cash_events WHERE 1=0"
+        ),
+        "dm_inventory": (
+            "SELECT event_id, event_type, sku_id, location_id, qty, "
+            "substr(occurred_at, 1, 10) AS business_date, occurred_at, source_ref, "
+            "region_code, substr(occurred_at, 1, 7) AS attributed_period "
+            "FROM inventory_events WHERE 1=0"
+        ),
+    }
     conn = sqlite3.connect(db_path)
     try:
-        for table in LAYER_TABLES:
-            conn.execute(f"DELETE FROM {table}")
+        for view, body in bodies.items():
+            conn.execute(f"DROP VIEW {view}")
+            conn.execute(f"CREATE VIEW {view} AS {body}")
         conn.commit()
     finally:
         conn.close()
@@ -133,7 +148,7 @@ def test_the_finding_names_the_empty_table_and_the_source(retail_db: Path) -> No
 
     assert details
     joined = " | ".join(details)
-    assert "ads_cash_metric" in joined
+    assert "dm_cash" in joined
     assert "cash_events" in joined
 
 
@@ -163,8 +178,6 @@ def test_a_dataset_with_no_events_at_all_is_not_flagged(tmp_path: Path) -> None:
     try:
         conn.execute("DELETE FROM cash_events")
         conn.execute("DELETE FROM inventory_events")
-        for table in LAYER_TABLES:
-            conn.execute(f"DELETE FROM {table}")
         conn.commit()
     finally:
         conn.close()
@@ -173,32 +186,27 @@ def test_a_dataset_with_no_events_at_all_is_not_flagged(tmp_path: Path) -> None:
     assert "QR-LAYER-012" not in report.blocking_codes()
 
 
-# --- 运行时留痕：绕开门禁也要说清楚 ---------------------------------------
+# --- 运行时留痕：绕开门禁的查询路径必须失败关闭 ---------------------------
 
 
 def test_the_query_result_admits_it_read_an_empty_layer_table(retail_db: Path) -> None:
-    """绕开门禁直接查询时，结果必须自曝「我读的是空表」。
+    """绕开门禁直接查询时，查询路径必须失败关闭 —— 绝不返回干干净净的 0。
 
     这条比门禁更重要：门禁只挡「激活」，查询路径还有别的入口。
-    没有这条，用户看到的就只是一个干干净净的 0。
+    计划 25 (c)：空视图伪造让现场 DDL 偏离发布 DDL，查询路径先被
+    DM_VIEW_DRIFT 拦住 —— 用户看到显式失败，而不是一个看起来像
+    「这期间没业务」的 0。
     """
     _wipe_layers(retail_db)
 
-    result = query_metrics(
-        _spec(),
-        _ctx(),
-        database_path=retail_db,
-        dataset_id="retail-demo-v1",
-    )
-
-    assert result.totals.get("M01") == 0
-    assert result.status == "no_data"
-
-    joined = " | ".join(result.limitations)
-    assert "未加工" in joined
-    assert "0 结果不等于业务为 0" in joined
-    # D0 Task 5：业务面限制文本不报物理表名
-    assert "ads_cash_metric" not in joined
+    with pytest.raises(ExecutionError) as exc:
+        query_metrics(
+            _spec(),
+            _ctx(),
+            database_path=retail_db,
+            dataset_id="retail-demo-v1",
+        )
+    assert exc.value.code == "DM_VIEW_DRIFT"
 
 
 def test_a_healthy_query_has_no_empty_layer_limitation(retail_db: Path) -> None:

@@ -709,12 +709,12 @@ def _authorized_record_fields(ctx: RequestContext) -> list[str]:
 
 
 def _records_table(database_path: Path) -> str:
-    """下钻明细来源：只读 dm_cash_records（D0 Task 3）。
+    """下钻明细来源：只读 dm_cash（D0 Task 3）。
 
     旧库缺 DM 时**不回落** DWD/原始事件表 —— 缺视图由 _fetch_records
     显式报 DM_UNAVAILABLE，绝不在 ChatBI 请求中回退物理表。
     """
-    return "dm_cash_records"
+    return "dm_cash"
 
 
 def _fetch_records(
@@ -723,26 +723,66 @@ def _fetch_records(
     *,
     ctx: RequestContext,
 ) -> list[dict[str, Any]]:
-    """Read the given records from dm_cash_records, projecting only authorized fields."""
+    """Read the given records from dm_cash, projecting only authorized fields."""
     if not refs:
         return []
-    import sqlite3
-
+    authorize(ctx.identity, "run_analysis")
+    from ..data.dm_views import verify_published_views
+    from .executor import _json_value, _open_readonly, _table_columns
+    from .catalog import (
+        ACTIVE_MASKED_COLUMNS,
+        ACTIVE_SCOPE_COLUMN,
+        ACTIVE_SCOPE_RULES,
+        resolve_scope_conditions,
+        scope_predicate,
+    )
+    conn = _open_readonly(database_path)
+    try:
+        columns = _table_columns(conn, "dm_cash")
+        if not columns:
+            raise ExecutionError("DM_UNAVAILABLE", "单据视图不可用")
+        if "dm_cash" in verify_published_views(conn):
+            raise ExecutionError("DM_VIEW_DRIFT", "单据视图定义已变更")
+        if hasattr(conn, "asset_fingerprint_drift") and conn.asset_fingerprint_drift({"dm_cash"}):
+            raise ExecutionError("DM_VIEW_DRIFT", "单据视图定义或字段结构已变更")
+    except BaseException:
+        conn.close()
+        raise
+    from .capabilities import check_query_capabilities
+    from .query_spec import QuerySpec
+    from .catalog import load_catalog
+    from ..core.assets import catalog_path
+    check_query_capabilities(QuerySpec(metric_ids=["M01"]), ctx, database_path, load_catalog(catalog_path()))
     from .sql_guard import guard_chatbi_compiled
 
-    fields = _authorized_record_fields(ctx)
+    fields = [field for field in _authorized_record_fields(ctx) if field in columns]
     column_list = ", ".join(fields)
     table = _records_table(database_path)
     params = {f"r{j}": ref for j, ref in enumerate(refs)}
     placeholders = ",".join(f":r{j}" for j in range(len(refs)))
     sql = f"SELECT {column_list} FROM {table} WHERE event_id IN ({placeholders})"
-    # 公共执行点过 DM 守卫：只允许 dm_cash_records，调用方不能放宽。
+    conditions, denied = resolve_scope_conditions(
+        ACTIVE_SCOPE_RULES.get(),
+        ctx.identity.data_scopes,
+        default_column=ACTIVE_SCOPE_COLUMN.get(),
+    )
+    scope_where = scope_predicate(conditions, denied, params)
+    if scope_where:
+        sql += " AND " + scope_where
+    # 公共执行点过 DM 守卫：只允许 dm_cash，调用方不能放宽。
     guard_chatbi_compiled(sql, params, (table,))
-    conn = sqlite3.connect(f"file:{database_path.as_posix()}?mode=ro", uri=True)
     try:
-        conn.row_factory = sqlite3.Row
-        rows = conn.execute(sql, params).fetchall()
-    except sqlite3.Error as exc:
+        cursor = conn.execute(sql, params)
+        cols = [item[0] for item in cursor.description or []]
+        rows = [
+            {cols[i]: _json_value(row[i]) for i in range(len(cols))}
+            for row in cursor.fetchall()
+        ]
+        for row in rows:
+            for column in ACTIVE_MASKED_COLUMNS.get().get(table, ()):
+                if column in row:
+                    row[column] = "***"
+    except Exception as exc:
         # 缺 DM 视图必须显式失败 —— 绝不静默回退物理表。
         raise ExecutionError(
             "DM_UNAVAILABLE",
@@ -751,6 +791,6 @@ def _fetch_records(
     finally:
         conn.close()
 
-    by_id = {r["event_id"]: dict(r) for r in rows}
+    by_id = {r["event_id"]: r for r in rows}
     # **按 refs 原序返回** —— 游标分页要稳定。
     return [by_id[r] for r in refs if r in by_id]

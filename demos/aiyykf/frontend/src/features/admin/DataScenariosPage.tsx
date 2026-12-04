@@ -5,7 +5,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 
 // M2 O01：质量与对账 tab 复用分析侧的可比对账展示（差异与不可比原因）
-import { ReconciliationPanel } from "../analysis/AnalysisPage";
+import { ReconciliationPanel } from "../analysis/ReconciliationPanel";
 import { ApiError, api } from "../../app/api";
 import { useAuth } from "../../app/auth";
 import { adminRequestCsrf } from "./knowledgeConfigView";
@@ -690,7 +690,7 @@ export function DataScenariosPage() {
           界面上每一条都能追到 YAML 里的规则定义（编号 / 级别 / 理由） */}
       {tab === "quality" ? (
         <>
-          {/* M2 O01：对账差异与不可比原因（参考报表期间/口径不同只给原因，不给净差） */}
+          {/* M2 O01：对账差异与不可比原因（参考报表期间/版本与运行不一致只给原因，不给净差——对照完整性护栏） */}
           <ReconciliationPanel csrf={csrf} metricIds={["M03"]} start="2026-02-01" end="2026-03-01" />
           <QualityRulesPage />
         </>

@@ -1,0 +1,59 @@
+.knowledge-workspace .analysis-layout { grid-template-columns: 245px minmax(0, 1fr); }
+.knowledge-rail-tabs { display: flex; margin: 22px 0 14px; border-bottom: 1px solid var(--border); }
+.knowledge-rail-tabs button { flex: 1; color: #53616b; background: transparent; border-radius: 0; padding: 0 4px; font-size: 12px; }
+.knowledge-rail-tabs button[aria-selected="true"] { color: #075e5f; border-bottom: 2px solid #087f80; }
+.knowledge-library { display: grid; gap: 10px; min-width: 0; }
+.knowledge-search { display: flex; align-items: center; gap: 5px; background: white; border: 1px solid var(--border); border-radius: 4px; padding: 0 8px; }
+.knowledge-search input { width: 100%; min-width: 0; border: 0; background: transparent; padding: 8px 0; font: inherit; height: 34px; box-sizing: border-box; }
+.knowledge-library select { height: 34px; padding: 5px 8px; width: 100%; min-width: 0; font-size: 12px; }
+.knowledge-library nav { display: grid; gap: 4px; }
+.knowledge-library nav button { display: flex; align-items: flex-start; gap: 8px; padding: 10px 7px; height: auto; text-align: left; color: var(--ink); background: transparent; font-size: 12px; }
+.knowledge-library nav button:hover { background: #e7efef; }
+.knowledge-library nav svg { flex-shrink: 0; margin-top: 2px; }
+.knowledge-library nav button > span { min-width: 0; overflow-wrap: anywhere; }
+.knowledge-library small { display: block; margin-top: 4px; color: #53616b; font-size: 11px; }
+.knowledge-date { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+.knowledge-date label { display: grid; gap: 5px; font-size: 12px; color: #53616b; }
+.knowledge-date input { width: 160px; height: 36px; padding: 7px 9px; box-sizing: border-box; }
+.knowledge-date button { height: 36px; padding: 0 10px; font-size: 12px; }
+.knowledge-answer { min-width: 0; }
+.knowledge-answer-meta { display: flex; gap: 8px 14px; align-items: center; flex-wrap: wrap; color: #53616b; font-size: 12px; margin-bottom: 18px; }
+.knowledge-answer-text { max-width: 78ch; line-height: 1.9; overflow-wrap: anywhere; }
+.knowledge-excerpt-label { font-size: 12px; color: #53616b; margin: 0 0 8px; }
+.knowledge-complete-answer { font-size: 13px; margin-top: 12px; }
+.knowledge-complete-answer summary { cursor: pointer; color: #075e5f; }
+.knowledge-guidance { margin: 22px 0; border-top: 1px solid var(--border); padding-top: 18px; }
+.knowledge-guidance h3, .knowledge-citations h3 { font-size: 14px; margin: 0 0 12px; }
+.knowledge-guidance ol { padding-left: 22px; }
+.knowledge-guidance li { padding: 7px 0; font-size: 14px; }
+.knowledge-guidance li > span { display: block; }
+.knowledge-inline-cite { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; height: auto; padding: 3px 0; margin-top: 4px; background: transparent; color: #075e5f; text-align: left; max-width: 100%; overflow-wrap: anywhere; }
+.knowledge-inline-cite:hover { background: transparent; text-decoration: underline; }
+.knowledge-materials { padding: 0; list-style: none; }
+.knowledge-materials li label { display: flex; align-items: flex-start; gap: 9px; }
+.knowledge-materials input { width: 16px; height: 16px; margin-top: 4px; flex-shrink: 0; accent-color: #087f80; }
+.knowledge-materials .knowledge-inline-cite { margin-left: 25px; }
+.knowledge-copy { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; font-size: 12px; }
+.knowledge-next-step { font-size: 13px; color: #755b25; padding: 12px 0; }
+.knowledge-transition { font-size: 12px; color: #53616b; margin: 18px 0; }
+.knowledge-transition summary { cursor: pointer; }
+.knowledge-citations { padding-top: 20px; margin-top: 24px; border-top: 1px solid var(--border); }
+.knowledge-citations > button { display: flex; align-items: flex-start; gap: 9px; width: 100%; height: auto; padding: 13px 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--ink); border-radius: 0; text-align: left; }
+.knowledge-citations > button:hover { background: #eef4f3; }
+.knowledge-citations > button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.knowledge-citations svg { flex-shrink: 0; margin-top: 3px; }
+.knowledge-citations b { font-size: 13px; }
+.knowledge-citations small { display: block; color: #53616b; font-size: 11px; margin-top: 4px; }
+.knowledge-citation-snippet { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 12px; color: #53616b; margin-top: 6px; font-weight: 400; }
+.knowledge-document { position: fixed; inset: 0 0 0 auto; margin: 0; width: 620px; max-width: calc(100vw - 20px); height: 100dvh; max-height: 100dvh; border: 0; border-left: 1px solid var(--border); padding: 24px; box-sizing: border-box; color: var(--ink); background: white; overflow-y: auto; }
+.knowledge-document::backdrop { background: rgb(20 38 56 / 36%); }
+.knowledge-document > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 15px; padding-bottom: 14px; }
+.knowledge-document h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; }
+.knowledge-document-meta { font-size: 12px; color: #53616b; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
+.knowledge-document-meta span { display: block; margin-top: 4px; }
+.knowledge-source-section { padding: 16px 4px; overflow-wrap: anywhere; }
+.knowledge-source-section.is-cited { background: #fff5cf; outline: 1px solid #d1ac3b; outline-offset: 3px; border-radius: 3px; }
+.knowledge-document-transition { font-size: 12px; border-top: 1px solid var(--border); padding-top: 15px; color: #53616b; }
+.knowledge-document table { min-width: 0; width: 100%; }.knowledge-document .md-table-wrap { overflow-x: auto; }
+@media (max-width: 1100px) { .knowledge-workspace .analysis-layout { grid-template-columns: 210px minmax(0, 1fr); } }
+@media (max-width: 760px) { .knowledge-workspace .analysis-layout { grid-template-columns: 1fr; }.knowledge-document { width: calc(100vw - 12px); padding: 20px 16px; }.knowledge-date { margin-bottom: 14px; }.knowledge-workspace .analysis-empty { padding-top: 20px; } }

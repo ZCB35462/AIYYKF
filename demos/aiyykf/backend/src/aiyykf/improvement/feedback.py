@@ -98,6 +98,10 @@ class FeedbackView(BaseModel):
     caliber_change_type: str | None = None
     caliber_reason: str | None = None
     caliber_state: str | None = None
+    business_state: str = 'pending'
+    assignee: str | None = None
+    handling_events: list[dict] = Field(default_factory=list)
+    submitted_at: str | None = None
 
 
 @dataclass
@@ -122,11 +126,45 @@ def _default_catalog_path() -> Path:
 class FeedbackService:
     """In-memory feedback store. Shared catalog hash is read-only to feedback."""
 
-    def __init__(self, catalog_path: Path | str | None = None) -> None:
+    def __init__(self, catalog_path: Path | str | None = None, *, db_path: Path | str | None = None) -> None:
         path = Path(catalog_path) if catalog_path else _default_catalog_path()
         self._catalog_path = path
         self._catalog_hash = _hash_catalog_file(path)
         self._items: dict[str, _FeedbackRecord] = {}
+        self._db_path = Path(db_path) if db_path is not None else None
+        if self._db_path is not None:
+            from ..core.state_db import initialize_state
+            initialize_state(self._db_path)
+
+    def _get(self, feedback_id: str) -> _FeedbackRecord | None:
+        if self._db_path is None:
+            return self._items.get(feedback_id)
+        from ..core.state_db import state_connection
+        with state_connection(self._db_path) as conn:
+            row = conn.execute("SELECT payload_json FROM feedback WHERE feedback_id=?", (feedback_id,)).fetchone()
+        return _FeedbackRecord(FeedbackView.model_validate_json(row[0])) if row else None
+
+    def _all(self) -> list[_FeedbackRecord]:
+        if self._db_path is None:
+            return list(self._items.values())
+        from ..core.state_db import state_connection
+        with state_connection(self._db_path) as conn:
+            return [_FeedbackRecord(FeedbackView.model_validate_json(r[0])) for r in conn.execute("SELECT payload_json FROM feedback ORDER BY rowid")]
+
+    def _save(self, view: FeedbackView, *, new: bool = False) -> None:
+        if self._db_path is None:
+            self._items[view.feedback_id] = _FeedbackRecord(view)
+            return
+        from ..core.state_db import state_connection
+        with state_connection(self._db_path, write=True) as conn:
+            if new:
+                conn.execute("INSERT INTO feedback(feedback_id,submitter_id,revision,status,payload_json) VALUES (?,?,?,?,?)",
+                    (view.feedback_id, view.submitter_id, view.revision, view.status.value, view.model_dump_json()))
+            else:
+                updated = conn.execute("UPDATE feedback SET revision=?,status=?,payload_json=?,updated_at=CURRENT_TIMESTAMP WHERE feedback_id=? AND revision=?",
+                    (view.revision, view.status.value, view.model_dump_json(), view.feedback_id, view.revision-1))
+                if updated.rowcount != 1:
+                    raise ValueError("feedback revision mismatch")
 
     # -- shared catalog (immutable via feedback) -----------------------------
 
@@ -158,23 +196,25 @@ class FeedbackService:
     ) -> FeedbackView:
         authorize(identity, "submit_feedback")
         feedback_id = f"fb-{uuid.uuid4().hex[:12]}"
+        from datetime import datetime, timezone
         view = FeedbackView(
             feedback_id=feedback_id,
             result_id=result_id,
             target=target,
             comment=comment,
             submitter_id=identity.user_id,
+            submitted_at=datetime.now(timezone.utc).isoformat(),
             expected=expected,
             status=FeedbackStatus.SUBMITTED,
             visible_scope=[identity.user_id],
         )
-        self._items[feedback_id] = _FeedbackRecord(view=view)
+        self._save(view, new=True)
         return view
 
     # -- read scope (not auto-granted) ---------------------------------------
 
     def get_feedback(self, identity: Identity, feedback_id: str) -> FeedbackView:
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         if not self._can_read(identity, record.view):
@@ -185,7 +225,7 @@ class FeedbackService:
         """Only the submitter's own feedback. No implicit cross-user read."""
         return [
             r.view
-            for r in self._items.values()
+            for r in self._all()
             if r.view.submitter_id == identity.user_id
         ]
 
@@ -196,7 +236,24 @@ class FeedbackService:
         see each other's items through this path.
         """
         authorize(identity, "review_feedback")
-        return [r.view for r in reversed(list(self._items.values()))]
+        return [r.view for r in reversed(self._all())]
+
+    def handle(self, identity, feedback_id, *, state, note, expected_revision):
+        from datetime import datetime, timezone
+        if not identity.capabilities.intersection({'review_feedback', 'review_document_feedback'}):
+            raise AccessDenied()
+        record = self._get(feedback_id)
+        if record is None:
+            raise KeyError(feedback_id)
+        if state not in {'pending', 'in_progress', 'resolved', 'closed'} or record.view.revision != expected_revision:
+            raise ValueError('状态无效或记录已变化，请刷新后重试')
+        if state in {'resolved', 'closed'} and not note.strip():
+            raise ValueError('请填写处理说明')
+        event = {'actor': identity.user_id, 'state': state, 'note': note.strip(), 'at': datetime.now(timezone.utc).isoformat()}
+        updated = record.view.model_copy(update={'business_state': state, 'assignee': identity.user_id,
+            'handling_events': [*record.view.handling_events, event], 'revision': expected_revision + 1})
+        self._save(updated)
+        return updated
 
     def _can_read(self, identity: Identity, view: FeedbackView) -> bool:
         if identity.user_id == view.submitter_id:
@@ -215,7 +272,7 @@ class FeedbackService:
         evidence_refs: list[str],
     ) -> FeedbackView:
         authorize(identity, "review_feedback")
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         updated = record.view.model_copy(
@@ -227,7 +284,7 @@ class FeedbackService:
             }
         )
         # reviewing does NOT widen visible_scope / auto-grant read to others
-        record.view = updated
+        self._save(updated)
         return updated
 
     # -- 候选口径变更（T34）--------------------------------------------------
@@ -271,7 +328,7 @@ class FeedbackService:
         )
 
         authorize(identity, "review_feedback")
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         if record.view.root_cause is None:
@@ -312,7 +369,7 @@ class FeedbackService:
                 "revision": record.view.revision + 1,
             }
         )
-        record.view = updated
+        self._save(updated)
         return updated
 
     # -- accepted fix (evidence quartet) --------------------------------------
@@ -326,7 +383,7 @@ class FeedbackService:
         adjacent_counterexample: str = "",
         baseline: str = "",
     ) -> FeedbackView:
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         if not (original_example and rewrite and adjacent_counterexample and baseline):
@@ -343,7 +400,7 @@ class FeedbackService:
         updated = record.view.model_copy(
             update={"accepted_fix": fix, "revision": record.view.revision + 1}
         )
-        record.view = updated
+        self._save(updated)
         return updated
 
     # -- link shared fix (candidate + validations, no publish) ----------------
@@ -355,7 +412,7 @@ class FeedbackService:
         candidate_hash: str,
         validation_ids: list[str],
     ) -> FeedbackView:
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         updated = record.view.model_copy(
@@ -367,7 +424,7 @@ class FeedbackService:
                 "revision": record.view.revision + 1,
             }
         )
-        record.view = updated
+        self._save(updated)
         return updated
 
     def link_code_fix(
@@ -378,7 +435,7 @@ class FeedbackService:
         validation_ids: list[str],
     ) -> FeedbackView:
         """Code defect: associate a normal dev fix version only. No code exec."""
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         updated = record.view.model_copy(
@@ -390,7 +447,7 @@ class FeedbackService:
                 "revision": record.view.revision + 1,
             }
         )
-        record.view = updated
+        self._save(updated)
         return updated
 
     # -- four-path routing ----------------------------------------------------
@@ -400,13 +457,13 @@ class FeedbackService:
         allowed = {"turn_requery", "personal_pref", "shared_asset", "code_fix"}
         if route not in allowed:
             raise ValueError(f"unknown route: {route}")
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         updated = record.view.model_copy(
             update={"route": route, "revision": record.view.revision + 1}
         )
-        record.view = updated
+        self._save(updated)
         return updated
 
     # -- status transitions ---------------------------------------------------
@@ -415,7 +472,7 @@ class FeedbackService:
         self, identity: Identity, feedback_id: str
     ) -> FeedbackView:
         """Re-query with corrected conditions succeeded — this turn only."""
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         if identity.user_id != record.view.submitter_id and not identity.has_capability(
@@ -428,12 +485,12 @@ class FeedbackService:
                 "revision": record.view.revision + 1,
             }
         )
-        record.view = updated
+        self._save(updated)
         return updated
 
     def mark_published(self, feedback_id: str, *, release_id: str) -> FeedbackView:
         """Published only after candidate validation + T13 activate."""
-        record = self._items.get(feedback_id)
+        record = self._get(feedback_id)
         if record is None:
             raise KeyError(feedback_id)
         if not record.view.candidate_hash:
@@ -445,7 +502,7 @@ class FeedbackService:
                 "revision": record.view.revision + 1,
             }
         )
-        record.view = updated
+        self._save(updated)
         return updated
 
 
