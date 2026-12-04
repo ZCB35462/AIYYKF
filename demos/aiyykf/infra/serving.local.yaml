@@ -16,7 +16,7 @@ services:
       timeout: 3s
       retries: 20
   backend:
-    image: sha256:99cf22b56101fda3f1d42e64605edd70f5d649e6df7b1747a901b22b4d64e3e6
+    image: sha256:72271f444f9a9269f0e6699aac10ac7dee0dc41b10b226af2f1f265815d65471
     container_name: aiyykf-serving-20261130-backend
     ports:
     - 127.0.0.1:8765:8765
@@ -35,7 +35,7 @@ services:
       qdrant:
         condition: service_healthy
   frontend:
-    image: sha256:7dd1f3c02b7723aabf922f8ec6dd9eed1297a5f22f27b51a8a1c1550c129083a
+    image: sha256:486fe115d79d70025cf008eec452c3ff183d232170f6801a01282596b4c89021
     container_name: aiyykf-serving-20261130-frontend
     ports:
     - 127.0.0.1:5173:80
