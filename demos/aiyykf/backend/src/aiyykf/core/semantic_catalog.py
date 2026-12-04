@@ -491,7 +491,7 @@ class SemanticCatalogStore:
         *,
         database_path: Path | str,
         dataset_id: str,
-    ) -> None:
+    ) -> bool:
         db = Path(database_path)
         if not db.is_file():
             raise SemanticCatalogError("DATABASE_UNAVAILABLE", "内置数据文件不存在")
@@ -519,8 +519,7 @@ class SemanticCatalogStore:
             existing = conn.execute(
                 "SELECT 1 FROM semantic_models WHERE model_id=?", (BUILTIN_MODEL_ID,)
             ).fetchone()
-        if existing is None:
-            self._seed_semantic_model()
+        self._seed_semantic_model()
 
     def test_connection(
         self,
@@ -1353,6 +1352,9 @@ class SemanticCatalogStore:
         source_view = str((model_data.get("view_refs") or [""])[0])
         source_asset_id = f"{BUILTIN_CONNECTION_ID}:{source_view}"
         with state_connection(self.db_path, write=True) as conn:
+            model_existed = conn.execute(
+                "SELECT 1 FROM semantic_models WHERE model_id=?", (model_id,)
+            ).fetchone() is not None
             conn.execute(
                 """
                 INSERT OR IGNORE INTO semantic_models(
@@ -1371,9 +1373,10 @@ class SemanticCatalogStore:
                     now,
                 ),
             )
+            inserted = False
             for name, raw in (model_data.get("dimensions") or {}).items():
                 raw = dict(raw or {})
-                self._insert_field(
+                inserted = self._insert_field(
                     conn,
                     model_id=model_id,
                     field_key=str(name),
@@ -1383,7 +1386,7 @@ class SemanticCatalogStore:
                     source_column=str(raw.get("column") or ""),
                     definition=raw,
                     now=now,
-                )
+                ) or inserted
             terms = dict(model_data.get("terms") or {})
             aliases: dict[str, list[str]] = {}
             for term, metric_id in terms.items():
@@ -1395,7 +1398,7 @@ class SemanticCatalogStore:
                 if metric is None:
                     continue
                 aliases.setdefault(metric_id, []).extend(metric.aliases)
-                self._insert_field(
+                inserted = self._insert_field(
                     conn,
                     model_id=model_id,
                     field_key=metric_id,
@@ -1405,6 +1408,11 @@ class SemanticCatalogStore:
                     source_column=str(raw.get("source_column") or "") or None,
                     definition={**raw, "aliases": sorted(set(aliases.get(metric_id, ())))},
                     now=now,
+                ) or inserted
+            if inserted and model_existed:
+                conn.execute(
+                    "UPDATE semantic_models SET revision=revision+1,status='draft',updated_at=? WHERE model_id=?",
+                    (now, model_id),
                 )
 
     @staticmethod
@@ -1420,7 +1428,7 @@ class SemanticCatalogStore:
         definition: dict[str, Any],
         now: str,
     ) -> None:
-        conn.execute(
+        cursor = conn.execute(
             """
             INSERT OR IGNORE INTO semantic_fields(
                 field_id,model_id,field_key,kind,display_name,description,
@@ -1439,6 +1447,7 @@ class SemanticCatalogStore:
                 now,
             ),
         )
+        return cursor.rowcount > 0
 
     def view(self, *, database_path: Path | str, dataset_id: str) -> dict[str, Any]:
         self.seed_builtin(database_path=database_path, dataset_id=dataset_id)

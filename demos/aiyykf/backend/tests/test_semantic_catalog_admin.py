@@ -714,6 +714,39 @@ def test_publish_installs_the_selected_semantic_model(tmp_path: Path) -> None:
     assert "channel" not in restored.dimensions
 
 
+def test_seed_syncs_missing_default_fields_once(tmp_path: Path) -> None:
+    client, _csrf = _app(tmp_path)
+    store = client.app.state.semantic_catalog_store
+    view(client)
+    with sqlite3.connect(store.db_path) as conn:
+        before = conn.execute(
+            "SELECT revision FROM semantic_models ORDER BY created_at LIMIT 1"
+        ).fetchone()[0]
+        conn.execute("DELETE FROM semantic_fields WHERE field_key='M06'")
+        conn.commit()
+    store.seed_builtin(
+        database_path=client.app.state.business_db_path,
+        dataset_id=client.app.state.dataset_id,
+    )
+    with sqlite3.connect(store.db_path) as conn:
+        after = conn.execute(
+            "SELECT revision FROM semantic_models ORDER BY created_at LIMIT 1"
+        ).fetchone()[0]
+        has_m06 = conn.execute(
+            "SELECT 1 FROM semantic_fields WHERE field_key='M06'"
+        ).fetchone() is not None
+    assert has_m06
+    assert after == before + 1
+    store.seed_builtin(
+        database_path=client.app.state.business_db_path,
+        dataset_id=client.app.state.dataset_id,
+    )
+    with sqlite3.connect(store.db_path) as conn:
+        assert conn.execute(
+            "SELECT revision FROM semantic_models ORDER BY created_at LIMIT 1"
+        ).fetchone()[0] == after
+
+
 def test_semantic_catalog_requires_configuration_permission(tmp_path: Path) -> None:
     business_db = build_fixture("retail-demo-v1", tmp_path).database_path
     store = AccountStore(db_path=tmp_path / "var" / "app_state.sqlite")
