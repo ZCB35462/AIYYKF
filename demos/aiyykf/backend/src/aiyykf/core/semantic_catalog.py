@@ -99,10 +99,17 @@ class SemanticCatalogStore:
             raise SemanticCatalogError("INVALID_DEFINITION", "业务标识无效")
         if kind == "metric" and not re.fullmatch(r"M\d{2}", key):
             raise SemanticCatalogError("INVALID_DEFINITION", "指标编号须为 M 加两位数字")
-        if definition.get("operator") == "derived_subtract":
-            if key != "M03" or definition.get("bases") != ["M01", "M02"]:
-                raise SemanticCatalogError("INVALID_DEFINITION", "本批仅支持已有净收款派生公式")
-            return
+        operator = definition.get("operator")
+        if operator in {"derived_subtract", "derived_divide"}:
+            bases = list(definition.get("bases") or [])
+            if operator == "derived_subtract" and key == "M03" and bases == ["M01", "M02"]:
+                return
+            if operator == "derived_divide" and key == "M06" and bases == ["M01", "M04"]:
+                return
+            raise SemanticCatalogError(
+                "INVALID_DEFINITION",
+                "派生指标只支持 M03=M01-M02 与 M06=M01/M04",
+            )
         source = definition.get("source_view", "dm_cash")
         column = definition.get("source_column") or definition.get("column")
         if source not in _VIEW_COLUMNS or column not in _VIEW_COLUMNS[source]:
@@ -1640,7 +1647,7 @@ class SemanticCatalogStore:
             if not values["display_name"]:
                 raise SemanticCatalogError("INVALID_FIELD_UPDATE", "显示名称不能为空")
             definition = {**json.loads(row["definition_json"]), **payload.get("definition", {})}
-            if payload.get("definition") and row["kind"] == "metric" and definition.get("operator") != "derived_subtract":
+            if payload.get("definition") and row["kind"] == "metric" and definition.get("operator") not in {"derived_subtract", "derived_divide"}:
                 definition["custom"] = True
             if row["kind"] == "dimension" and payload.get("definition"):
                 definition["column"] = definition.get("source_column") or definition.get("column")
@@ -2032,7 +2039,7 @@ class SemanticCatalogStore:
             raw = copy.deepcopy(catalog_data["metrics"].get(key, {}))
             raw.update(name=row["display_name"], aliases=definition.get("aliases", []),
                        business_definition=row["description"], dimensions=[d for d in definition.get("supported_dimensions", []) if d in dimensions])
-            if definition.get("operator") != "derived_subtract":
+            if definition.get("operator") not in {"derived_subtract", "derived_divide"}:
                 old = raw.get("computation") or {}
                 operator = definition["operator"]
                 raw["computation"] = {"kind": "count_distinct" if operator == "distinct_by_key" else operator,
@@ -2497,7 +2504,7 @@ class SemanticCatalogStore:
                 if source and (source not in _VIEW_COLUMNS or column not in _VIEW_COLUMNS[source]):
                     raise SemanticRegistryError("SOURCE_COLUMN_MISSING", "来源字段不可用")
                 bases = tuple(raw.get("bases") or ())
-                if raw["operator"] == "derived_subtract" and any(b not in catalog.metrics for b in bases):
+                if raw["operator"] in {"derived_subtract", "derived_divide"} and any(b not in catalog.metrics for b in bases):
                     raise SemanticRegistryError("BASE_MISSING", "派生指标依赖的基础指标已停用")
                 version = metric.versions[-1]
                 bindings[key] = MetricBinding(metric_id=key, operator=raw["operator"], source_view=source,

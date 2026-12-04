@@ -12,7 +12,7 @@
 * 只接受语义注册里**已发布且授权**的指标/字段/算子/维度
   （semantic_registry.lookup）；未注册/无权/未发布 → 明确拒绝，
   且拒绝消息不披露视图/来源存在性；
-* 算子白名单：sum / derived_subtract（去重、比率、库存时点余额
+* 算子白名单：sum / count / distinct_by_key / derived_subtract / derived_divide（库存时点余额等
   一律拒绝 —— 不支持的组合不猜）；
 * 编译产物逐条过 D0 DM AST 白名单（guard_chatbi_compiled），
   只落在 dm_cash / dm_refund_daily；
@@ -78,7 +78,7 @@ class ViewQuery:
 
 @dataclass(frozen=True)
 class DerivedStep:
-    """派生步骤：只允许已实现的安全算子（derived_subtract）。"""
+    """派生步骤：只允许 M03 减法与 M06 除法两个固定安全公式。"""
 
     metric_id: str
     operator: str
@@ -247,19 +247,23 @@ def build_plan(
         binding = model.lookup(mid, ctx, release)
         if binding is None:
             raise PlanError(*_refusal_for(mid, catalog))
-        if binding.operator == "derived_subtract":
+        if binding.operator in {"derived_subtract", "derived_divide"}:
             bases = tuple(str(b) for b in binding.bases)
             if len(bases) != 2:
                 raise PlanError(
                     "UNSUPPORTED_COMBINATION",
-                    f"{mid} 的派生基础不合法（derived_subtract 只支持两基础相减）",
+                    f"{mid} 的派生基础不合法（只支持两个基础）",
                 )
-            derived_steps.append(DerivedStep(metric_id=mid, operator="derived_subtract", bases=bases))
+            if binding.operator == "derived_subtract" and (mid != "M03" or bases != ("M01", "M02")):
+                raise PlanError("UNSUPPORTED_COMBINATION", "derived_subtract 只允许 M03 = M01 - M02")
+            if binding.operator == "derived_divide" and (mid != "M06" or bases != ("M01", "M04")):
+                raise PlanError("UNSUPPORTED_COMBINATION", "derived_divide 只允许 M06 = M01 / M04")
+            derived_steps.append(DerivedStep(metric_id=mid, operator=binding.operator, bases=bases))
             for base in bases:
                 if model.lookup(base, ctx, release) is None:
                     raise PlanError(*_refusal_for(base, catalog))
                 base_ids.append(base)
-        elif binding.operator in {"sum", "count", "count_distinct"}:
+        elif binding.operator in {"sum", "count", "count_distinct", "distinct_by_key"}:
             base_ids.append(mid)
         else:
             raise PlanError(
@@ -281,7 +285,7 @@ def build_plan(
     view_queries: list[ViewQuery] = []
     for mid in dict.fromkeys(base_ids):
         binding = model.metric_bindings[mid]
-        if binding.operator not in {"sum", "count", "count_distinct"} or not binding.source_view or not binding.source_column:
+        if binding.operator not in {"sum", "count", "count_distinct", "distinct_by_key"} or not binding.source_view or not binding.source_column:
             raise PlanError(
                 "UNSUPPORTED_COMBINATION", f"{mid} 缺少可聚合的安全来源绑定"
             )
@@ -330,14 +334,18 @@ def build_plan(
 def compile_plan(plan: ControlledPlan) -> tuple[CompiledQuery, ...]:
     """计划 → 各视图参数化只读 SQL（调用方执行前仍过 D0 DM AST 白名单）。"""
     # 派生步骤同样受控：算子白名单 + 基础必须真的被各视图聚合覆盖。
-    # 伪造的派生步骤（如 derived_divide）到不了执行 —— 编译即拒绝。
+    # 只允许 M03 减法与 M06 除法；其他组合到不了执行 —— 编译即拒绝。
     covered = {vq.metric_id for vq in plan.view_queries}
     for step in plan.derived_steps:
-        if step.operator != "derived_subtract":
+        if step.operator not in {"derived_subtract", "derived_divide"}:
             raise CompileError(
                 "UNSUPPORTED_OPERATOR",
-                f"派生算子 {step.operator} 不在白名单（derived_subtract）—— 拒绝",
+                f"派生算子 {step.operator} 不在白名单（derived_subtract/derived_divide）—— 拒绝",
             )
+        if step.operator == "derived_subtract" and (step.metric_id != "M03" or step.bases != ("M01", "M02")):
+            raise CompileError("UNSUPPORTED_OPERATOR", "derived_subtract 只允许 M03 = M01 - M02")
+        if step.operator == "derived_divide" and (step.metric_id != "M06" or step.bases != ("M01", "M04")):
+            raise CompileError("UNSUPPORTED_OPERATOR", "derived_divide 只允许 M06 = M01 / M04")
         if len(step.bases) != 2 or not set(step.bases) <= covered:
             raise CompileError(
                 "UNSUPPORTED_OPERATOR",

@@ -697,6 +697,8 @@ def test_publish_installs_the_selected_semantic_model(tmp_path: Path) -> None:
         "M01",
         "M02",
         "M03",
+        "M04",
+        "M06",
     }
 
     business_db = client.app.state.business_db_path

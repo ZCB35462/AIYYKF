@@ -11,6 +11,9 @@
 #   M02 成功退款金额 -> dm_cash（从自己的来源独立聚合）
 #   M03 期间净收款   = M01 − M02，derived_subtract 在分别聚合后相减，
 #                      DM 不伪造第三份事实
+#   M04 支付订单数   -> dm_cash.source_ref 去重计数
+#   M06 支付订单客单价 = M01 / M04，derived_divide 在分别聚合后计算；
+#                      分母为零不返回 0
 # M05 等去重人数指标在现金 DM 上缺稳定实体键，不注册 ——
 # 不为 21 个指标造假配置；库存类视图/指标是单独能力声明，留待后续任务。
 version: v1
@@ -32,6 +35,9 @@ terms:
   支付成功金额: M01
   成功退款金额: M02
   期间净收款: M03
+  支付订单数: M04
+  订单数: M04
+  客单价: M06
 
 metric_bindings:
   - metric_id: M01
@@ -49,4 +55,16 @@ metric_bindings:
   - metric_id: M03
     operator: derived_subtract
     bases: [M01, M02]
+    supported_dimensions: [date, region, channel]
+
+  - metric_id: M04
+    source_view: dm_cash
+    source_column: source_ref
+    operator: distinct_by_key
+    entity_key: source_ref
+    supported_dimensions: [date, region, channel]
+
+  - metric_id: M06
+    operator: derived_divide
+    bases: [M01, M04]
     supported_dimensions: [date, region, channel]

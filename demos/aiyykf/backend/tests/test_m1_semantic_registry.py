@@ -113,7 +113,7 @@ EXPECTED = {
 def test_registers_exactly_the_safely_queryable_metrics() -> None:
     model = load_semantic_model()
     # 只登记两张现金 DM 已能安全查询的指标 —— 不为 21 个指标造假配置
-    assert set(model.metric_bindings) == {"M01", "M02", "M03"}
+    assert set(model.metric_bindings) == {"M01", "M02", "M03", "M04", "M06"}
     assert "M05" not in model.metric_bindings  # 去重人数缺稳定实体键，不注册
 
 
@@ -128,6 +128,15 @@ def test_bindings_match_independent_expectations() -> None:
     m03 = model.metric_bindings["M03"]
     assert m03.bases == ("M01", "M02")
     assert m03.source_view is None and m03.source_column is None
+    m04 = model.metric_bindings["M04"]
+    assert m04.operator == "distinct_by_key"
+    assert m04.source_view == "dm_cash" and m04.source_column == "source_ref"
+    assert m04.entity_key == "source_ref"
+    m06 = model.metric_bindings["M06"]
+    assert m06.operator == "derived_divide"
+    assert m06.bases == ("M01", "M04")
+    assert m06.source_view is None and m06.source_column is None
+    assert m06.unit == "cent"
     # 金额整数分：三个指标的存储单位都是 cent
     assert all(model.metric_bindings[m].unit == "cent" for m in EXPECTED)
 

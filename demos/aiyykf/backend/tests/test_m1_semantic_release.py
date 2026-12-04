@@ -392,7 +392,7 @@ def test_semantic_model_entry_and_ask_gate_wiring(tmp_path, seed_validation, mon
     assert entry.status_code == 200, entry.text
     data = entry.json()
     assert data["id"] == model.id and data["revision"] == model.revision
-    assert set(data["metrics"]) == {"M01", "M02", "M03"}
+    assert set(data["metrics"]) == {"M01", "M02", "M03", "M04", "M06"}
     assert data["terms"]["支付成功金额"] == "M01"
     for forbidden in ("ads_", "dwd_", "SELECT"):
         assert forbidden not in entry.text, forbidden

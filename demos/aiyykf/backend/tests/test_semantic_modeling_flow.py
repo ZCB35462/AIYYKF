@@ -46,11 +46,11 @@ def test_published_dimension_blocks_direct_query_and_mcp_bypass(tmp_path):
     denied = query(client, csrf, ["M01"], group_by=["channel"])
     assert denied.status_code == 400, denied.text
     assert denied.json()["error"]["code"] == "UNSUPPORTED_DIMENSION"
-    denied = query(client, csrf, ["M04"])
+    denied = query(client, csrf, ["M05"])
     assert denied.status_code == 400, denied.text
     reply = client.post("/mcp", headers={"X-CSRF-Token": csrf}, json={
         "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-            "name": "query_metrics", "arguments": {"metric_ids": ["M04"],
+            "name": "query_metrics", "arguments": {"metric_ids": ["M05"],
                 "period": {"start": "2026-02-01", "end": "2026-03-01"}}}}).json()
     assert reply["result"]["isError"] is True, reply
 
@@ -83,6 +83,29 @@ def test_custom_metric_and_dimension_are_executable_only_after_publish(tmp_path)
     assert len(body["facts"]["rows"]) == 2
     catalog = client.get("/api/analysis/catalog").json()
     assert next(m for m in catalog["metrics"] if m["metric_id"] == "M90")["name"] == "渠道到账额"
+
+
+def test_default_model_publishes_controlled_m06_ratio(tmp_path):
+    client, csrf = _app(tmp_path)
+    publish(client, csrf)
+    csrf = login_business(client)
+    result = query(client, csrf, ["M06"])
+    assert result.status_code == 200, result.text
+    body = result.json()
+    import sqlite3
+    with sqlite3.connect(client.app.state.business_db_path) as conn:
+        payment = conn.execute(
+            "SELECT COALESCE(SUM(amount_cent),0) FROM cash_events "
+            "WHERE event_type='payment' AND occurred_at >= '2026-02-01' "
+            "AND occurred_at < '2026-03-01' AND source_ref NOT LIKE 'test-%'"
+        ).fetchone()[0]
+        orders = conn.execute(
+            "SELECT COUNT(DISTINCT source_ref) FROM cash_events "
+            "WHERE event_type='payment' AND occurred_at >= '2026-02-01' "
+            "AND occurred_at < '2026-03-01' AND source_ref NOT LIKE 'test-%'"
+        ).fetchone()[0]
+    expected = int(payment) // int(orders) if orders else None
+    assert body["totals"]["M06"] == expected
 
 
 def test_hidden_required_column_blocks_publication_and_draft_does_not_revoke_active(tmp_path):

@@ -3,11 +3,11 @@
 **语义注册只描述来源与算子**，不创建第二条自由 SQL 路由：
 
 - 绑定 = metric_id → 已发布 DM 视图/列 + **白名单算子**
-  （sum/count/distinct_by_key/derived_subtract，全部是已实现算子）；
+  （sum/count/distinct_by_key/derived_subtract/derived_divide，全部是已实现算子）；
 - 单位/粒度/时间轴/口径版本与生效区间从 metrics-v1.yaml 与
   data-products-v1.yaml **投影**（单一真源），注册文件不复制口径；
 - YAML 里的自由公式（formula/未知键）**不执行也不默许** —— 直接拒绝；
-- 只为已能安全查询的指标声明（M01/M02/M03），不为 21 个指标造假配置；
+- 只为已能安全查询的指标声明（M01/M02/M03/M04/M06），不为 21 个指标造假配置；
   去重人数缺稳定实体键一律拒绝（distinct_by_key 必须有视图内实体键）。
 
 lookup(metric_id, ctx, release) 只返回**已发布且授权**的绑定：
@@ -39,7 +39,9 @@ __all__ = [
 ]
 
 # 白名单：只认已实现的安全算子。free_sql/avg/表达式一律不认。
-SUPPORTED_OPERATORS = frozenset({"sum", "count", "distinct_by_key", "derived_subtract"})
+SUPPORTED_OPERATORS = frozenset({
+    "sum", "count", "distinct_by_key", "derived_subtract", "derived_divide",
+})
 
 # 绑定允许声明的键 —— 只描述来源与算子；可选的权威字段仅用于漂移校验。
 # 其余键（formula/任意表达式）不是"忽略就好"，是配置在说谎，直接拒绝。
@@ -90,7 +92,7 @@ class MetricBinding:
     caliber_version: str
     effective_range: tuple[str, str | None]
     supported_dimensions: tuple[str, ...] = ()
-    # derived_subtract：分别聚合后相减的基础指标
+    # derived_subtract / derived_divide：分别聚合后再计算的基础指标
     bases: tuple[str, ...] = ()
     # distinct_by_key：稳定实体键（必须真实存在于来源视图列）
     entity_key: str | None = None
@@ -294,14 +296,18 @@ def load_semantic_model(
         entity_key = raw.get("entity_key")
         bases = tuple(str(b) for b in (raw.get("bases") or ()))
 
-        if operator == "derived_subtract":
-            # 派生指标：分别聚合后相减，不落 DM、不允许再指定单一来源
-            if len(bases) < 2 or source_view or source_column or entity_key:
+        if operator in {"derived_subtract", "derived_divide"}:
+            # 派生指标：分别聚合后计算，不落 DM、不允许再指定单一来源
+            if len(bases) != 2 or source_view or source_column or entity_key:
                 _fail(
                     "INVALID_BINDING",
-                    f"{metric_id} 是 derived_subtract：必须给 ≥2 个 bases，"
+                    f"{metric_id} 是 {operator}：必须给恰好 2 个 bases，"
                     "且不得再指定 source_view/source_column/entity_key",
                 )
+            if operator == "derived_subtract" and (metric_id != "M03" or bases != ("M01", "M02")):
+                _fail("INVALID_BINDING", "derived_subtract 只允许 M03 = M01 - M02")
+            if operator == "derived_divide" and (metric_id != "M06" or bases != ("M01", "M04")):
+                _fail("INVALID_BINDING", "derived_divide 只允许 M06 = M01 / M04")
             pending_bases[metric_id] = bases
         else:
             if not source_view or not source_column:
@@ -369,7 +375,7 @@ def load_semantic_model(
             excludes_where=_render_excludes_where(catalog, metric_id),
         )
 
-    # 派生绑定的 bases 必须都在本模型里注册（分别聚合后才相减）
+    # 派生绑定的 bases 必须都在本模型里注册（分别聚合后再计算）
     for metric_id, bases in pending_bases.items():
         missing = [b for b in bases if b not in built]
         if missing:

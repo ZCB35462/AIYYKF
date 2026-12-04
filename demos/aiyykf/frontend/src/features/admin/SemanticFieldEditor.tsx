@@ -19,7 +19,7 @@ export function SemanticFieldEditor({ catalog, field, kind, csrf, close, saved }
     event_types: ["payment"], type: "string", ...existing,
     ...(kind === "dimension" ? { source_column: existing.column || "channel" } : {}),
   };
-  if (initialDefinition.operator === "derived_subtract") {
+  if (initialDefinition.operator === "derived_subtract" || initialDefinition.operator === "derived_divide") {
     delete initialDefinition.source_view;
     delete initialDefinition.source_column;
     delete initialDefinition.unit;
@@ -35,7 +35,7 @@ export function SemanticFieldEditor({ catalog, field, kind, csrf, close, saved }
   const source = catalog.assets.find(a => a.name === definition.source_view);
   const update = (part: Partial<SemanticDefinition>) => setDefinition(d => ({ ...d, ...part }));
   const metric = kind === "metric";
-  const derived = definition.operator === "derived_subtract";
+  const derived = definition.operator === "derived_subtract" || definition.operator === "derived_divide";
   const events = definition.source_view === "dm_cash"
     ? [["payment", "成功支付"], ["refund", "成功退款"]]
     : [["receipt", "收货"], ["fulfillment", "履约发出"], ["return_receipt", "实物退回"], ["damage", "报损"]];
@@ -46,7 +46,7 @@ export function SemanticFieldEditor({ catalog, field, kind, csrf, close, saved }
     try {
       if (field) {
         const rest = { source_view: value.source_view, source_column: value.source_column,
-          operator: value.operator, unit: value.unit, supported_dimensions: value.supported_dimensions,
+          operator: value.operator, bases: value.bases, unit: value.unit, supported_dimensions: value.supported_dimensions,
           event_types: value.event_types, aliases: value.aliases };
         const edited = metric ? rest : { column: value.source_column, source_view: value.source_view, type: value.type };
         await api(`/api/admin/workspace/semantic-catalog/fields/${field.field_key}`, {

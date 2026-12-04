@@ -70,6 +70,7 @@ export interface SemanticDefinition {
   source_column?: string;
   column?: string;
   operator?: string;
+  bases?: string[];
   unit?: string;
   type?: string;
   aliases?: string[];

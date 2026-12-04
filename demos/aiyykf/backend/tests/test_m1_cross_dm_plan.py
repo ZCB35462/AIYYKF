@@ -419,13 +419,15 @@ def test_customer_dedup_across_groups_is_refused() -> None:
     assert "去重" in str(exc.value)
 
 
-def test_ratio_with_zero_denominator_prone_metric_is_refused() -> None:
-    with pytest.raises(PlanError) as exc:
-        build_plan(_model(), metric_ids=["M06"], period=FEB, ctx=_ctx(), release=_release())
-    assert exc.value.code == "UNSUPPORTED_COMBINATION"
-    assert "比率" in str(exc.value) or "分母" in str(exc.value)
+def test_ratio_metric_uses_controlled_division() -> None:
+    plan = build_plan(_model(), metric_ids=["M06"], period=FEB, ctx=_ctx(), release=_release())
+    assert plan.derived_steps == (
+        DerivedStep(metric_id="M06", operator="derived_divide", bases=("M01", "M04")),
+    )
+    queries = compile_plan(plan)
+    assert {mid for query in queries for mid in query.metric_ids} == {"M01", "M04"}
 
-    # 算子白名单：除法类派生步骤不存在 —— 造也造不出来
+    # 只允许 M06=M01/M04；其他除法组合仍然造不出来
     from dataclasses import replace
 
     good = build_plan(_model(), metric_ids=["M03"], period=FEB, ctx=_ctx(), release=_release())

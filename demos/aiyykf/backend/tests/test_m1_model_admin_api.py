@@ -56,7 +56,7 @@ def test_model_list_shows_real_status_and_unknown_watermark(tmp_path: Path) -> N
     assert models, "必须返回真实语义模型（不是静态示例）"
     cash = next(m for m in models if m["model_id"] == "semantic-cash-v1")
     assert cash["status"] in ("published", "candidate", "failed")
-    assert cash["metrics"] == ["M01", "M02", "M03"]
+    assert cash["metrics"] == ["M01", "M02", "M03", "M04", "M06"]
     assert set(cash["dimensions"]) == {"date", "region", "channel"}
     # 水位未核验 = unknown（不伪造新鲜度）
     assert cash["watermark"] == "unknown"

@@ -165,11 +165,18 @@ def reconcile(
             if any(len(v) > 1 for v in base_vers):
                 derived[step.metric_id] = None
                 derived_withheld = True
-                notes.append(f"{step.metric_id}：跨口径版本不出裸差值（分侧值见明细）")
+                notes.append(f"{step.metric_id}：跨口径版本不出裸派生值（分侧值见明细）")
                 continue
-            # derived_subtract：M03 = M01 − M02（唯一已实现的派生算子）
             if step.operator == "derived_subtract":
                 derived[step.metric_id] = int(base_vals[0]) - int(base_vals[1])
+            elif step.operator == "derived_divide":
+                denominator = int(base_vals[1])
+                if denominator == 0:
+                    derived[step.metric_id] = None
+                    derived_withheld = True
+                    notes.append(f"{step.metric_id}：分母为零，比值不适用")
+                else:
+                    derived[step.metric_id] = int(base_vals[0]) // denominator
             else:
                 derived[step.metric_id] = None
                 derived_withheld = True
@@ -215,10 +222,17 @@ def reconcile(
             totals[step.metric_id] = None
             if any(len(v) > 1 for v in base_vers):
                 limitations.append(
-                    f"{step.metric_id}：窗口内口径版本混用，合计不出裸差值（分侧值照报）"
+                    f"{step.metric_id}：窗口内口径版本混用，合计不出裸派生值（分侧值照报）"
                 )
         elif step.operator == "derived_subtract":
             totals[step.metric_id] = int(base_totals[0]) - int(base_totals[1])
+        elif step.operator == "derived_divide":
+            denominator = int(base_totals[1])
+            if denominator == 0:
+                totals[step.metric_id] = None
+                limitations.append(f"{step.metric_id}：分母为零，比值不适用")
+            else:
+                totals[step.metric_id] = int(base_totals[0]) // denominator
         else:
             totals[step.metric_id] = None
 
