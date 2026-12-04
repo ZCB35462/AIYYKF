@@ -408,6 +408,10 @@ def diagnose_retrieval(
 
 
 
+def _vector_key(chunk: Chunk) -> str:
+    return f"{chunk.version_id}#{chunk.ordinal}" if chunk.version_id else chunk.chunk_id
+
+
 def _dense_ranked(
     query: str,
     pool: Sequence[Chunk],
@@ -419,17 +423,22 @@ def _dense_ranked(
         if getattr(vector_store, 'read_only', False):
             if getattr(vector_store,'embedding_profile',provider.profile_id)!=provider.profile_id:
                 return _dense_ranked(query,pool,provider,vector_store=None)
-            allowed = [c.chunk_id for c in pool]
+            versioned_keys = getattr(vector_store, 'versioned_keys', False)
+            if versioned_keys is None:
+                return _dense_ranked(query,pool,provider,vector_store=None)
+            keys = {(_vector_key(c) if versioned_keys else c.chunk_id): c.chunk_id for c in pool}
+            allowed = list(keys)
             qvec = provider.embed([query])[0]
             raw = vector_store.search(qvec, k=len(pool), allowed_ids=allowed)
             allowed_set = set(allowed)
-            return [(cid,float(score)) for cid,score,_meta in raw if cid in allowed_set]
+            return [(keys[cid],float(score)) for cid,score,_meta in raw if cid in allowed_set]
         # H5：全量替换语义收敛到 rebuild_vector_index（清旧包残留点），
         # _dense_ranked 复用它 —— 索引与当前池一致后本地排序。
         rebuild_vector_index(pool, provider, vector_store)
         qvec = provider.embed([query])[0]
         raw = vector_store.search(qvec, k=len(pool))
-        return [(cid, float(score)) for cid, score, _meta in raw]
+        keys = {_vector_key(c): c.chunk_id for c in pool}
+        return [(keys[cid], float(score)) for cid, score, _meta in raw if cid in keys]
     vectors = provider.embed([c.text for c in pool])
     qvec = provider.embed([query])[0]
     scored = [
@@ -468,9 +477,13 @@ def compute_index_fingerprint(
     from .corpus import content_hash
 
     h = hashlib.sha256()
+    h.update(b'versioned-document-keys-v1')
     h.update(str(pack_id).encode("utf-8"))
     for doc in sorted(docs, key=lambda d: str(getattr(d, "doc_id", ""))):
         h.update(str(getattr(doc, "doc_id", "")).encode("utf-8"))
+        metadata = {key: getattr(doc, key, '') for key in ('version', 'version_id', 'title', 'category',
+            'status', 'effective_range', 'applicability_event', 'read_scopes', 'transition_rule')}
+        h.update(json.dumps(metadata, sort_keys=True, ensure_ascii=False).encode('utf-8'))
         h.update(content_hash(str(getattr(doc, "body", "") or "")).encode("utf-8"))
     h.update(str(chunking_fp).encode("utf-8"))
     h.update(str(embedding_profile).encode("utf-8"))
@@ -495,26 +508,38 @@ def rebuild_vector_index(
         raise RuntimeError("向量库不可用，无法重建索引")
 
     vectors: list[list[float]] = []
+    import math
     texts = [c.text for c in chunks]
     for i in range(0, len(texts), _EMBED_BATCH):
         if deadline is not None and time.monotonic() > deadline:
             raise TimeoutError("索引重建超过时间上限")
-        vectors.extend(provider.embed(texts[i : i + _EMBED_BATCH]))
+        batch = texts[i : i + _EMBED_BATCH]
+        embedded = provider.embed(batch)
+        if len(embedded) != len(batch):
+            raise ValueError('Embedding batch count differs from requested texts')
+        vectors.extend(embedded)
     if vectors:
         dim = len(vectors[0])
     else:
         dim = len(provider.embed([""])[0])
+    if dim <= 0 or any(len(v) != dim or any(not isinstance(x, (int, float)) or not math.isfinite(x) for x in v) for v in vectors):
+        raise ValueError('Embedding vectors must have a consistent, finite dimension')
+    if deadline is not None and time.monotonic() > deadline:
+        raise TimeoutError('Index preparation timed out before writing')
     vector_store.ensure_collection(dim=dim)
     points = [
-        (c.chunk_id, vec, {"doc_id": c.doc_id})
+        (_vector_key(c), vec, {"doc_id": c.doc_id, "version_id": c.version_id, "chunk_id": c.chunk_id})
         for c, vec in zip(chunks, vectors)
     ]
     if hasattr(vector_store, "replace_all"):
         vector_store.replace_all(points)
     else:  # 兼容只支持 upsert 的旧 store：先删已知旧点再写
         vector_store.upsert(points)
+    vector_store.versioned_keys = True
     count = vector_store.count()
-    return {"chunks": len(points), "points": int(count) if count is not None else len(points)}
+    if count != len(points):
+        raise ValueError('Index point count could not be verified')
+    return {"chunks": len(points), "points": count}
 
 
 def ensure_index(
@@ -559,6 +584,13 @@ def ensure_index(
             "last_error": runtime.get(INDEX_LAST_ERROR_KEY) if runtime is not None else None,
         }
 
+    if points is None and not force:
+        return {'rebuilt': False, 'reason': 'point_count_unknown', 'points': None,
+                'chunks': len(chunks), 'fingerprint': fp}
+    if getattr(vector_store, 'read_only', False):
+        return {'rebuilt': False, 'reason': 'readonly_index_requires_candidate', 'points': points,
+                'chunks': len(chunks), 'fingerprint': fp}
+
     started = time.perf_counter()
     try:
         res = rebuild_vector_index(
@@ -569,7 +601,7 @@ def ensure_index(
         )
     except Exception as exc:  # noqa: BLE001 — 失败如实记录，不阻断调用方
         duration = round((time.perf_counter() - started) * 1000.0, 3)
-        message = f"{type(exc).__name__}: {exc}"[:200]
+        message = f"{type(exc).__name__}: index rebuild failed; inspect the index diagnostics"
         if runtime is not None:
             runtime.set(INDEX_LAST_ERROR_KEY, message, updated_by="index-self-heal")
         return {
@@ -617,6 +649,10 @@ def index_status(*, chunks: Sequence[Any], vector_store: Any, runtime: Any, fing
             points = None
     stored = runtime.get(INDEX_FINGERPRINT_KEY) if runtime is not None else None
     last_error = (runtime.get(INDEX_LAST_ERROR_KEY) if runtime is not None else None) or None
+    try:
+        startup = json.loads(runtime.get('knowledge.index.startup_status') or '{}') if runtime else {}
+    except (ValueError, TypeError):
+        startup = {}
     return {
         "fingerprint": fingerprint,
         "stored_fingerprint": stored,
@@ -625,6 +661,7 @@ def index_status(*, chunks: Sequence[Any], vector_store: Any, runtime: Any, fing
         "points": points,
         "last_error": last_error,
         "last_built_at": (runtime.get(INDEX_LAST_BUILT_KEY) if runtime is not None else None) or None,
+        "startup_observation": startup,
     }
 
 
@@ -687,6 +724,7 @@ def startup_index_self_heal(app: Any, runtime: Any) -> dict[str, Any] | None:
     log = logging.getLogger("aiyykf.knowledge.index")
     from .publication_index import snapshot_marker, published_vector_store
     marker = snapshot_marker(app)
+    previous_marker = marker
     if getattr(app.state, 'knowledge_local_only', False) or (marker and marker['mode']=='local'):
         return {'rebuilt': False, 'reason': 'explicit_local_search'}
     try:
@@ -698,14 +736,27 @@ def startup_index_self_heal(app: Any, runtime: Any) -> dict[str, Any] | None:
         if marker:
             vector_store = published_vector_store(app)
         if vector_store is None:
-            from .vector import QdrantVectorStore
-
             host = os.environ.get("AIYYKF_QDRANT_HOST") or "127.0.0.1"
             port = int(os.environ.get("AIYYKF_QDRANT_PORT") or "6333")
-            candidate = QdrantVectorStore(host=host, port=port)
-            vector_store = candidate if candidate.available() else None
+            stored_selector = runtime.get('maintenance.embedding_index')
+            try:
+                stored_selector = json.loads(stored_selector) if stored_selector else None
+            except (TypeError, ValueError):
+                stored_selector = None
+            if isinstance(stored_selector, dict) and stored_selector.get('mode') == 'vector' and stored_selector.get('collection'):
+                candidate = QdrantVectorStore(host=host, port=port, collection=stored_selector['collection'])
+                candidate.read_only = True
+                candidate.embedding_profile = stored_selector.get('embedding_profile', '')
+                candidate.versioned_keys = stored_selector.get('vector_key_schema') == 'document_version'
+                previous_marker = stored_selector
+            else:
+                candidate = QdrantVectorStore(host=host, port=port)
+            vector_store = candidate
         material = build_index_material(_app_corpus_dir(app), runtime=runtime)
         timeout = float(os.environ.get("AIYYKF_INDEX_REBUILD_TIMEOUT_SECONDS") or 120)
+        if isinstance(vector_store, QdrantVectorStore):
+            from .startup_repair import repair_startup_index
+            return repair_startup_index(app, runtime, provider, vector_store, material, previous_marker)
         result = ensure_index(
             docs=material["docs"],
             chunks=material["chunks"],
@@ -725,11 +776,13 @@ def startup_index_self_heal(app: Any, runtime: Any) -> dict[str, Any] | None:
             )
         elif result.get("reason") == "rebuild_failed":
             log.warning("knowledge index rebuild failed: %s", result.get("last_error"))
-        else:
+        elif result.get('reason') == 'fingerprint_match':
             log.info("knowledge index up-to-date (fingerprint match), skipped")
+        else:
+            log.warning('knowledge index not rebuilt: reason=%s', result.get('reason'))
         return result
     except Exception as exc:  # noqa: BLE001 — 启动不被知识索引阻断
-        message = f"{type(exc).__name__}: {exc}"[:200]
+        message = f"{type(exc).__name__}: index startup check failed; inspect the index diagnostics"
         try:
             runtime.set(INDEX_LAST_ERROR_KEY, message, updated_by="index-self-heal")
         except Exception:  # noqa: BLE001

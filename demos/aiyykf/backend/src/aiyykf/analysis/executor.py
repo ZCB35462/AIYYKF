@@ -177,6 +177,54 @@ def _open_readonly(database_path: Path):
     return conn
 
 
+def _period_coverage_limitations(
+    conn,
+    period: dict[str, Any] | None,
+    requested_metric_ids: tuple[str, ...],
+    scope: tuple[str, ...],
+) -> list[str]:
+    """State when a queried cash period extends beyond observable authorized rows."""
+    cash_metrics = {"M01", "M02", "M03", "M04", "M06"}
+    if not period or not set(requested_metric_ids) & cash_metrics:
+        return []
+    start = str(period.get("start") or "")[:10]
+    end = str(period.get("end") or "")[:10]
+    if not start or not end:
+        return []
+    where = ""
+    params: dict[str, str] = {}
+    if scope and not {"*", "CN-ALL"} & set(scope):
+        marks = []
+        for index, value in enumerate(scope):
+            key = f"coverage_{index}"
+            params[key] = str(value)
+            marks.append(f":{key}")
+        where = f" WHERE region_code IN ({','.join(marks)})"
+    try:
+        row = conn.execute(
+            "SELECT MIN(business_date),MAX(business_date) FROM dm_cash" + where,
+            params,
+        ).fetchone()
+        lo, hi = row if row is not None else (None, None)
+    except Exception:
+        return [
+            "无法核验所问期间与当前授权数据覆盖范围的关系；"
+            "金额可能不完整，不能视为覆盖全部期间的完整累计"
+        ]
+    if not lo or not hi:
+        return [
+            "当前授权范围没有可用于判断期间完整性的现金事实；"
+            "零事件结果不代表金额为零，也不能视为完整累计"
+        ]
+    if start < str(lo)[:10] or end > str(hi)[:10] + "T23:59:59":
+        return [
+            f"当前授权数据只覆盖部分所问期间（可观测 {str(lo)[:10]} 至 {str(hi)[:10]}，"
+            f"所问 {start} 至 {end} 不含结束日）；展示金额仅为已知部分，"
+            "不可视为完整累计，也不能据此判断未覆盖期间为零"
+        ]
+    return []
+
+
 def _load_dim_display(conn) -> dict[str, dict[str, str]]:
     """加载已发布维度映射 {dim: {code: name}}（治理后的 dim_* 只读投影）。
 
@@ -556,6 +604,14 @@ def execute_queries(
         # D0 Task 3：口径不再有「回退明细表」路径 —— 缺 DM 直接失败关闭。
         # 调用方传入的显式限制（如缺 dm_cash 致下钻不可用）在此透出。
         limitations.extend(extra_limitations)
+        limitations.extend(
+            _period_coverage_limitations(
+                conn,
+                period_or_as_of,
+                requested,
+                ctx.identity.data_scopes,
+            )
+        )
         # T40 补：**空的分层表比没有分层表更危险**。
         # 没有 ADS 表 -> 回落明细表，至少口径还是算出来的（只是非标准路径）。
         # 有 ADS 表但没数据 -> 查询命中它、返回空、看上去像「这期间没业务」。

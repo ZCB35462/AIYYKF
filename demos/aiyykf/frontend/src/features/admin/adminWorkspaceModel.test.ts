@@ -4,6 +4,8 @@ import { nextVersion, taskLabel, feedbackLabel, validAccount, formatCents, defau
 describe('maintenance business projection', () => {
   it('increments a numeric version without inventing an ID', () => {
     expect(nextVersion('2.1')).toBe('2.2');
+    expect(nextVersion('v3.2')).toBe('v3.3');
+    expect(nextVersion('v1.2.9')).toBe('v1.2.10');
     expect(nextVersion('')).toBe('1.0');
   });
   it('does not call a ready candidate active', () => {

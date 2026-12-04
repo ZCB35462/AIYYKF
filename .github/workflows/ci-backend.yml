@@ -22,16 +22,19 @@ concurrency:
   group: backend-ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   pytest:
     name: backend pytest (python 3.12)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -87,7 +90,7 @@ jobs:
 
       - name: Upload test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-junit
           path: backend-junit.xml
@@ -105,16 +108,34 @@ jobs:
         if: always()
         run: docker rm -f aiyykf-ci-postgres aiyykf-ci-qdrant || true
 
-  plan-docs:
-    name: plan artifacts are consistent
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  serving-controls:
+    name: Windows full backend suite and serving controls
+    runs-on: windows-latest
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
-      - name: Validate planning artifacts
-        run: python docs/plans/verify_plan.py
+      - name: Install backend dependencies from the lock file
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r demos/aiyykf/backend/requirements.lock
+
+      - name: Run the Windows backend suite
+        working-directory: demos/aiyykf/backend
+        env:
+          PYTHONPATH: ${{ github.workspace }}/demos/aiyykf/backend/src
+        run: >-
+          python -m pytest -q --tb=short
+          --junitxml="${{ github.workspace }}/backend-windows-junit.xml"
+
+      - name: Upload serving control report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: backend-windows-junit
+          path: backend-windows-junit.xml
+          if-no-files-found: warn

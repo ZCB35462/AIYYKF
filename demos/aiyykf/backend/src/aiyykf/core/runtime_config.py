@@ -17,6 +17,7 @@ from typing import Any
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.parse import urlsplit
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS runtime_config (
@@ -308,6 +309,13 @@ def resolve_purpose_settings(
             values[field_name] = str(getattr(fallback_emb, field_name, "") or "")
         else:
             values[field_name] = str(getattr(fallback_model, field_name, "") or "")
+    if (
+        purpose_key(purpose, "base_url") in overrides
+        and purpose_key(purpose, "api_key") not in overrides
+    ):
+        fallback_base = fallback_emb.base_url if purpose == "embedding" else fallback_model.base_url
+        if not same_origin(values["base_url"], fallback_base):
+            values["api_key"] = ""
     return PurposeModelSettings(
         purpose=purpose,
         api_key=values["api_key"],
@@ -340,6 +348,25 @@ def purpose_fingerprint(store: RuntimeConfigStore | None, purpose: str) -> dict[
     }
 
 
+def url_origin(url: str) -> tuple[str, str, int] | None:
+    """Return a normalized (scheme, host, port) without userinfo or path."""
+    try:
+        parsed = urlsplit((url or "").strip())
+        scheme = parsed.scheme.lower()
+        host = (parsed.hostname or "").lower()
+        if scheme not in {"http", "https"} or not host:
+            return None
+        port = parsed.port or (443 if scheme == "https" else 80)
+        return scheme, host, port
+    except ValueError:
+        return None
+
+
+def same_origin(left: str, right: str) -> bool:
+    left_origin = url_origin(left)
+    return left_origin is not None and left_origin == url_origin(right)
+
+
 def validate_model_overrides(overrides: dict[str, str]) -> None:
     """Save-time checks for the admin payload (absent fields not validated)."""
     if "base_url" in overrides and overrides["base_url"]:
@@ -356,5 +383,10 @@ def validate_embedding_overrides(overrides: dict[str, str]) -> None:
 
 
 def _check_url(url: str) -> None:
-    if not (url.startswith("http://") or url.startswith("https://")):
-        raise RuntimeConfigError(f"base_url 必须以 http:// 或 https:// 开头: {url[:40]}")
+    parsed = urlsplit(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise RuntimeConfigError(f"base_url 必须是有效的 http:// 或 https:// 地址: {url[:40]}")
+    if parsed.username or parsed.password:
+        raise RuntimeConfigError("base_url 不得包含用户名或密码")
+    if parsed.fragment:
+        raise RuntimeConfigError("base_url 不得包含 URL 片段")

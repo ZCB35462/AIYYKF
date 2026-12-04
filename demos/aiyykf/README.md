@@ -1,5 +1,51 @@
 # AIYYKF — 经营分析与制度问答
 
+## 本机日常使用
+
+正式入口：<http://127.0.0.1:5173>。先启动 Docker Desktop，再双击：
+
+- [启动并打开页面](start-serving.vbs)
+- [查看运行状态](status-serving.vbs)
+- [停止服务](stop-serving.vbs)
+
+这些入口使用已部署的镜像和正式数据卷，按向量库、后端、前端顺序启动；停止时反向执行并保留数据。启动、停止和状态检查不发起模型请求。当前源码、镜像、数据卷、恢复点和剩余边界以 [73 运行状态](../../docs/plans/73-当前运行状态与R11-R12收口.md) 为准。
+
+## 新环境本机开发
+
+仅用于尚未部署本项目的新环境。需要 Python 3.12、Node 24 和 Docker Desktop；已有正式服务的机器继续使用上面的日常入口，避免端口及数据环境冲突。
+
+```powershell
+cd demos/aiyykf
+docker compose -f infra/install.local.yaml up -d qdrant
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend/requirements.lock
+$env:PYTHONPATH = (Resolve-Path backend/src).Path
+$env:AIYYKF_CORPUS_PACK = 'enterprise-demo'
+$env:AIYYKF_QDRANT_PORT = '36339'
+.\.venv\Scripts\python.exe -m uvicorn aiyykf.main:create_app_factory --factory --host 127.0.0.1 --port 8765
+```
+
+新安装页面是 <http://127.0.0.1:5211>，后端 8899、向量 36339，仅监听本机并使用独立卷。首次启动无需造数：后台“数据与指标”显示“尚未导入数据”，可直接下载模板、上传并确认首次切换。未配置模型或数据时 ready 503 表示依赖未就绪，进程仍可使用后台首次导入。
+
+### 从提交构建新安装镜像
+
+```powershell
+python demos/aiyykf/scripts/build_release.py --ref HEAD --output var/releases/my-release
+```
+
+脚本只使用该 Git 提交的归档，写入提交摘要、源文件哈希、构建日志和双镜像 ID，不部署、不读取本机密钥或运行卷。构建依赖 Docker 与依赖仓库网络；输出以 `release-manifest.json` 为准。
+
+### 隔离浏览器验收
+
+安装后端锁定依赖及前端 `npm ci` 后，在前端目录执行 `npx playwright install chromium`，再回到仓库根目录：
+
+```powershell
+.\demos\aiyykf\.venv\Scripts\python.exe demos/aiyykf/scripts/run_workspace_browser_tests.py --output var/browser-check/flows
+.\demos\aiyykf\.venv\Scripts\python.exe demos/aiyykf/scripts/run_workspace_browser_tests.py --empty --output var/browser-check/first-install
+```
+
+脚本使用独立状态、内建生成的 CSV 测试包和明确离线模型替身；默认后端 18876、页面 15199。端口占用即退出，不结束占用进程。报告、trace、截图和日志写入新输出目录；通过不等于真实模型或企业用户验收。
+
 ## 当前产品范围（2026-12-04）
 
 业务入口是经营分析、制度问答；后台是数据与指标、制度资料、问题反馈、系统设置。

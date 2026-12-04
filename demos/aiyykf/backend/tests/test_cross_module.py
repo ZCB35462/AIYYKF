@@ -189,7 +189,15 @@ def test_the_backend_exposes_no_cross_module_forward_endpoint(client) -> None:
     /api/analysis/ask-knowledge 之类的转发端点，这条测试会先红，
     提醒他回来重新评估那个裁定。
     """
-    paths = {route.path for route in client.app.routes}
+    def registered_paths(routes):
+        for route in routes:
+            path = getattr(route, "path", None)
+            if path:
+                yield path
+            nested = getattr(route, "original_router", None)
+            yield from registered_paths(nested.routes if nested else getattr(route, "routes", ()))
+
+    paths = set(registered_paths(client.app.routes))
     for path in paths:
         assert "ask-knowledge" not in path
         assert "forward" not in path

@@ -1,0 +1,46 @@
+# Fresh installation only; never points at the existing serving volumes.
+name: aiyykf-install
+services:
+  qdrant:
+    image: ${AIYYKF_INSTALL_QDRANT_IMAGE:-qdrant/qdrant:v1.12.4}
+    ports: ["127.0.0.1:${AIYYKF_INSTALL_VECTOR_PORT:-36339}:6333"]
+    volumes: ["vectors:/qdrant/storage"]
+    restart: "no"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+  backend:
+    image: ${AIYYKF_INSTALL_BACKEND_IMAGE:-aiyykf-backend:install-local}
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+      args:
+        GIT_REVISION: ${AIYYKF_INSTALL_REVISION:-unknown}
+    ports: ["127.0.0.1:${AIYYKF_INSTALL_API_PORT:-8899}:8765"]
+    volumes: ["state:/app/var"]
+    environment:
+      AIYYKF_ROOT: /app
+      AIYYKF_CORPUS_PACK: enterprise-demo
+      AIYYKF_MODEL_API_KEY: ""
+      AIYYKF_QDRANT_HOST: qdrant
+      AIYYKF_QDRANT_PORT: "6333"
+    restart: "no"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+  frontend:
+    image: ${AIYYKF_INSTALL_FRONTEND_IMAGE:-aiyykf-frontend:install-local}
+    build:
+      context: ../frontend
+      args:
+        GIT_REVISION: ${AIYYKF_INSTALL_REVISION:-unknown}
+    ports: ["127.0.0.1:${AIYYKF_INSTALL_UI_PORT:-5211}:80"]
+    restart: "no"
+    depends_on:
+      backend:
+        condition: service_healthy
+volumes:
+  state:
+  vectors:

@@ -47,6 +47,7 @@ class Chunk:
     # T51：块的结构信息（可选，旧构造路径不填）
     heading_path: tuple[str, ...] = ()
     strategy_id: str = ""
+    version_id: str = ""
 
 
 # --- 标题识别 ---------------------------------------------------------
@@ -217,6 +218,7 @@ def _emit(
         ordinal=len(chunks),
         heading_path=tuple(path),
         strategy_id=strategy_id,
+        version_id=f"{doc.doc_id}@{doc.version}",
     )
     chunks.append(chunk)
     return chunk

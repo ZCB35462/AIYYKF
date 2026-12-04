@@ -10,10 +10,11 @@ export const SCOPE_NAMES: Record<string, string> = { employee: '全员', manager
 export const REGION_NAMES: Record<string, string> = { 'CN-EAST': '华东', 'CN-WEST': '华西', 'CN-SOUTH': '华南', 'CN-NORTH': '华北', 'CN-ALL': '全部地区' };
 export function nextVersion(version: string): string {
   if (!version) return '1.0';
-  const parts = version.split('.').map(Number);
+  const prefix = version.startsWith('v') ? 'v' : '';
+  const parts = version.slice(prefix.length).split('.').map(Number);
   if (parts.some(Number.isNaN)) return '1.0';
   parts[parts.length-1]++;
-  return parts.join('.');
+  return prefix + parts.join('.');
 }
 export function taskLabel(state: string): string {
   return ({ queued: '等待处理', running: '处理中', draft: '草稿', ready: '待确认切换', activated: '已启用', published: '已发布', failed: '失败', cancelled: '已取消', interrupted: '已中断' } as Record<string, string>)[state] || state;

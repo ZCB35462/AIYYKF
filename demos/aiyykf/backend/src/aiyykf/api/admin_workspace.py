@@ -254,7 +254,10 @@ def build_admin_workspace_router(
         return identity
 
     def current():
-        path = Path(app.state.business_db_path)
+        path = getattr(app.state, 'business_db_path', None)
+        if path is None:
+            return None
+        path = Path(path)
         return {'id': str(app.state.dataset_id), 'path': str(path.resolve()), 'fingerprint': dataset_fingerprint(path)}
 
     def current_business_db() -> tuple[Path, str]:
@@ -297,6 +300,9 @@ def build_admin_workspace_router(
         from ..analysis.catalog import load_catalog
         from ..core.assets import catalog_path
         pointer = current()
+        if pointer is None:
+            return {'revision': revision(), 'active': None, 'can_restore': False,
+                'tasks': [tasks.public(t) for t in tasks.list('data')], 'metrics': [], 'regions': []}
         with closing(sqlite3.connect(Path(pointer['path']).resolve().as_uri()+'?mode=ro', uri=True)) as conn:
             coverage = conn.execute('SELECT min(attributed_date),max(attributed_date),count(*) FROM dm_cash').fetchone()
             manifest = dict(conn.execute('SELECT key,value FROM dataset_manifest'))
@@ -304,7 +310,7 @@ def build_admin_workspace_router(
         catalog = load_catalog(catalog_path())
         caps = resolve_capabilities(catalog=catalog, database_path=Path(pointer['path']), identity=identity)
         return {'revision': revision(), 'active': {'dataset_id': pointer['id'], 'coverage': {'start': coverage[0], 'end': coverage[1]}, 'rows': coverage[2], 'imported_at': manifest.get('imported_at'), 'is_demo': manifest.get('is_demo', 'true') != 'false'},
-            'can_restore': bool(runtime.get('maintenance.previous')), 'tasks': [tasks.public(t) for t in tasks.list('data')],
+            'can_restore': bool(json.loads(runtime.get('maintenance.previous') or 'null')), 'tasks': [tasks.public(t) for t in tasks.list('data')],
             'metrics': [{'id': c.metric_id, 'name': catalog.get(c.metric_id).name, 'available': c.available, 'reason': c.reason} for c in caps], 'regions': regions}
 
     @router.get('/semantic-catalog')
@@ -896,6 +902,8 @@ def build_admin_workspace_router(
             if not previous:
                 raise ValueError('没有可恢复的上一版本')
             pointer = json.loads(previous)
+            if pointer is None:
+                raise ValueError('没有可恢复的上一版本')
             check_db(pointer)
             return write_pointer(pointer, current(), payload.expected_revision, identity)
 
@@ -1045,6 +1053,17 @@ def build_admin_workspace_router(
         if not scopes or ('*' not in identity.doc_scopes and not set(scopes) <= identity.doc_scopes):
             raise AccessDenied('SCOPE_DENIED', '只能维护当前授予的完整可读范围')
 
+    def document_categories(identity):
+        from types import SimpleNamespace
+        # Keep baseline categories even after retirement; never expose an unreadable category.
+        from ..core.assets import corpus_dir
+        baseline = Path(getattr(app.state, 'corpus_dir', None) or corpus_dir())
+        categories = set()
+        for source in {baseline, Path(_app_corpus_dir(app))}:
+            categories.update(doc.category for doc in allowed_documents(
+                SimpleNamespace(identity=identity), load_corpus(source)))
+        return sorted(categories)
+
     def document_task(identity, task_id):
         task = tasks.get(task_id)
         if not task or task['kind'] != 'document' or task['owner'] != identity.user_id:
@@ -1060,21 +1079,21 @@ def build_admin_workspace_router(
         docs = allowed_documents(SimpleNamespace(identity=identity), load_corpus(_app_corpus_dir(app)))
         rows = [{**full_document(doc), 'read_scopes': list(doc.read_scopes), 'can_manage': '*' in identity.doc_scopes or set(doc.read_scopes)<=identity.doc_scopes} for doc in docs]
         own = [tasks.public(t) | {'draft': {'title': t['payload']['metadata']['title'], 'metadata': t['payload']['metadata'], 'source': t['payload']['source']}} for t in tasks.list('document') if t['owner']==identity.user_id and ('*' in identity.doc_scopes or set(t['payload']['metadata']['read_scopes'])<=identity.doc_scopes)]
-        return {'documents': rows, 'tasks': own, 'revision': publication().revision, 'categories': list(REQUIRED_CATEGORIES), 'read_scopes': sorted(identity.doc_scopes & READ_SCOPE_VOCABULARY), 'can_publish': bool(identity.capabilities.intersection({'publish_config','publish_documents'}))}
+        return {'documents': rows, 'tasks': own, 'revision': publication().revision, 'categories': document_categories(identity), 'read_scopes': sorted(identity.doc_scopes & READ_SCOPE_VOCABULARY), 'can_publish': bool(identity.capabilities.intersection({'publish_config','publish_documents'}))}
 
     @router.post('/documents')
     @guarded
     def draft(payload: DocumentIn, session: str | None = Cookie(None), x_csrf_token: str | None = Header(None)):
         identity = actor(session, x_csrf_token, caps={'edit_documents'}, write=True)
         manageable(identity, payload.read_scopes)
-        if payload.category not in REQUIRED_CATEGORIES:
+        if payload.category not in document_categories(identity):
             raise ValueError('请选择有效制度分类')
         doc_id = payload.doc_id or 'POL-' + uuid.uuid4().hex[:10]
         if not re.fullmatch(r'[A-Za-z0-9_-]{1,100}', doc_id):
             raise ValueError('制度编号格式无效')
         version = payload.version or '1.0'
-        if not re.fullmatch(r'\d+(?:\.\d+){0,2}', version):
-            raise ValueError('版本号使用数字，例如1.0')
+        if not re.fullmatch(r'v?\d+(?:\.\d+){0,2}', version):
+            raise ValueError('版本号使用数字，可带v前缀，例如1.0或v1.0')
         if payload.effective_end and payload.effective_end < payload.effective_start:
             raise ValueError('失效日期不能早于生效日期')
         from types import SimpleNamespace

@@ -1,16 +1,20 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { ArrowUp, ChevronRight, Download, FileText, History, LoaderCircle, MessageSquarePlus, PanelLeftClose, PanelLeftOpen, RefreshCw, Star, Trash2, X } from "lucide-react";
 import { api, ApiError } from "../../app/api";
 import { useAuth } from "../../app/auth";
 import { MarkdownText } from "../../app/MarkdownText";
-import { ChartCard, ChartKindSwitch, type ChartViewKind } from "../../app/ChartCard";
+import { ChartKindSwitch, type ChartViewKind } from "../../app/ChartKindSwitch";
 import { pieAvailability } from "../../app/chartSpec";
 import { parseSixSections } from "./sixSections";
 import { answerNotice } from "./analysisNotice";
 import { commonDimensions, DIMENSION_NAMES, displayValue, exclusiveEnd, inclusivePeriod, resultFor, selectThreads, starterQuestions,
   type MetricOption, type QuerySpec, type SavedMessage, type Snapshot, type ThreadItem, type WorkspaceContext } from "./workbenchModel";
 import "./workbench.css";
+
+const ChartCard = lazy(() =>
+  import("../../app/ChartCard").then((module) => ({ default: module.ChartCard }))
+);
 
 interface Favorite { id: string; title: string; query_spec: QuerySpec }
 
@@ -23,12 +27,12 @@ export function AnalysisPage() {
   const [favorites, setFavorites] = useState<Favorite[]>([]);
   const [threadId, setThreadId] = useState<string | null>(null);
   const [messages, setMessages] = useState<SavedMessage[]>([]);
-  const [question, setQuestion] = useState("");
+  const [question, setQuestion] = useState(params.get("prefill") === "1" ? params.get("q") || "" : "");
   const [lastQuestion, setLastQuestion] = useState("");
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [busy, setBusy] = useState(false);
   const [booting, setBooting] = useState(true);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(params.get("prefill") === "1" ? "问题已从制度问答带入，请核对后提问。" : "");
   const [error, setError] = useState("");
   const [railOpen, setRailOpen] = useState(false);
   const [start, setStart] = useState("");
@@ -83,7 +87,7 @@ export function AnalysisPage() {
       if (request !== sequence.current) return;
       const latest = [...saved.messages].reverse().find(m => m.role === "assistant");
       const last = [...saved.messages].reverse().find(m => m.role === "user");
-      setMessages(saved.messages); setSnapshot(latest?.result || (latest ? { answer: latest.content } : null));
+      setMessages(saved.messages); setSnapshot(latest?.result || (latest ? { answer: latest.content, state: latest.status } : null));
       setLastQuestion(last?.content || ""); setThreadId(id); threadRef.current = id;
       setParams({ thread: id }, { replace: true });
       if (latest?.legacy) setNotice("此记录仅保留历史文字，没有可恢复的查询图表。请重新提问。");
@@ -200,7 +204,7 @@ export function AnalysisPage() {
               <button type="submit" disabled={busy}>应用条件</button>
             </form>}
             {!!result.spec?.filters?.length && <div className="analysis-active-filters">{result.spec.filters.map((f, i) => <span key={i}>{DIMENSION_NAMES[f.field] || f.field}：{String(f.value)}</span>)}<button className="btn-ghost" disabled={busy} onClick={() => query({ ...result.spec!, filters: [] }, "清除筛选")}>清除筛选</button></div>}
-            {result.charts.map((chart, i) => <section className="analysis-chart" key={i}><div className="analysis-chart-heading"><h3>{result.dimension ? DIMENSION_NAMES[result.dimension] : "指标"}对比</h3><ChartKindSwitch kind={kind} onChange={setKind} pie={pieAvailability(chart)} disabled={busy} /></div><ChartCard chart={chart} kindOverride={kind} onBarClick={drill} /></section>)}
+            {result.charts.map((chart, i) => <section className="analysis-chart" key={i}><div className="analysis-chart-heading"><h3>{result.dimension ? DIMENSION_NAMES[result.dimension] : "指标"}对比</h3><ChartKindSwitch kind={kind} onChange={setKind} pie={pieAvailability(chart)} disabled={busy} /></div><Suspense fallback={<p className="muted">正在加载图表…</p>}><ChartCard chart={chart} kindOverride={kind} onBarClick={drill} /></Suspense></section>)}
             {result.rows.length > 0 && <details className="analysis-table"><summary>查看数据明细 · {result.rows.length} 行</summary><div className="analysis-table-scroll"><table><thead><tr>{Object.keys(result.rows[0]).map(k => <th key={k}>{labels.get(k) || DIMENSION_NAMES[k] || k}</th>)}</tr></thead><tbody>{result.rows.map((row, i) => <tr key={i}>{Object.entries(row).map(([k, v]) => <td key={k}>{units.has(k) ? displayValue(v, units.get(k) || "") : String(v ?? "—")}</td>)}</tr>)}</tbody></table></div></details>}
             {result.limitations.length > 0 && <ul className="analysis-limitations">{result.limitations.map((s, i) => <li key={i}>{s}</li>)}</ul>}
             <footer className="analysis-result-actions">

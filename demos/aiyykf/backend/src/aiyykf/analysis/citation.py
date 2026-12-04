@@ -96,6 +96,8 @@ def build_caliber_citations(
                 change_reason=change_reason,
                 approved_by=approved_by,
                 source_version=catalog.version,
+                calculation_basis="current_uniform",
+                effective_dates_role="governance_record",
             )
         )
     return citations

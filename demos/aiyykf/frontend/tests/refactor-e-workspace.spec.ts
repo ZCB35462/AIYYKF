@@ -2,8 +2,8 @@ import {test,expect,type Page} from '@playwright/test';
 import path from 'node:path';
 test.use({baseURL:process.env.AIYYKF_E2E_BASE_URL||'http://127.0.0.1:5187'});
 test.setTimeout(60_000);
-const fixture=(name:string)=>path.resolve('../../../var/refactor-e',name);
-const shot=(name:string)=>path.resolve('tests/artifacts/refactor-e',name);
+const fixture=(name:string)=>path.resolve(process.env.AIYYKF_E2E_FIXTURE_DIR||'../../../var/refactor-e',name);
+const shot=(name:string)=>path.resolve(process.env.AIYYKF_E2E_ARTIFACT_DIR||'tests/artifacts','refactor-e',name);
 async function login(page:Page){await page.goto('/login');await page.getByLabel('用户名').fill('demo');await page.getByLabel('密码').fill('demo');await page.getByRole('button',{name:'登录',exact:true}).click();await page.waitForURL(/\/analysis$/);}
 async function open(page:Page,section:string){await page.goto(`/admin/${section}`);await expect(page.locator('.maintenance-header')).toBeVisible();}
 test('four task entries and legacy paths lead to a usable maintenance page',async({page})=>{
@@ -43,6 +43,26 @@ test('one form publishes actual text and reopened task survives refresh',async({
   await dialog.getByRole('button',{name:'下线此版本',exact:true}).click();await dialog.getByRole('button',{name:'确认下线',exact:true}).click();await expect(dialog).not.toBeVisible();
   const library=await(await page.request.get('/api/knowledge/library')).json();expect(library.documents.some((d:{title:string})=>d.title===title)).toBe(false);
 });
+
+test('new document waits for category choices before opening a usable draft',async({page})=>{
+  await login(page);
+  let release:()=>void=()=>{};
+  const held=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('**/api/admin/workspace/documents',async route=>{
+    if(route.request().method()==='GET')await held;
+    await route.continue();
+  });
+  await page.goto('/admin/documents');
+  const create=page.getByRole('button',{name:'新增制度',exact:true});
+  await expect(create).toBeDisabled();
+  release();
+  await expect(create).toBeEnabled();await create.click();
+  const select=page.getByRole('dialog').locator('select').first();
+  const value=await select.inputValue();
+  expect(value).not.toBe('');
+  expect(await select.locator('option').evaluateAll(options=>options.map(option=>(option as HTMLOptionElement).value))).toContain(value);
+});
+
 test('feedback is claimed and resolved without publishing a model change',async({page})=>{
   await login(page);const me=await(await page.request.get('/api/me')).json();
   const answer=await(await page.request.post('/api/knowledge/ask',{headers:{'X-CSRF-Token':me.csrf_token},data:{question:'请病假需要什么材料'}})).json();

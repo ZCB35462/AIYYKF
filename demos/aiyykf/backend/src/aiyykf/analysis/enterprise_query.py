@@ -341,7 +341,8 @@ def load_csv_dir(csv_dir: "Path | str", db_path: "Path | str | None" = None) -> 
     csv_dir = Path(csv_dir)
     db_path = Path(db_path) if db_path else csv_dir / "enterprise-demo.sqlite"
     by_ent = {v: k for k, v in SLUGS.items()}
-    tables = sorted({m.table for spec in SUBJECTS.values() for m in spec.metrics.values()})
+    # Rebuild the complete clean pack, including lookup tables without metrics.
+    tables = sorted(by_ent)
     conn = sqlite3.connect(str(db_path))
     try:
         for table in tables:

@@ -115,3 +115,49 @@ def test_invalid_existing_migration_backup_blocks_upgrade(tmp_path):
         ConversationStore(path)
     with sqlite3.connect(path) as conn:
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='messages'").fetchone()
+
+
+@pytest.mark.parametrize('endpoint', ['query', 'ask'])
+def test_dataset_switch_during_execution_does_not_relabel_saved_history(tmp_path, monkeypatch, endpoint):
+    from aiyykf.analysis.capabilities import dataset_fingerprint
+    from aiyykf.api import analysis
+
+    client, _ = app_client(tmp_path)
+    csrf = login(client)
+    original_path = client.app.state.business_db_path
+    original_id = client.app.state.dataset_id
+    original_hash = dataset_fingerprint(original_path)
+
+    def switch():
+        client.app.state.business_db_path = tmp_path / 'replacement.sqlite'
+        client.app.state.dataset_id = 'replacement'
+
+    if endpoint == 'query':
+        execute = analysis.query_metrics
+        def query(*args, **kwargs):
+            result = execute(*args, **kwargs)
+            switch()
+            return result
+        monkeypatch.setattr(analysis, 'query_metrics', query)
+        response = client.post('/api/analysis/query', json={'metric_ids': ['M03'],
+            'period': {'start': '2026-02-01', 'end': '2026-03-01'}}, headers={'X-CSRF-Token': csrf})
+    else:
+        def run(*args, **kwargs):
+            switch()
+            return {'status': 'completed', 'content': 'original dataset answer'}
+        monkeypatch.setattr('aiyykf.analysis.graph.run_analysis', run)
+        response = ask(client, csrf, '2月净收款？')
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body['history_saved']
+    restored = client.get(f"/api/threads/{body['thread_id']}/messages")
+    assert restored.status_code == 409
+    assert restored.json()['error']['code'] == 'HISTORY_REAUTH_REQUIRED'
+    if endpoint == 'query':
+        assert client.get(f"/api/results/{body['result_id']}").status_code == 409
+    client.app.state.business_db_path = original_path
+    client.app.state.dataset_id = original_id
+    restored = client.get(f"/api/threads/{body['thread_id']}/messages")
+    assert restored.status_code == 200
+    assert dataset_fingerprint(original_path) == original_hash

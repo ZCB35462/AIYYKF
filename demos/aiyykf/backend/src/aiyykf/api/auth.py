@@ -6,7 +6,7 @@ import secrets
 
 from fastapi import APIRouter, Cookie, Header
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from ..core.audit import AuditLog
 from ..core.identity import AccountStore
@@ -17,8 +17,8 @@ SESSION_COOKIE = "session"
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    username: str
-    password: str
+    username: str = Field(min_length=1, max_length=48)
+    password: str = Field(min_length=1, max_length=200)
 
 
 def _err(code: str, message: str, status: int) -> JSONResponse:

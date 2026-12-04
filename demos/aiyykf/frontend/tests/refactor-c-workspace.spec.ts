@@ -16,7 +16,7 @@ async function query(page) {
   await page.getByRole("button", { name: "提问", exact: true }).click();
   await expect(page.getByTestId("single-result-area")).toContainText("80,000.00 元");
 }
-const shots = (name: string) => path.resolve("tests/artifacts/refactor-c", name);
+const shots = (name: string) => path.resolve(process.env.AIYYKF_E2E_ARTIFACT_DIR || 'tests/artifacts', 'refactor-c', name);
 
 test("desktop single result, server restore, evidence and feedback", async ({ page }) => {
   const errors: string[] = [];
@@ -50,13 +50,17 @@ test("desktop single result, server restore, evidence and feedback", async ({ pa
 test("date filter, grouping, clear filters and changed result persist", async ({ page }) => {
   await login(page);
   await query(page);
+  const queryBodies: Array<Record<string, any>> = [];
+  page.on("request", request => {
+    if (request.url().endsWith("/api/analysis/query") && request.method() === "POST") {
+      queryBodies.push(request.postDataJSON());
+    }
+  });
   await page.getByLabel("开始日期").fill("2026-01-01");
   await page.getByLabel("结束日期").fill("2026-01-31");
-  const request = page.waitForResponse(r => r.url().endsWith("/api/analysis/query") && r.request().method() === "POST");
   await page.getByRole("button", { name: "应用条件" }).click();
-  const response = await request;
-  expect(response.request().postDataJSON().period.end).toBe("2026-02-01");
   await expect(page.getByTestId("single-result-area")).toContainText("100,000.00 元");
+  expect(queryBodies.at(-1)?.period.end).toBe("2026-02-01");
   await page.reload();
   await expect(page.getByTestId("single-result-area")).toContainText("100,000.00 元");
   await expect(page.getByLabel("结束日期")).toHaveValue("2026-01-31");

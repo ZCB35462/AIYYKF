@@ -3,7 +3,7 @@ import path from "node:path";
 
 test.use({ baseURL: process.env.AIYYKF_E2E_BASE_URL || "http://127.0.0.1:5187" });
 test.setTimeout(60_000);
-const shot = (name: string) => path.resolve("tests/artifacts/refactor-d", name);
+const shot = (name: string) => path.resolve(process.env.AIYYKF_E2E_ARTIFACT_DIR || 'tests/artifacts', 'refactor-d', name);
 async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("用户名").fill("demo");

@@ -39,11 +39,11 @@ def read_conversation(app, identity, thread_id, *, workspace=None):
         raise AccessDenied("HISTORY_REAUTH_REQUIRED", "无法核验历史资料依赖") from exc
 
     def validate(dependencies):
-        if 'semantic_release_id' in dependencies:
-            catalog_store = getattr(app.state, 'semantic_catalog_store', None)
+        if "semantic_release_id" in dependencies:
+            catalog_store = getattr(app.state, "semantic_catalog_store", None)
             active_id = catalog_store.active_snapshot()[0] if catalog_store else None
-            if dependencies['semantic_release_id'] != active_id:
-                raise AccessDenied('HISTORY_REAUTH_REQUIRED', '分析定义已发布新版本，请重新查询')
+            if dependencies["semantic_release_id"] != active_id:
+                raise AccessDenied("HISTORY_REAUTH_REQUIRED", "分析定义已发布新版本，请重新查询")
         if dependencies.get("dataset_fingerprint"):
             path = getattr(app.state, "business_db_path", None)
             if path is None or dependencies.get("dataset_id") != getattr(app.state, "dataset_id", None) or dataset_fingerprint(path) != dependencies["dataset_fingerprint"]:
@@ -60,18 +60,26 @@ def read_conversation(app, identity, thread_id, *, workspace=None):
     return service.read(thread_id, identity, workspace=workspace, readable_document_keys=set(documents), validate_dependencies=validate)
 
 
-def analysis_dependencies(app) -> dict:
+def analysis_dependencies(app, *, database_path=None, dataset_id=None) -> dict:
     from ..analysis.capabilities import dataset_fingerprint
-    catalog_store = getattr(app.state, 'semantic_catalog_store', None)
+    catalog_store = getattr(app.state, "semantic_catalog_store", None)
     active_id = catalog_store.active_snapshot()[0] if catalog_store else None
     connection_id = active_connection_id(app)
     if connection_id != "local-demo":
-        # 外部连接没有本地文件可哈希；数据水位未知就如实留空，
-        # 历史重放以发布版本 + 连接身份为准。
-        return {"dataset_id": f"connection:{connection_id}", "dataset_fingerprint": None,
-                "catalog_fingerprint": catalog_fingerprint(), "semantic_release_id": active_id}
-    return {"dataset_id": str(app.state.dataset_id), "dataset_fingerprint": dataset_fingerprint(app.state.business_db_path),
-            "catalog_fingerprint": catalog_fingerprint(), "semantic_release_id": active_id}
+        return {
+            "dataset_id": f"connection:{connection_id}",
+            "dataset_fingerprint": None,
+            "catalog_fingerprint": catalog_fingerprint(),
+            "semantic_release_id": active_id,
+        }
+    return {
+        "dataset_id": str(app.state.dataset_id if dataset_id is None else dataset_id),
+        "dataset_fingerprint": dataset_fingerprint(
+            app.state.business_db_path if database_path is None else database_path
+        ),
+        "catalog_fingerprint": catalog_fingerprint(),
+        "semantic_release_id": active_id,
+    }
 
 
 def knowledge_access(identity, result):

@@ -28,6 +28,8 @@ describe("knowledge business projection", () => {
   it("distinguishes unanswered and clarification without showing retrieval internals", () => {
     expect(answerState("no_answer")).toBe("未找到充分依据");
     expect(answerState("needs_clarification")).toBe("需要补充条件");
+    expect(answerState("unsupported")).toBe("当前不支持");
+    expect(answerState("wrong_workspace")).toBe("请到经营分析查询");
   });
   it("shows a direct excerpt but preserves the complete extractive answer", () => {
     const answer = { answer: "根据制度库检索到的相关条款：完整文字", mode: "answered", citations: [{ doc_id: "p", title: "办法", snippet: "连续两天需证明。" }] };

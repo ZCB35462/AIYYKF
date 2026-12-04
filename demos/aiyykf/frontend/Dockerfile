@@ -7,7 +7,9 @@
 # bundle is served by nginx. nginx also reverse-proxies /api to the backend
 # so the browser only ever talks to one origin (no CORS, no hardcoded host).
 
-FROM node:24-bookworm AS builder
+ARG NODE_IMAGE=node:24-bookworm
+ARG NGINX_IMAGE=nginx:1.27-bookworm
+FROM ${NODE_IMAGE} AS builder
 
 ENV NPM_CONFIG_UPDATE_NOTIFIER=false \
     NPM_CONFIG_FUND=false
@@ -25,7 +27,10 @@ COPY src/ ./src/
 RUN npm run build
 
 
-FROM nginx:1.27-bookworm AS runtime
+FROM ${NGINX_IMAGE} AS runtime
+
+ARG GIT_REVISION=unknown
+LABEL org.opencontainers.image.revision=$GIT_REVISION
 
 # nginx.conf proxies /api to the backend service and serves the built SPA.
 COPY nginx.conf /etc/nginx/conf.d/default.conf

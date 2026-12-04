@@ -117,6 +117,8 @@ CALIBER_KEEP: tuple[str, ...] = (
     "valid_from",
     "valid_to",
     "source_version",
+    "calculation_basis",
+    "effective_dates_role",
 )
 """Caliber fields kept when the caliber array has to be slimmed.
 

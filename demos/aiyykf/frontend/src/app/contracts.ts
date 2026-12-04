@@ -138,6 +138,8 @@ export interface CaliberCitation {
   change_reason: string;
   approved_by: string;
   source_version: string;
+  calculation_basis?: "unspecified" | "current_uniform";
+  effective_dates_role?: "unspecified" | "governance_record";
 }
 
 // 计划 25 R3（口径单版化）：DriftWarningView 已下线 —— 跨期同比按当前版

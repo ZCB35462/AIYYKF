@@ -75,6 +75,8 @@ class QdrantVectorStore:
         **维度不同的索引里全是另一个向量空间的旧向量 ——
         拿它做相似度检索，结果是没有意义的。**
         """
+        if getattr(self, 'read_only', False):
+            raise RuntimeError('Published index is read-only; build a candidate instead')
         existing = self.collection_dim()
         if existing is not None and existing != dim:
             # 维度对不上 —— 旧向量没有参考价值，直接重建
@@ -98,6 +100,8 @@ class QdrantVectorStore:
         return False
 
     def upsert(self, points: list[tuple[str, list[float], dict[str, Any]]]) -> None:
+        if getattr(self, 'read_only', False):
+            raise RuntimeError('Published index is read-only; build a candidate instead')
         payload = {
             "points": [
                 {"id": _stable_id(pid), "vector": vec, "payload": {**meta, "point_key": pid}}
@@ -118,6 +122,8 @@ class QdrantVectorStore:
         return int(count) if isinstance(count, int) else None
 
     def delete_points(self, keys: list[str]) -> int:
+        if getattr(self, 'read_only', False):
+            raise RuntimeError('Published index is read-only; build a candidate instead')
         """按 payload 里的 point_key 删点。返回删除条数。
 
         Qdrant 的 /points/delete 只认**点 ID**（uint64/uuid）——
@@ -133,6 +139,25 @@ class QdrantVectorStore:
             payload,
         )
         return len(keys)
+
+    def collection_exists(self) -> bool | None:
+        try:
+            self._req('GET', f'/collections/{self.collection}')
+            return True
+        except urllib.error.HTTPError as exc:
+            return False if exc.code == 404 else None
+        except Exception:
+            return None
+
+    def detect_versioned_keys(self) -> bool:
+        result = self._req('POST', f'/collections/{self.collection}/points/scroll',
+            {'limit': 1, 'with_payload': True, 'with_vector': False})
+        points = (result.get('result') or {}).get('points') or []
+        if not points:
+            return False
+        payload = points[0].get('payload') or {}
+        key = str(payload.get('point_key') or '')
+        return bool(payload.get('version_id') and key.startswith(str(payload['version_id']) + '#'))
 
     def replace_all(self, points: list[tuple[str, list[float], dict[str, Any]]]) -> dict[str, int]:
         """**全量替换索引** —— 先删掉不在本次集合里的旧点，再灌新的。
@@ -150,6 +175,8 @@ class QdrantVectorStore:
 
         T54 的索引体检就是为了把这种问题挡住。
         """
+        if getattr(self, 'read_only', False):
+            raise RuntimeError('Published index is read-only; build a candidate instead')
         keep = {pid for pid, _vec, _meta in points}
         stale = self._stale_keys(keep)
         self.delete_points(stale)
@@ -163,12 +190,10 @@ class QdrantVectorStore:
         offset = None
         while True:
             path = f"/collections/{self.collection}/points/scroll"
+            body: dict[str, Any] = {"limit": 1000, "with_payload": True}
             if offset is not None:
-                path += f"?offset={offset}"
-            try:
-                res = self._req("POST", path, {"limit": 1000, "with_payload": True})
-            except Exception:
-                return stale
+                body["offset"] = offset
+            res = self._req("POST", path, body)
             result = res.get("result") or {}
             points = result.get("points") or []
             for item in points:
@@ -177,7 +202,7 @@ class QdrantVectorStore:
                 if key is not None and key not in keep:
                     stale.append(str(key))
             offset = result.get("next_page_offset")
-            if not offset or not points:
+            if offset is None or not points:
                 break
         return stale
 
@@ -199,6 +224,8 @@ class QdrantVectorStore:
         return out
 
     def drop(self) -> None:
+        if getattr(self, 'read_only', False):
+            raise RuntimeError('Published index is read-only; build a candidate instead')
         try:
             self._req("DELETE", f"/collections/{self.collection}")
         except urllib.error.HTTPError:

@@ -15,7 +15,8 @@
 #   AIYYKF_MODEL_*    - model provider config (passed through by compose)
 # Nothing about the model is baked in; the image is model-agnostic.
 
-FROM python:3.12-slim-bookworm AS builder
+ARG PYTHON_IMAGE=python:3.12-slim-bookworm
+FROM ${PYTHON_IMAGE} AS builder
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -30,17 +31,15 @@ RUN pip install --upgrade pip && \
     pip install --prefix=/install -r requirements.lock
 
 
-FROM python:3.12-slim-bookworm AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
+
+ARG GIT_REVISION=unknown
+LABEL org.opencontainers.image.revision=$GIT_REVISION
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src \
     AIYYKF_ROOT=/app
-
-# curl is used by the container healthcheck.
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends curl && \
-    rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /install /usr/local
 
@@ -64,6 +63,6 @@ EXPOSE 8765
 # key and Qdrant; marking the container unhealthy on that would take the
 # whole demo down whenever the model is not configured.
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-  CMD curl -fsS http://127.0.0.1:8765/health/live || exit 1
+  CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/health/live', timeout=4).read()"]
 
 CMD ["python", "-m", "uvicorn", "aiyykf.main:create_app_factory", "--factory", "--host", "0.0.0.0", "--port", "8765"]

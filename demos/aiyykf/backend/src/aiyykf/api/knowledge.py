@@ -108,7 +108,19 @@ def _vector_store(request: Request):
     host = os.environ.get("AIYYKF_QDRANT_HOST") or "127.0.0.1"
     port = int(os.environ.get("AIYYKF_QDRANT_PORT") or "6333")
     store = QdrantVectorStore(host=host, port=port)
-    return store if store.available() else None
+    if not store.available():
+        return None
+    # A user's authorized/date-filtered subset must never replace the shared index.
+    store.read_only = True
+    try:
+        store.versioned_keys = store.detect_versioned_keys()
+    except Exception:
+        # Reachability and key-schema discovery are separate probes.  Keep the
+        # reachable store visible to the API wiring, but mark its key schema
+        # unknown so retrieval can fall back instead of querying with the
+        # wrong identity.
+        store.versioned_keys = None
+    return store
 
 
 def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
@@ -228,6 +240,7 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 return _err("EMPTY_QUESTION", "问题不能为空", 400)
 
             from ..core.conversation_access import read_conversation, history_messages, knowledge_access
+            from ..core.question_intent import knowledge_boundary
             retrieval_question = question
             if payload.thread_id:
                 try:
@@ -236,8 +249,34 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     return _err("NOT_FOUND", "记录不存在", 404)
                 except AccessDenied as exc:
                     return _err(exc.code, exc.message, 409)
-                previous = [m["content"][:500] for m in history if m["role"] == "user"][-3:]
+                previous = [m["content"][:500] for m in history if m["role"] == "user" and not knowledge_boundary(m["content"])][-3:]
                 retrieval_question = "\n".join([*previous, question])
+
+            boundary = knowledge_boundary(question) if identity.doc_scopes else None
+            if boundary:
+                from ..knowledge.library import consultation_date
+                trace_id = secrets.token_hex(8)
+                body = {'answer': boundary['answer'], 'mode': boundary['mode'],
+                    'citations': [], 'retrieved': [], 'guidance': None, 'contains_sql': False,
+                    'execution_kind': 'not_run', 'refusal_reason': boundary['reason'], 'refusal_detail': {},
+                    'next_action': {'workspace': 'analysis', 'question': question},
+                    'as_of': consultation_date(payload.as_of).isoformat(),
+                    'version_context': {'used_versions': [], 'stale_refs': [], 'transition_notes': []},
+                    'history_saved': False, 'thread_id': None, 'result_id': 'knowledge-' + trace_id}
+                audit.record(action='knowledge.ask', user_id=identity.user_id, trace_id=trace_id,
+                    outcome=boundary['mode'], safe_details={'q_len': len(question),
+                        'execution_kind': 'not_run', 'decision': boundary['reason'], 'tool_steps': []})
+                try:
+                    from ..core.history_access import ThreadAccess
+                    body['thread_id'] = request.app.state.conversation_store.append_turn(
+                        identity=identity, thread_id=payload.thread_id, turn_id=trace_id, workspace='knowledge',
+                        question=question, answer=body['answer'], response=body, result_id=body['result_id'],
+                        access=ThreadAccess(grant_revision=identity.grant_revision, dependencies_complete=True), dependencies={})
+                    body['history_saved'] = True
+                except Exception:
+                    import logging
+                    logging.getLogger('aiyykf.history').warning('knowledge history save failed', exc_info=True)
+                return JSONResponse(content=body)
 
             # T54 体检门禁 —— **不通过就明确拒答**，不静默降级。
             blocked = _gate(request)
@@ -312,14 +351,19 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
             body["guidance"] = None
             if result["mode"] == "answered" and re.search(r"材料|步骤|流程|怎么办|如何办理|怎么申请|怎么报销", question):
                 from ..knowledge.procedure import extract_procedure
+                extraction_diagnostics = {"reason": "extraction_exception"}
                 try:
                     guidance = extract_procedure(retrieval_question, _corpus_dir(request), ctx,
                         gateway=gateway, base_result=result, strict_grounding=True)
+                    extraction_diagnostics = guidance.get("diagnostics", {"reason": guidance.get("mode", "unknown")})
                     if guidance.get("mode") == "structured" and (guidance.get("steps") or guidance.get("materials")):
                         body["guidance"] = {"steps": guidance.get("steps", []), "materials": guidance.get("materials", [])}
                 except Exception:
                     # The cited answer remains usable even if optional extraction fails.
                     pass
+                audit.record(action="knowledge.guidance", user_id=identity.user_id, trace_id=ctx.trace_id,
+                    outcome=str(extraction_diagnostics.get("reason", "unknown")),
+                    safe_details=extraction_diagnostics)
             dependencies = {d["version_id"]: d for d in result.get("dependencies") or []}
             for citation in body["citations"]:
                 version_id = citation.get("version_id") or f"{citation.get('doc_id')}@{citation.get('version')}"
@@ -334,6 +378,9 @@ def build_knowledge_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                     "q_len": len(question),
                     "execution_kind": gateway.execution_kind,
                     "prompt": prompt_fp,
+                    "decision": result.get('refusal_reason') or result['mode'],
+                    "retrieved_count": len(result.get('retrieved') or []),
+                    "citation_count": len(result.get('citations') or []),
                 },
             )
             body["history_saved"] = False

@@ -78,48 +78,7 @@ _GENERIC_ACTION_GRAMS = frozenset(
     }
 )
 
-# Questions that explicitly name a business topic must not pull unrelated
-# policies just because a generic word such as “材料” appears in every process.
-# Values are corpus categories rather than document ids so this remains valid
-# when an organisation replaces a policy document.
-_QUESTION_CATEGORY_TERMS: dict[str, tuple[str, ...]] = {
-    "leave": (
-        "请假", "休假", "病假", "事假", "年假", "婚假", "丧假", "产假",
-        "陪产假", "调休",
-    ),
-    "expense": (
-        "报销", "差旅", "费用", "发票", "住宿费", "交通费", "报账",
-    ),
-    "attendance": (
-        "考勤", "打卡", "补卡", "漏卡", "排班", "迟到", "早退", "加班",
-    ),
-    "procurement": (
-        "采购", "供应商", "到货", "收货", "退供",
-    ),
-    "warehouse": (
-        "仓储", "库存", "盘点", "调拨",
-    ),
-    "sales": (
-        "销售", "促销", "履约", "发货", "取消",
-    ),
-    "aftersales": (
-        "售后", "退换", "换货", "退货", "退回", "退款",
-    ),
-    "data": (
-        "指标", "口径", "数据使用", "数据更正", "取数权限", "数据保密",
-    ),
-    "company": (
-        "员工手册", "组织职责", "行为准则", "职责分工",
-    ),
-}
-
 _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
-_VERSION_HISTORY_TERMS = frozenset(
-    {"版本", "旧版", "新版", "历史", "变更", "修订记录"}
-)
-_VERSION_HISTORY_HEADINGS = frozenset(
-    {"版本差异", "历史版本", "版本变更", "变更记录", "版本记录", "修订记录"}
-)
 # Calibrated 2026-10-23 against the reviewed corpus. Pass rule (any of):
 #   1. best-hit bigram coverage ≥ 0.3   (in-scope 0.43–1.00 / out 0.00–0.14)
 #   2. ≥2 distinct matched bigrams      (small corpora phrase differently)
@@ -243,38 +202,10 @@ def _gate_bigrams(question: str) -> set[str]:
     return out
 
 
-def _question_categories(question: str) -> set[str]:
-    """Return explicit business categories named by the question.
-
-    A generic process word is insufficient to select a category. For example,
-    “材料” occurs in leave, procurement, and expense processes, while “病假”
-    unambiguously identifies the leave policy family.
-    """
-    return {
-        category
-        for category, terms in _QUESTION_CATEGORY_TERMS.items()
-        if any(term in question for term in terms)
-    }
-
-
-def _asks_for_version_history(question: str) -> bool:
-    """Whether the user explicitly wants version history or differences."""
-    return any(term in question for term in _VERSION_HISTORY_TERMS)
-
-
-def _is_version_history_chunk(hit: Any) -> bool:
-    """Version-difference tables support audit questions, not current-rule asks."""
-    headings = getattr(hit, "heading_path", ()) or ()
-    return any(
-        marker in heading
-        for heading in headings
-        for marker in _VERSION_HISTORY_HEADINGS
-    )
-
-
 #: P5-E（2026-11-10）：问句「点名制度」检测 —— 书名号/ZSK 编号/标题关键词。
 _TITLE_MARK_RE = re.compile(r"《([^》]{2,})》")
 _ZSK_ID_RE = re.compile(r"ZSK-[A-Z]{2,4}-\d{3}")
+_POLICY_LIST_ITEM = re.compile(r'(?:[-*+]\s*|\d+[.、)）]\s*)?《[^》]+》[;；,.，。]?')
 _DOC_SUFFIXES = (
     "管理办法", "管理规定", "管理细则", "管理规范", "管理规则", "管理流程", "管理制度",
     "实施细则", "实施方案", "操作规程", "操作手册", "审批流程", "审批权限", "使用规定",
@@ -435,7 +366,8 @@ def _chunks_for(
 
 
 def _is_personal(question: str) -> bool:
-    return any(h in question for h in _PERSONAL_HINTS)
+    from ..core.question_intent import is_personal_amount
+    return is_personal_amount(question) or any(h in question for h in _PERSONAL_HINTS)
 
 
 def _applicable_docs(
@@ -541,10 +473,37 @@ def _why_not_applicable(er: Any, as_of: date) -> str:
 
 
 def _conflict_categories(docs: list[DocumentMeta]) -> set[str]:
-    seen: dict[str, set[str]] = {}
+    seen: dict[str, set[tuple[str, str]]] = {}
     for d in docs:
-        seen.setdefault(d.category, set()).add(version_identity(d))
-    return {category for category, versions in seen.items() if len(versions) > 1}
+        seen.setdefault(d.category, set()).add((d.doc_id, d.version))
+    return {c for c, identities in seen.items() if len(identities) > 1}
+
+
+def _topic_context(question: str, hits: list[Any], by_doc: dict[str, DocumentMeta]) -> list[Any]:
+    """Only prune when a question explicitly matches a policy-title topic."""
+    if any(term in question for term in ('阅读', '必读', '应读', '目录', '哪些制度', '制度有哪些', '制度清单')):
+        return hits
+    terms = _gate_bigrams(question) - {'申请', '审批', '已批', '批准', '取消', '撤销', '规则', '材料', '办理', '同意'}
+    title_terms = {key: terms & _question_bigrams(_title_cores(doc.title)[-1]) for key, doc in by_doc.items()}
+    anchors = set().union(*title_terms.values()) if title_terms else set()
+    if not anchors:
+        return hits
+    primary = {key for key, matched in title_terms.items() if matched}
+    referenced = {key for key, doc in by_doc.items() if key in question or doc.title in question or any(
+        key in by_doc[source].body or doc.title in by_doc[source].body for source in primary)}
+    def has_topic_evidence(hit):
+        # A stand-alone policy name in a reading list does not support that policy's rules.
+        body = '\n'.join(line for line in hit.text.splitlines() if not _POLICY_LIST_ITEM.fullmatch(line.strip()))
+        return any(term in body for term in terms)
+    return [hit for hit in hits if hit.doc_id in primary | referenced or has_topic_evidence(hit)]
+
+
+def _cited_version_context(context, citations, dependencies):
+    cited = {(c['doc_id'], c['version']) for c in citations}
+    applicable = context.get('applicable_versions', [])
+    return {**context, 'used_versions': [v for v in applicable if (v['doc_id'], v['version']) in cited],
+        'generation_versions': [{'doc_id': d['doc_id'], 'version': d['version'], 'version_id': d['version_id']} for d in dependencies],
+        'transition_notes': [n for n in context.get('transition_notes', []) if any(n.startswith(doc + ' ') for doc, _ in cited)]}
 
 
 def answer_policy_question(
@@ -694,12 +653,19 @@ def answer_policy_question(
                 "transition_notes": [],
             },
         }
+    if _is_personal(q):
+        return {'answer':'制度库不保存个人余额、审批进度或单据状态，无法查询这类个人事实。请到已授权的人事、假勤或单据系统核对；如需了解制度规则，请另提具体规则问题。',
+            'citations':[],'retrieved':[],'mode':'needs_clarification','refusal_reason':'personal_fact',
+            'context_manifest':[],'dependencies':[],
+            'version_context':{'resolved_as_of':_resolve_as_of(as_of).isoformat(),'used_versions':[],'stale_refs':[],'transition_notes':[]}}
     # T35: 不传 as_of 时按**今日**解析生效版本，而不是把全部版本混在一起检索。
     # 原来这里 as_of is None 就返回全部文档 —— 已废止制度和现行制度被同等引用，
     # 回答里却没有任何版本声明。
     resolved_as_of = _resolve_as_of(as_of)
     docs = _applicable_docs(visible, resolved_as_of, event)
     version_context = _version_context(visible, resolved_as_of, event)
+    version_context['applicable_versions'] = version_context.pop('used_versions')
+    version_context['used_versions'] = []
     if as_of is not None and not docs:
         return {
             "answer": (
@@ -746,46 +712,6 @@ def answer_policy_question(
         for h in hits
         if h.doc_id in by_doc and version_identity(by_doc[h.doc_id]) in visible_ids
     ]
-    # Explicit business categories narrow the evidence window before the
-    # per-document packing step. A question can name several categories; then
-    # evidence from each named category remains eligible. Named-document
-    # questions bypass this filter because the user has already chosen the
-    # authoritative policy explicitly.
-    explicit_categories = _question_categories(q)
-    top_category = by_doc[hits[0].doc_id].category if hits else ""
-    if explicit_categories and not named and top_category in explicit_categories:
-        category_hits = [
-            h
-            for h in hits
-            if by_doc[h.doc_id].category in explicit_categories
-        ]
-        if category_hits:
-            dropped = len(hits) - len(category_hits)
-            if dropped:
-                limitations.append(
-                    {
-                        "reason": "topic_category",
-                        "dropped_blocks": dropped,
-                        "kept_categories": sorted(explicit_categories),
-                    }
-                )
-            hits = category_hits
-    # Version-difference appendices are often retrieved by lexical overlap but
-    # should not displace the operative rule for a normal "what do I do now"
-    # question. Keep them when the user explicitly asks about versions/history.
-    if hits and not _asks_for_version_history(q):
-        without_version_history = [
-            h for h in hits if not _is_version_history_chunk(h)
-        ]
-        dropped = len(hits) - len(without_version_history)
-        if dropped:
-            limitations.append(
-                {
-                    "reason": "version_history_context",
-                    "dropped_blocks": dropped,
-                }
-            )
-            hits = without_version_history
     # P9-A：打包窗口由生效上下文策略驱动（per_doc_cap/token_budget/dedupe）。
     # 默认策略 = 现行行为（每文档 2 块、不去重、预算不截断）—— 无发布零变化。
     #
@@ -793,7 +719,25 @@ def answer_policy_question(
     # 不只约束引用列表：按排名取、每 doc 限 N 块、收满 k 为止。
     # 文档多样性优先 —— 同一 doc 的第 3 块让位给其它文档的第一块
     # （该 doc 的 top-N 仍在窗口内，引用不减块；A17 的同文档两条款不受影响）。
-    candidate_hits = hits
+    candidate_hits = _topic_context(q, hits, by_doc)
+    if len(candidate_hits) != len(hits):
+        limitations.append({'reason': 'title_topic_filter', 'dropped_blocks': len(hits) - len(candidate_hits)})
+    # Keep prerequisite clauses for the requested operation before the per-document cap.
+    # E.g. cancellation eligibility must not lose its approval condition to a balance table.
+    cancellation_terms=('撤销','取消')
+    operation_terms=list(cancellation_terms) if any(term in q for term in cancellation_terms) else []
+    if operation_terms and candidate_hits:
+        primary=candidate_hits[0].doc_id
+        primary_hits=[h for h in candidate_hits if h.doc_id==primary]
+        def operation_match(hit):
+            body=hit.text.split('\n',1)[-1]
+            return any(re.search(re.escape(term)+r'[^。；\n]{0,35}(?:须|需|确认|审批|退回|扣减|不得|不超过)',body)
+                       or re.search(r'(?:须|需|确认|审批|退回|扣减|不得|不超过)[^。；\n]{0,35}'+re.escape(term),body)
+                       for term in operation_terms)
+        relevant=[h for h in primary_hits if operation_match(h)]
+        if len(relevant)>=2:
+            prioritized={h.chunk_id for h in relevant}
+            candidate_hits=relevant+[h for h in candidate_hits if h.chunk_id not in prioritized]
     # dedupe（策略开启才生效）：同内容块只留排名最高的一块。
     if policy.dedupe:
         _seen_texts: set[str] = set()
@@ -956,7 +900,7 @@ def answer_policy_question(
     conflicts = _conflict_categories([by_doc[c["doc_id"]] for c in citations if c["doc_id"] in by_doc])
     if conflicts:
         conflict_note = (
-            "注意：该时点存在多个同时生效的制度版本（版本冲突），以下并列展示，未做静默取舍：\n"
+            "注意：同类制度存在多份同时适用的资料，以下并列展示；请核对各自版本和适用范围，不自动判定条款相互矛盾：\n"
         )
 
     # T35: 引用到不适用版本时必须显式警告 —— 不能让读者以为废止制度仍然有效。
@@ -974,26 +918,6 @@ def answer_policy_question(
             + '\n'.join(stale_lines)
             + '\n'
         )
-
-    if _is_personal(q):
-        parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS]]
-        answer = (
-            "该问题涉及个人余额、审批进度或个单据状态，属于人事系统中的个人事实，"
-            "制度库无法直接回答，请至人事/假勤系统查询。\n"
-            "相关制度规则摘录如下，仅供理解口径：\n"
-            + stale_note
-            + "\n".join(parts)
-            + f"\n\n{_DISCLAIMER}"
-        )
-        return {
-            "answer": answer,
-            "citations": citations,
-            "retrieved": retrieved,
-            "mode": "needs_clarification",
-            "context_manifest": context_manifest,
-            "dependencies": dependencies,
-            "version_context": version_context,
-        }
 
     # D-03: relevance gate —— **放在个人问题路由之后**。
     #
@@ -1117,6 +1041,14 @@ def answer_policy_question(
             include_constraints="constraints" in policy.layers,
         )
         if composed:
+            # Numbered answer references select display sources; keep the full manifest/dependencies for replay.
+            numbers = sorted({int(m.group(1)) for m in re.finditer(r'\[(\d+)\]', composed)})
+            if numbers:
+                mapping = {old: new for new, old in enumerate(numbers, start=1)}
+                composed = re.sub(r'\[(\d+)\]', lambda m: f'[{mapping[int(m.group(1))]}]', composed)
+                citations = [citations[i - 1] for i in numbers]
+                used = {(c['doc_id'], c['chunk_id']) for c in citations}
+                retrieved = [h for h in retrieved if (h['doc_id'], h['chunk_id']) in used]
             return {
                 "answer": composed,
                 "citations": citations,
@@ -1124,7 +1056,7 @@ def answer_policy_question(
                 "mode": "answered",
                 "context_manifest": context_manifest,
                 "dependencies": dependencies,
-                "version_context": version_context,
+                "version_context": _cited_version_context(version_context, citations, dependencies),
                 "limitations": limitations,
                 "context_policy": policy_obs,
             }
@@ -1136,7 +1068,7 @@ def answer_policy_question(
         "mode": "answered",
         "context_manifest": context_manifest,
         "dependencies": dependencies,
-        "version_context": version_context,
+        "version_context": _cited_version_context(version_context, citations, dependencies),
         "limitations": limitations,
         "context_policy": policy_obs,
     }
@@ -1272,7 +1204,7 @@ def _compose_model_answer(
             f"用户问题：{question}\n\n制度摘录：\n" + "\n\n".join(excerpts)
         )
         if conflict_note and include_constraints:
-            user_text = "注意：存在多个同时生效的制度版本，需并列说明。\n" + user_text
+            user_text = conflict_note + user_text
         # K04：知识回答系统指令走注册模板（knowledge.grounding，单一真源）
         from ..core.prompt_assets import render_template
 
@@ -1293,8 +1225,11 @@ def _compose_model_answer(
                 messages.append({"role": "assistant", "content": a_ex})
         messages.append({"role": "user", "content": user_text})
         reply = model_gateway.respond(messages)
-        content = (reply.content or "").strip() if reply.ok else ""
+        content = (reply.content or "").strip() if reply.ok and not reply.truncated else ""
         if not content:
+            return None
+        numbers = [int(m.group(1)) for m in re.finditer(r'\[(\d+)\]', content)]
+        if any(i < 1 or i > min(len(citations), max_citations) for i in numbers):
             return None
         return content + f"\n\n{_DISCLAIMER}"
     except Exception:

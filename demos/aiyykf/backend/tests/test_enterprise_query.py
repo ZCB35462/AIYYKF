@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import csv
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -273,6 +274,24 @@ def test_result_carries_run_id_period_source(db: Path) -> None:
 def test_clean_csv_units_are_cents_not_yuan() -> None:
     manifest = json.loads((DEMO_DIR / "manifest.json").read_text(encoding="utf-8"))
     assert "整数分" in manifest["amount_note"]  # P2 约定：CSV/SQLite 均为分
+
+
+def test_fresh_csv_database_contains_every_manifest_table(tmp_path: Path) -> None:
+    manifest = json.loads((DEMO_DIR / 'manifest.json').read_text(encoding='utf-8'))
+    database = load_csv_dir(DEMO_DIR, tmp_path / 'fresh.sqlite')
+    with sqlite3.connect(database) as conn:
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        assert tables == {table['ent_table'] for table in manifest['tables']}
+        total = 0
+        for table in manifest['tables']:
+            with (DEMO_DIR / (table['table'] + '.csv')).open(encoding='utf-8-sig', newline='') as stream:
+                count = sum(any(value.strip() for value in row) for row in list(csv.reader(stream))[1:])
+            assert count == table['imported']
+            actual = conn.execute('SELECT count(*) FROM "' + table['ent_table'] + '"').fetchone()[0]
+            assert actual == count
+            total += actual
+        assert len(tables) == manifest['totals']['tables'] == 58
+        assert total == manifest['totals']['imported'] == 10761
 
 
 def test_real_demo_csvs_match_oracle_without_double_conversion(tmp_path: Path) -> None:
