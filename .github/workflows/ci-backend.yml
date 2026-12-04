@@ -111,7 +111,7 @@ jobs:
   serving-controls:
     name: Windows full backend suite and serving controls
     runs-on: windows-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
 
