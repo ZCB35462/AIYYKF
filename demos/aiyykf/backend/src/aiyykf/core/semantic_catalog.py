@@ -417,6 +417,7 @@ class SemanticCatalogStore:
                     overdue_hours INTEGER NOT NULL DEFAULT 24,
                     escalation_hours INTEGER NOT NULL DEFAULT 48,
                     notification_channel TEXT NOT NULL DEFAULT 'in_app',
+                    notification_format TEXT NOT NULL DEFAULT 'generic',
                     updated_at TEXT NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS data_health_notifications (
@@ -456,6 +457,11 @@ class SemanticCatalogStore:
                 conn.execute("ALTER TABLE data_columns ADD COLUMN pii_level INTEGER NOT NULL DEFAULT 0")
             if "pii_masking" not in column_columns:
                 conn.execute("ALTER TABLE data_columns ADD COLUMN pii_masking INTEGER NOT NULL DEFAULT 1")
+            policy_columns = {r[1] for r in conn.execute("PRAGMA table_info(data_health_policy)")}
+            if "notification_format" not in policy_columns:
+                conn.execute(
+                    "ALTER TABLE data_health_policy ADD COLUMN notification_format TEXT NOT NULL DEFAULT 'generic'"
+                )
 
     def create_connection(self, payload: dict[str, Any]) -> dict[str, Any]:
         connector = str(payload["connector"])
@@ -871,6 +877,7 @@ class SemanticCatalogStore:
             "overdue_hours": int(policy_row["overdue_hours"]) if policy_row else 24,
             "escalation_hours": int(policy_row["escalation_hours"]) if policy_row else 48,
             "notification_channel": policy_row["notification_channel"] if policy_row else "in_app",
+            "notification_format": policy_row["notification_format"] if policy_row else "generic",
             "webhook_configured": bool((os.environ.get("AIYYKF_HEALTH_WEBHOOK_URL") or "").strip()),
         }
         notification_counts = {str(row["status"]): int(row["count"]) for row in notification_rows}
@@ -1041,6 +1048,7 @@ class SemanticCatalogStore:
             "overdue_hours": int(row["overdue_hours"]) if row else 24,
             "escalation_hours": int(row["escalation_hours"]) if row else 48,
             "notification_channel": row["notification_channel"] if row else "in_app",
+            "notification_format": row["notification_format"] if row else "generic",
         }
 
     def set_health_policy(
@@ -1049,6 +1057,7 @@ class SemanticCatalogStore:
         overdue_hours: int,
         escalation_hours: int,
         notification_channel: str = "in_app",
+        notification_format: str = "generic",
     ) -> dict[str, Any]:
         if not 1 <= overdue_hours <= 720 or not 1 <= escalation_hours <= 720:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "健康阈值必须在 1..720 小时")
@@ -1056,16 +1065,20 @@ class SemanticCatalogStore:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "升级阈值不能早于超时阈值")
         if notification_channel not in {"in_app", "webhook"}:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "通知渠道只支持应用内或 Webhook")
+        if notification_format not in {"generic", "wecom", "dingtalk"}:
+            raise SemanticCatalogError("INVALID_HEALTH_POLICY", "Webhook 格式只支持通用、企业微信或钉钉")
         with state_connection(self.db_path, write=True) as conn:
             conn.execute(
                 """
                 INSERT INTO data_health_policy(
-                    model_id,overdue_hours,escalation_hours,notification_channel,updated_at
-                ) VALUES (?,?,?,?,?)
+                    model_id,overdue_hours,escalation_hours,notification_channel,
+                    notification_format,updated_at
+                ) VALUES (?,?,?,?,?,?)
                 ON CONFLICT(model_id) DO UPDATE SET
                     overdue_hours=excluded.overdue_hours,
                     escalation_hours=excluded.escalation_hours,
                     notification_channel=excluded.notification_channel,
+                    notification_format=excluded.notification_format,
                     updated_at=excluded.updated_at
                 """,
                 (
@@ -1073,6 +1086,7 @@ class SemanticCatalogStore:
                     overdue_hours,
                     escalation_hours,
                     notification_channel,
+                    notification_format,
                     _now(),
                 ),
             )
@@ -1080,6 +1094,7 @@ class SemanticCatalogStore:
             "overdue_hours": overdue_hours,
             "escalation_hours": escalation_hours,
             "notification_channel": notification_channel,
+            "notification_format": notification_format,
         }
 
     def set_connection_enabled(
@@ -1425,6 +1440,13 @@ class SemanticCatalogStore:
                 """,
                 (now, int(limit)),
             ).fetchall()
+            policy_row = conn.execute(
+                "SELECT notification_format FROM data_health_policy WHERE model_id=?",
+                (BUILTIN_MODEL_ID,),
+            ).fetchone()
+            notification_format = (
+                str(policy_row["notification_format"]) if policy_row is not None else "generic"
+            )
             for row in rows:
                 if not url:
                     conn.execute(
@@ -1440,10 +1462,32 @@ class SemanticCatalogStore:
                     continue
                 attempts = int(row["attempts"]) + 1
                 error = ""
+                payload_json = str(row["payload_json"])
+                if notification_format in {"wecom", "dingtalk"}:
+                    try:
+                        generic_payload = json.loads(payload_json)
+                    except (TypeError, ValueError):
+                        generic_payload = {}
+                    details = generic_payload.get("details") or {}
+                    message = str(
+                        details.get("message")
+                        or generic_payload.get("note")
+                        or generic_payload.get("event")
+                        or "来源健康事件"
+                    )
+                    payload_json = json.dumps(
+                        {
+                            "msgtype": "text",
+                            "text": {
+                                "content": f"[AIYYKF] {generic_payload.get('event', 'health')}：{message}（{row['issue_id']}）"
+                            },
+                        },
+                        ensure_ascii=False,
+                    )
                 try:
                     request = urllib.request.Request(
                         url,
-                        data=str(row["payload_json"]).encode("utf-8"),
+                        data=payload_json.encode("utf-8"),
                         headers={"Content-Type": "application/json"},
                         method="POST",
                     )

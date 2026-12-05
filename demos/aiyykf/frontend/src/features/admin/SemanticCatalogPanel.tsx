@@ -42,6 +42,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
   const [healthOverdueHours, setHealthOverdueHours] = useState(24);
   const [healthEscalationHours, setHealthEscalationHours] = useState(48);
   const [healthChannel, setHealthChannel] = useState<"in_app" | "webhook">("in_app");
+  const [healthFormat, setHealthFormat] = useState<"generic" | "wecom" | "dingtalk">("generic");
   const [connectionDraft, setConnectionDraft] = useState({
     name: "",
     database_name: "",
@@ -69,6 +70,13 @@ export function SemanticCatalogPanel({ mode }: Props) {
     setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
     setHealthEscalationHours(value.health?.policy?.escalation_hours || 48);
     setHealthChannel(value.health?.policy?.notification_channel === "webhook" ? "webhook" : "in_app");
+    setHealthFormat(
+      value.health?.policy?.notification_format === "wecom"
+        ? "wecom"
+        : value.health?.policy?.notification_format === "dingtalk"
+          ? "dingtalk"
+          : "generic",
+    );
   }
 
   useEffect(() => {
@@ -93,6 +101,13 @@ export function SemanticCatalogPanel({ mode }: Props) {
         setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
         setHealthEscalationHours(value.health?.policy?.escalation_hours || 48);
         setHealthChannel(value.health?.policy?.notification_channel === "webhook" ? "webhook" : "in_app");
+        setHealthFormat(
+          value.health?.policy?.notification_format === "wecom"
+            ? "wecom"
+            : value.health?.policy?.notification_format === "dingtalk"
+              ? "dingtalk"
+              : "generic",
+        );
       })
       .catch((reason) => {
         if (!ignore) setError((reason as Error).message);
@@ -270,6 +285,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
             overdue_hours: healthOverdueHours,
             escalation_hours: healthEscalationHours,
             notification_channel: healthChannel,
+            notification_format: healthFormat,
           },
         }),
       "健康问题策略已保存",
@@ -364,6 +380,9 @@ export function SemanticCatalogPanel({ mode }: Props) {
                 <label>通知渠道<select value={healthChannel} onChange={(event) => setHealthChannel(event.target.value as "in_app" | "webhook")}>
                   <option value="in_app">仅应用内</option><option value="webhook">Webhook</option>
                 </select></label>
+                {healthChannel === "webhook" && <label>Webhook 格式<select value={healthFormat} onChange={(event) => setHealthFormat(event.target.value as "generic" | "wecom" | "dingtalk")}>
+                  <option value="generic">通用 JSON</option><option value="wecom">企业微信</option><option value="dingtalk">钉钉</option>
+                </select></label>}
               </div>
               {healthChannel === "webhook" && !catalog.health.policy?.webhook_configured && (
                 <p className="maintenance-error" role="alert">服务端未配置 AIYYKF_HEALTH_WEBHOOK_URL，通知会标记为跳过。</p>

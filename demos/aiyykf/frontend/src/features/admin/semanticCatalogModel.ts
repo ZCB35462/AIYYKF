@@ -231,6 +231,7 @@ export interface HealthOverview {
     overdue_hours: number;
     escalation_hours: number;
     notification_channel: string;
+    notification_format?: string;
     webhook_configured?: boolean;
   };
   summary: {

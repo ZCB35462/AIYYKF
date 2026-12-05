@@ -6,6 +6,8 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import pytest
+
 from test_semantic_catalog_admin import _app
 
 
@@ -79,3 +81,49 @@ def test_webhook_outbox_skips_when_url_is_not_configured(tmp_path, monkeypatch):
     overview = store.health_overview()
     assert overview["notifications"]["skipped"] == 1
     assert overview["notifications"]["recent"][0]["last_error"] == "WEBHOOK_NOT_CONFIGURED"
+
+
+@pytest.mark.parametrize("notification_format", ["wecom", "dingtalk"])
+def test_vendor_text_payload_formats(tmp_path, monkeypatch, notification_format):
+    client, csrf = _app(tmp_path)
+    store = client.app.state.semantic_catalog_store
+    policy = client.patch(
+        "/api/admin/workspace/semantic-catalog/health-policy",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "overdue_hours": 1,
+            "escalation_hours": 2,
+            "notification_channel": "webhook",
+            "notification_format": notification_format,
+        },
+    )
+    assert policy.status_code == 200, policy.text
+    received: list[dict] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):  # noqa: N802
+            length = int(self.headers.get("Content-Length") or 0)
+            received.append(json.loads(self.rfile.read(length) or b"{}"))
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *_args):
+            return None
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setenv(
+        "AIYYKF_HEALTH_WEBHOOK_URL",
+        f"http://127.0.0.1:{server.server_address[1]}/health",
+    )
+    try:
+        _drift(store)
+        result = store.dispatch_health_notifications()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+    assert result["sent"] == 1, result
+    assert received[0]["msgtype"] == "text"
+    assert "opened" in received[0]["text"]["content"]

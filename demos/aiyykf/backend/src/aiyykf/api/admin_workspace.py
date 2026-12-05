@@ -147,6 +147,7 @@ class SemanticHealthPolicyIn(Input):
     overdue_hours: int = Field(ge=1, le=720)
     escalation_hours: int = Field(ge=1, le=720)
     notification_channel: str = Field(default="in_app", pattern=r'^(in_app|webhook)$')
+    notification_format: str = Field(default="generic", pattern=r'^(generic|wecom|dingtalk)$')
 
 
 class SemanticWatermarkIn(RevisionIn):
@@ -394,6 +395,7 @@ def build_admin_workspace_router(
             overdue_hours=payload.overdue_hours,
             escalation_hours=payload.escalation_hours,
             notification_channel=payload.notification_channel,
+            notification_format=payload.notification_format,
         )
         audit.record(
             action='maintenance.semantic.health_policy',
@@ -403,6 +405,8 @@ def build_admin_workspace_router(
             safe_details={
                 'overdue_hours': payload.overdue_hours,
                 'escalation_hours': payload.escalation_hours,
+                'notification_channel': payload.notification_channel,
+                'notification_format': payload.notification_format,
             },
         )
         return result
