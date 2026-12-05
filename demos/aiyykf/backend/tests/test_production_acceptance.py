@@ -109,6 +109,25 @@ def test_production_personal_refusal_contract_is_exact():
     assert not runner.automatic_check(case, 200, wrong, {})["passed"]
 
 
+def test_execution_identity_allows_only_real_answers_or_server_refusals():
+    runner = _module()
+    assert runner.execution_ok({"kind": "amount"}, {"execution_kind": "real"})
+    assert not runner.execution_ok({"kind": "amount"}, {"execution_kind": "not_run"})
+    assert not runner.execution_ok({"kind": "amount"}, {"execution_kind": "test-double"})
+    assert runner.execution_ok({"kind": "refusal"}, {"execution_kind": "not_run"})
+    assert runner.execution_ok({"kind": "boundary"}, {"execution_kind": "not_run"})
+
+
+def test_network_call_total_is_summed_across_cases():
+    runner = _module()
+    records = [
+        {"id": "A01", "network_calls": 3},
+        {"id": "K01", "network_calls": 1},
+        {"id": "N01", "network_calls": 0},
+    ]
+    assert runner.total_network_calls(records) == 4
+
+
 def test_production_real_mode_requires_confirmation_before_snapshot_access(tmp_path):
     result = subprocess.run(
         [

@@ -206,6 +206,18 @@ def automatic_check(case: dict, status: int, body: dict, docs: dict) -> dict:
     return {"passed": None, "reason": "manual_review_required"}
 
 
+def execution_ok(case: dict, body: dict) -> bool:
+    """A real answer needs the real gateway; a server refusal is valid as not_run."""
+    kind = body.get("execution_kind")
+    if kind == "real":
+        return True
+    return kind == "not_run" and case.get("kind") in {"refusal", "boundary"}
+
+
+def total_network_calls(records: list[dict]) -> int:
+    return sum(int(record.get("network_calls") or 0) for record in records)
+
+
 def _copy_snapshot(snapshot: Path, runtime: Path) -> None:
     var = runtime / "var"
     var.mkdir(parents=True, exist_ok=False)
@@ -467,7 +479,9 @@ def main() -> int:
                     "requests": [{"http_status": r.status_code, "response": r.json()} for r in responses],
                 }
                 records.append(record)
-                if args.real and (automatic.get("passed") is False or body.get("execution_kind") not in {"real", None}):
+                if args.real and (
+                    automatic.get("passed") is False or not execution_ok(case, body)
+                ):
                     status_name = "STOPPED_ACCURACY_BAR"
                     break
                 if not args.real and response.status_code != 200:
@@ -490,7 +504,7 @@ def main() -> int:
         "input_hashes": input_hashes,
         "spend_before": spend_before,
         "spend": ledger.summary(),
-        "external_model_calls": holder.get("network_calls", 0),
+        "external_model_calls": total_network_calls(records),
         "price_source": "https://api-docs.deepseek.com/zh-cn/quick_start/pricing/",
         "verified_price_date": args.verified_price_date,
         "input_reservation_tokens": INPUT_CEILING,
