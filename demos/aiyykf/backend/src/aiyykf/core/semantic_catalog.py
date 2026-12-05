@@ -879,6 +879,10 @@ class SemanticCatalogStore:
             "notification_channel": policy_row["notification_channel"] if policy_row else "in_app",
             "notification_format": policy_row["notification_format"] if policy_row else "generic",
             "webhook_configured": bool((os.environ.get("AIYYKF_HEALTH_WEBHOOK_URL") or "").strip()),
+            "email_configured": bool(
+                (os.environ.get("AIYYKF_HEALTH_EMAIL_TO") or "").strip()
+                and (os.environ.get("AIYYKF_SMTP_HOST") or "").strip()
+            ),
         }
         notification_counts = {str(row["status"]): int(row["count"]) for row in notification_rows}
         notifications = {
@@ -1063,8 +1067,8 @@ class SemanticCatalogStore:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "健康阈值必须在 1..720 小时")
         if escalation_hours < overdue_hours:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "升级阈值不能早于超时阈值")
-        if notification_channel not in {"in_app", "webhook"}:
-            raise SemanticCatalogError("INVALID_HEALTH_POLICY", "通知渠道只支持应用内或 Webhook")
+        if notification_channel not in {"in_app", "webhook", "email"}:
+            raise SemanticCatalogError("INVALID_HEALTH_POLICY", "通知渠道只支持应用内、Webhook 或邮件")
         if notification_format not in {"generic", "wecom", "dingtalk"}:
             raise SemanticCatalogError("INVALID_HEALTH_POLICY", "Webhook 格式只支持通用、企业微信或钉钉")
         with state_connection(self.db_path, write=True) as conn:
@@ -1390,7 +1394,8 @@ class SemanticCatalogStore:
             "SELECT notification_channel FROM data_health_policy WHERE model_id=?",
             (BUILTIN_MODEL_ID,),
         ).fetchone()
-        if policy is None or policy["notification_channel"] != "webhook":
+        channel = str(policy["notification_channel"]) if policy is not None else "in_app"
+        if channel not in {"webhook", "email"}:
             return
         try:
             detail_payload = json.loads(details or "{}")
@@ -1408,12 +1413,13 @@ class SemanticCatalogStore:
             INSERT INTO data_health_notifications(
                 notification_id,issue_id,event,channel,payload_json,status,
                 attempts,last_error,created_at,next_attempt_at,sent_at
-            ) VALUES (?,?,?,'webhook',?,'pending',0,NULL,?, ?,NULL)
+            ) VALUES (?,?,?,?,?,'pending',0,NULL,?, ?,NULL)
             """,
             (
                 f"notify-{uuid.uuid4().hex[:12]}",
                 issue_id,
                 event,
+                channel,
                 json.dumps(payload, ensure_ascii=False, sort_keys=True),
                 now,
                 now,
@@ -1448,56 +1454,71 @@ class SemanticCatalogStore:
                 str(policy_row["notification_format"]) if policy_row is not None else "generic"
             )
             for row in rows:
-                if not url:
-                    conn.execute(
-                        """
-                        UPDATE data_health_notifications
-                        SET status='skipped',attempts=attempts+1,
-                            last_error='WEBHOOK_NOT_CONFIGURED'
-                        WHERE notification_id=?
-                        """,
-                        (row["notification_id"],),
-                    )
-                    skipped += 1
-                    continue
                 attempts = int(row["attempts"]) + 1
                 error = ""
                 payload_json = str(row["payload_json"])
-                if notification_format in {"wecom", "dingtalk"}:
-                    try:
-                        generic_payload = json.loads(payload_json)
-                    except (TypeError, ValueError):
-                        generic_payload = {}
-                    details = generic_payload.get("details") or {}
-                    message = str(
-                        details.get("message")
-                        or generic_payload.get("note")
-                        or generic_payload.get("event")
-                        or "来源健康事件"
-                    )
-                    payload_json = json.dumps(
-                        {
-                            "msgtype": "text",
-                            "text": {
-                                "content": f"[AIYYKF] {generic_payload.get('event', 'health')}：{message}（{row['issue_id']}）"
+                channel = str(row["channel"] or "webhook")
+                if channel == "email":
+                    error = self._send_email_health(payload_json)
+                else:
+                    if not url:
+                        conn.execute(
+                            """
+                            UPDATE data_health_notifications
+                            SET status='skipped',attempts=attempts+1,
+                                last_error='WEBHOOK_NOT_CONFIGURED'
+                            WHERE notification_id=?
+                            """,
+                            (row["notification_id"],),
+                        )
+                        skipped += 1
+                        continue
+                    if notification_format in {"wecom", "dingtalk"}:
+                        try:
+                            generic_payload = json.loads(payload_json)
+                        except (TypeError, ValueError):
+                            generic_payload = {}
+                        details = generic_payload.get("details") or {}
+                        message = str(
+                            details.get("message")
+                            or generic_payload.get("note")
+                            or generic_payload.get("event")
+                            or "来源健康事件"
+                        )
+                        payload_json = json.dumps(
+                            {
+                                "msgtype": "text",
+                                "text": {
+                                    "content": f"[AIYYKF] {generic_payload.get('event', 'health')}：{message}（{row['issue_id']}）"
+                                },
                             },
-                        },
-                        ensure_ascii=False,
+                            ensure_ascii=False,
+                        )
+                    try:
+                        request = urllib.request.Request(
+                            url,
+                            data=payload_json.encode("utf-8"),
+                            headers={"Content-Type": "application/json"},
+                            method="POST",
+                        )
+                        with urllib.request.urlopen(request, timeout=5) as response:
+                            if not 200 <= int(response.status) < 300:
+                                error = f"HTTP_{int(response.status)}"
+                    except urllib.error.HTTPError as exc:
+                        error = f"HTTP_{int(exc.code)}"
+                    except Exception as exc:  # noqa: BLE001 — safe class-only diagnostic
+                        error = type(exc).__name__
+                if error == "EMAIL_NOT_CONFIGURED":
+                    conn.execute(
+                        """
+                        UPDATE data_health_notifications
+                        SET status='skipped',attempts=?,last_error=?
+                        WHERE notification_id=?
+                        """,
+                        (attempts, error, row["notification_id"]),
                     )
-                try:
-                    request = urllib.request.Request(
-                        url,
-                        data=payload_json.encode("utf-8"),
-                        headers={"Content-Type": "application/json"},
-                        method="POST",
-                    )
-                    with urllib.request.urlopen(request, timeout=5) as response:
-                        if not 200 <= int(response.status) < 300:
-                            error = f"HTTP_{int(response.status)}"
-                except urllib.error.HTTPError as exc:
-                    error = f"HTTP_{int(exc.code)}"
-                except Exception as exc:  # noqa: BLE001 — safe class-only diagnostic
-                    error = type(exc).__name__
+                    skipped += 1
+                    continue
                 if not error:
                     conn.execute(
                         """
@@ -1535,6 +1556,63 @@ class SemanticCatalogStore:
             "skipped": skipped,
             "pending": int(pending or 0),
         }
+
+    @staticmethod
+    def _send_email_health(payload_json: str) -> str:
+        """Send one health event via SMTP; return a safe error code, empty on success."""
+        import os
+        import smtplib
+        from email.message import EmailMessage
+
+        recipients = [
+            item.strip()
+            for item in (os.environ.get("AIYYKF_HEALTH_EMAIL_TO") or "").split(",")
+            if item.strip()
+        ]
+        host = (os.environ.get("AIYYKF_SMTP_HOST") or "").strip()
+        if not recipients or not host:
+            return "EMAIL_NOT_CONFIGURED"
+        try:
+            port = int(os.environ.get("AIYYKF_SMTP_PORT") or "587")
+        except ValueError:
+            port = 587
+        security = (os.environ.get("AIYYKF_SMTP_SECURITY") or "starttls").strip().lower()
+        user = os.environ.get("AIYYKF_SMTP_USER") or ""
+        password = os.environ.get("AIYYKF_SMTP_PASSWORD") or ""
+        sender = os.environ.get("AIYYKF_HEALTH_EMAIL_FROM") or user or "aiyykf@localhost"
+        try:
+            body = json.loads(payload_json)
+        except (TypeError, ValueError):
+            body = {"event": "health", "issue_id": "unknown"}
+        details = body.get("details") or {}
+        message = EmailMessage()
+        message["Subject"] = f"[AIYYKF] health {body.get('event', 'event')}"
+        message["From"] = sender
+        message["To"] = ", ".join(recipients)
+        message.set_content(
+            "\n".join(
+                [
+                    f"event: {body.get('event', '')}",
+                    f"issue_id: {body.get('issue_id', '')}",
+                    f"message: {details.get('message', body.get('note', ''))}",
+                    f"changed: {', '.join(details.get('changed') or [])}",
+                ]
+            )
+        )
+        try:
+            if security == "ssl":
+                client = smtplib.SMTP_SSL(host, port, timeout=5)
+            else:
+                client = smtplib.SMTP(host, port, timeout=5)
+            with client:
+                if security == "starttls":
+                    client.starttls()
+                if user:
+                    client.login(user, password)
+                client.send_message(message)
+            return ""
+        except Exception as exc:  # noqa: BLE001 — safe class-only diagnostic
+            return type(exc).__name__
 
     def _connector(self, connection_id: str, *, database_path: Path | str):
         with state_connection(self.db_path) as conn:

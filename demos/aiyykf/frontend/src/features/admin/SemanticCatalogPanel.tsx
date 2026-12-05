@@ -41,7 +41,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
   const [scopeRuleText, setScopeRuleText] = useState("");
   const [healthOverdueHours, setHealthOverdueHours] = useState(24);
   const [healthEscalationHours, setHealthEscalationHours] = useState(48);
-  const [healthChannel, setHealthChannel] = useState<"in_app" | "webhook">("in_app");
+  const [healthChannel, setHealthChannel] = useState<"in_app" | "webhook" | "email">("in_app");
   const [healthFormat, setHealthFormat] = useState<"generic" | "wecom" | "dingtalk">("generic");
   const [connectionDraft, setConnectionDraft] = useState({
     name: "",
@@ -69,7 +69,13 @@ export function SemanticCatalogPanel({ mode }: Props) {
     setScopeRuleText(formatScopeRules(value.semantic_model.scope_rules));
     setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
     setHealthEscalationHours(value.health?.policy?.escalation_hours || 48);
-    setHealthChannel(value.health?.policy?.notification_channel === "webhook" ? "webhook" : "in_app");
+    setHealthChannel(
+      value.health?.policy?.notification_channel === "webhook"
+        ? "webhook"
+        : value.health?.policy?.notification_channel === "email"
+          ? "email"
+          : "in_app",
+    );
     setHealthFormat(
       value.health?.policy?.notification_format === "wecom"
         ? "wecom"
@@ -100,7 +106,13 @@ export function SemanticCatalogPanel({ mode }: Props) {
         setScopeRuleText(formatScopeRules(value.semantic_model.scope_rules));
         setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
         setHealthEscalationHours(value.health?.policy?.escalation_hours || 48);
-        setHealthChannel(value.health?.policy?.notification_channel === "webhook" ? "webhook" : "in_app");
+        setHealthChannel(
+          value.health?.policy?.notification_channel === "webhook"
+            ? "webhook"
+            : value.health?.policy?.notification_channel === "email"
+              ? "email"
+              : "in_app",
+        );
         setHealthFormat(
           value.health?.policy?.notification_format === "wecom"
             ? "wecom"
@@ -377,8 +389,8 @@ export function SemanticCatalogPanel({ mode }: Props) {
               <div className="maintenance-form-grid">
                 <label>超时小时<input type="number" min={1} max={720} value={healthOverdueHours} onChange={(event) => setHealthOverdueHours(Number(event.target.value))} /></label>
                 <label>升级小时<input type="number" min={1} max={720} value={healthEscalationHours} onChange={(event) => setHealthEscalationHours(Number(event.target.value))} /></label>
-                <label>通知渠道<select value={healthChannel} onChange={(event) => setHealthChannel(event.target.value as "in_app" | "webhook")}>
-                  <option value="in_app">仅应用内</option><option value="webhook">Webhook</option>
+                <label>通知渠道<select value={healthChannel} onChange={(event) => setHealthChannel(event.target.value as "in_app" | "webhook" | "email")}>
+                  <option value="in_app">仅应用内</option><option value="webhook">Webhook</option><option value="email">邮件</option>
                 </select></label>
                 {healthChannel === "webhook" && <label>Webhook 格式<select value={healthFormat} onChange={(event) => setHealthFormat(event.target.value as "generic" | "wecom" | "dingtalk")}>
                   <option value="generic">通用 JSON</option><option value="wecom">企业微信</option><option value="dingtalk">钉钉</option>
@@ -387,9 +399,12 @@ export function SemanticCatalogPanel({ mode }: Props) {
               {healthChannel === "webhook" && !catalog.health.policy?.webhook_configured && (
                 <p className="maintenance-error" role="alert">服务端未配置 AIYYKF_HEALTH_WEBHOOK_URL，通知会标记为跳过。</p>
               )}
+              {healthChannel === "email" && !catalog.health.policy?.email_configured && (
+                <p className="maintenance-error" role="alert">服务端未配置 SMTP 和收件地址，通知会标记为跳过。</p>
+              )}
               <div className="maintenance-toolbar">
                 <button type="button" className="maintenance-secondary" disabled={busy} onClick={() => void saveHealthPolicy()}>保存健康策略</button>
-                {healthChannel === "webhook" && (catalog.health.notifications?.pending || 0) + (catalog.health.notifications?.failed || 0) > 0 && (
+                {healthChannel !== "in_app" && (catalog.health.notifications?.pending || 0) + (catalog.health.notifications?.failed || 0) > 0 && (
                   <button type="button" className="maintenance-secondary" disabled={busy} onClick={() => void dispatchHealthNotifications()}>发送待处理通知</button>
                 )}
               </div>

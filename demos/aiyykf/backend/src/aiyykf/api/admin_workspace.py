@@ -146,7 +146,7 @@ class SemanticHealthIssueIn(Input):
 class SemanticHealthPolicyIn(Input):
     overdue_hours: int = Field(ge=1, le=720)
     escalation_hours: int = Field(ge=1, le=720)
-    notification_channel: str = Field(default="in_app", pattern=r'^(in_app|webhook)$')
+    notification_channel: str = Field(default="in_app", pattern=r'^(in_app|webhook|email)$')
     notification_format: str = Field(default="generic", pattern=r'^(generic|wecom|dingtalk)$')
 
 

@@ -233,6 +233,7 @@ export interface HealthOverview {
     notification_channel: string;
     notification_format?: string;
     webhook_configured?: boolean;
+    email_configured?: boolean;
   };
   summary: {
     connections: number;
