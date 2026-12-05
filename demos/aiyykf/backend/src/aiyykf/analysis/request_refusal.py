@@ -19,7 +19,7 @@ def data_request_refusal(question, identity, database_path, catalog, history=Non
     if not is_business_value(question):
         return None
     from .answer_anchor import requested_metric_ids
-    from .nl_period import parse_period
+    from .nl_period import human_period, parse_period
     period = parse_period(question, business_today())
     metrics = requested_metric_ids(question, history or [], catalog) if catalog else set()
     if '收款' in question and not metrics:
@@ -47,12 +47,12 @@ def data_request_refusal(question, identity, database_path, catalog, history=Non
     if lo and hi and (period['start'] > hi[:10] or period['end'] <= lo[:10]):
         if period['start'] > business_today().isoformat():
             return {'code': 'REQUESTED_PERIOD_NOT_STARTED', 'period': period,
-                'answer': f"所问期间为 {period['start']} 至 {period['end']}（不含结束日），该期间尚未开始。当前已授权数据覆盖 {lo[:10]} 至 {hi[:10]}；未来期间没有可确认的累计值，不能据此判断金额为零。"}
+                'answer': f"所问期间为 {human_period(period)}，该期间尚未开始。当前已授权数据覆盖 {lo[:10]} 至 {hi[:10]}；未来期间没有可确认的累计值，不能据此判断金额为零。"}
         return {'code': 'REQUESTED_PERIOD_UNAVAILABLE', 'period': period,
-            'answer': f"所问期间为 {period['start']} 至 {period['end']}（不含结束日），当前已授权数据仅覆盖 {lo[:10]} 至 {hi[:10]}，没有该期间的数据，不能据此判断金额为零。请修改期间，或联系管理员补充数据。"}
+            'answer': f"所问期间为 {human_period(period)}，当前已授权数据仅覆盖 {lo[:10]} 至 {hi[:10]}，没有该期间的数据，不能据此判断金额为零。请修改期间，或联系管理员补充数据。"}
     if count == 0:
         return {'code': 'REQUESTED_PERIOD_NO_EVENTS', 'period': period,
-            'answer': f"所问期间 {period['start']} 至 {period['end']}（不含结束日）在当前授权范围内没有匹配的现金事件。事件缺失不代表金额为零；数据是否完整、是否已更新到该期间仍需核对，不能仅凭最早和最晚日期确认。"}
+            'answer': f"所问期间 {human_period(period)} 在当前授权范围内没有匹配的现金事件。事件缺失不代表金额为零；数据是否完整、是否已更新到该期间仍需核对，不能仅凭最早和最晚日期确认。"}
     return None
 
 

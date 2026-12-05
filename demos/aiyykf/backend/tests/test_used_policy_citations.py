@@ -33,7 +33,7 @@ def test_used_sources_are_compacted_without_losing_candidate_audit(monkeypatch):
     result = answer_policy_question(QUESTION, corpus_dir(), as_of='2026-11-25',
         model_gateway=gateway('须主管确认[2]，开始日前撤销额度退回[1]。助手不代提交[4]。'))
     assert len(result['citations']) == 3
-    assert [c['chunk_id'] for c in result['citations']] == [keys[0], keys[1], keys[3]]
+    assert [c['chunk_id'] for c in result['citations']] == [keys[1], keys[0], keys[3]]
     assert '不代提交[3]' in result['answer'] and '[4]' not in result['answer']
     assert [c['chunk_id'] for c in result['retrieved']] == [keys[0], keys[1], keys[3]]
     assert len(result['context_manifest']) == 5

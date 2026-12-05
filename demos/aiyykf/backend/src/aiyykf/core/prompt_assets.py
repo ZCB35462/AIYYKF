@@ -119,7 +119,7 @@ _TEMPLATES: dict[str, PromptTemplate] = {
         ),
         PromptTemplate(
             template_id="knowledge.grounding",
-            version="1.0.0",
+            version="1.1.0",
             category="knowledge_answer",
             build_ref="aiyykf.knowledge.answer:build_grounding_system_prompt",
             probes=({},),

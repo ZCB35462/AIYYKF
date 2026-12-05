@@ -2,6 +2,7 @@
 
 import React from "react";
 import { VersionBadge } from "../../app/VersionBadge";
+import { versionLabel } from "../../app/versionLabel";
 import {
   hasStaleRefs,
   staleRefs,
@@ -48,7 +49,7 @@ export function VersionContextCard({
           <VersionBadge
             items={used.map((v) => ({
               label: v.doc_id,
-              value: `v${v.version}`,
+              value: versionLabel(v.version),
             }))}
             title={used
               .map((v) => `${v.doc_id} 生效区间 ${v.effective_range} · ${statusLabel(v.status)}`)
@@ -73,7 +74,7 @@ export function VersionContextCard({
           <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
             {stale.map((v) => (
               <li key={v.doc_id}>
-                {v.doc_id} v{v.version}
+                {v.doc_id} {versionLabel(v.version)}
                 {v.reason ? ` —— ${v.reason}` : ""}
               </li>
             ))}

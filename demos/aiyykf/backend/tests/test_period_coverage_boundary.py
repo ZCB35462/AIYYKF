@@ -108,3 +108,5 @@ def test_controlled_query_marks_partial_authorized_coverage(tmp_path):
     limits = body["result_evidence"]["limitations"]
     assert body["totals"]["M01"] > 0
     assert any("只覆盖部分所问期间" in item and "完整累计" in item for item in limits)
+    assert any("2026-01-01 至 2026-02-28（含）" in item for item in limits)
+    assert not any("不含结束日" in item for item in limits)

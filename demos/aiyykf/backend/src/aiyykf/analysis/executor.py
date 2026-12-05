@@ -184,6 +184,8 @@ def _period_coverage_limitations(
     scope: tuple[str, ...],
 ) -> list[str]:
     """State when a queried cash period extends beyond observable authorized rows."""
+    from .nl_period import human_period
+
     cash_metrics = {"M01", "M02", "M03", "M04", "M06"}
     if not period or not set(requested_metric_ids) & cash_metrics:
         return []
@@ -219,7 +221,7 @@ def _period_coverage_limitations(
     if start < str(lo)[:10] or end > str(hi)[:10] + "T23:59:59":
         return [
             f"当前授权数据只覆盖部分所问期间（可观测 {str(lo)[:10]} 至 {str(hi)[:10]}，"
-            f"所问 {start} 至 {end} 不含结束日）；展示金额仅为已知部分，"
+            f"所问 {human_period(period)}）；展示金额仅为已知部分，"
             "不可视为完整累计，也不能据此判断未覆盖期间为零"
         ]
     return []

@@ -72,3 +72,29 @@ export function answerPresentation(answer: KnowledgeAnswer): { text: string; exp
   if (extractive && first) return { text: first, expanded: answer.answer };
   return { text: answer.answer, expanded: null };
 }
+
+/** Split evidence into the first source the model actually used and the rest. */
+export function partitionCitations(
+  answer: string,
+  citations: Citation[],
+): { primary: Citation[]; extra: Citation[] } {
+  const order: number[] = [];
+  for (const match of (answer || "").matchAll(/\[(\d+)\]/g)) {
+    const index = Number(match[1]);
+    if (Number.isInteger(index) && index >= 1 && index <= citations.length && !order.includes(index)) {
+      order.push(index);
+    }
+  }
+  if (!order.length) return { primary: citations, extra: [] };
+
+  const firstDoc = citations[order[0] - 1]?.doc_id;
+  const primary = order
+    .map((index) => citations[index - 1])
+    .filter((citation) => citation?.doc_id === firstDoc);
+  const primaryIds = new Set(primary);
+  const extra = order
+    .map((index) => citations[index - 1])
+    .filter((citation) => citation && !primaryIds.has(citation));
+  const uncited = citations.filter((_, index) => !order.includes(index + 1));
+  return { primary: primary.length ? primary : citations, extra: [...extra, ...uncited] };
+}

@@ -7,6 +7,8 @@
 //
 // 这一层只做呈现与判断，不做任何制度解释。
 
+import { versionLabel } from "../../app/versionLabel";
+
 export interface VersionRef {
   doc_id: string;
   version: string;
@@ -53,7 +55,7 @@ export function versionSummary(vc: VersionContext | null | undefined): string {
   if (!vc || !vc.resolved_as_of) return "";
   const used = usedVersions(vc);
   if (used.length === 0) return `按 ${vc.resolved_as_of} 解析，未匹配到生效版本`;
-  const labels = used.map((v) => `${v.doc_id} v${v.version}`);
+  const labels = used.map((v) => `${v.doc_id} ${versionLabel(v.version)}`);
   return `按 ${vc.resolved_as_of} 生效版本作答：${labels.join("、")}`;
 }
 

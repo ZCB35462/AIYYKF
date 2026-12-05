@@ -13,6 +13,7 @@ import {
 } from "../../app/conversations";
 import { VersionBadge } from "../../app/VersionBadge";
 import { statusView } from "../../app/statuses";
+import { historyDisplayTitle, splitHistoryItems } from "./historyView";
 
 // 会话存储与工作台同规则：按登录账号隔离；key/序列化统一走 conversations.ts
 
@@ -33,6 +34,7 @@ interface ThreadView {
   state: string;
   dataset_id: string;
   created_at: string;
+  needs_reauth?: boolean;
 }
 
 interface QaEntry {
@@ -49,6 +51,7 @@ interface HistoryItem {
   qa: QaEntry[];
   state: string;
   datasetId: string;
+  needsReauth: boolean;
   conversation?: Conversation;
 }
 
@@ -85,6 +88,7 @@ function convToItem(c: Conversation): HistoryItem {
     qa: c.chat.map((e) => ({ question: e.question, answer: e.answer })),
     state: c.chat.length ? c.chat[c.chat.length - 1].state : "completed",
     datasetId: "",
+    needsReauth: false,
     conversation: c,
   };
 }
@@ -113,6 +117,7 @@ function threadToItem(t: ThreadView): HistoryItem {
     qa: [{ question: t.question, answer: "" }],
     state: mapKnowledgeState(t.state),
     datasetId: t.dataset_id || "",
+    needsReauth: !!t.needs_reauth,
   };
 }
 
@@ -159,7 +164,9 @@ function Detail({ item }: { item: HistoryItem }) {
 
   // 服务端记录均可恢复：分析帖校验数据集在位；制度帖只校验归属与能力
   const canRestore =
-    item.id.startsWith("th-") && (!!item.datasetId || item.scene === "knowledge");
+    !item.needsReauth &&
+    item.id.startsWith("th-") &&
+    (!!item.datasetId || item.scene === "knowledge");
   const onRestore = async () => {
     if (!canRestore) return;
     setRestoring(true);
@@ -225,7 +232,8 @@ function Detail({ item }: { item: HistoryItem }) {
         <span className={`badge badge-${sv.tone === "danger" ? "danger" : sv.tone === "ok" ? "hit" : sv.tone === "info" ? "info" : sv.tone === "warn" ? "warn" : "neutral"}`}>
           {sv.label}
         </span>
-        <h3 style={{ margin: 0 }}>{item.title || "未命名会话"}</h3>
+        {item.needsReauth ? <span className="badge badge-warn">旧版记录</span> : null}
+        <h3 style={{ margin: 0 }}>{historyDisplayTitle(item)}</h3>
       </div>
       <p className="muted" style={{ margin: "4px 0 12px" }}>
         {formatWhen(item.ts)} · {SCENE_LABEL[item.scene]} · {item.qa.length} 轮对话
@@ -233,7 +241,11 @@ function Detail({ item }: { item: HistoryItem }) {
       </p>
 
       <h5>对话摘要</h5>
-      {item.qa.length ? (
+      {item.needsReauth ? (
+        <p className="note" role="status">
+          该旧版记录缺少完整依赖或权限已变化，原问题与旧答案已按安全策略隐藏；请重新提问。
+        </p>
+      ) : item.qa.length ? (
         <div>
           {item.qa.slice(-5).map((e, i) => (
             <div key={i} style={{ marginBottom: 10 }}>
@@ -342,9 +354,11 @@ function Detail({ item }: { item: HistoryItem }) {
               onClick={() => void onRestore()}
               disabled={!canRestore || restoring}
               title={
-                canRestore
-                  ? "服务端将校验数据集与权限后恢复该记录"
-                  : "本地会话无服务端记录，无法恢复"
+                item.needsReauth
+                  ? "旧版记录缺少完整依赖，请重新提问"
+                  : canRestore
+                    ? "服务端将校验数据集与权限后恢复该记录"
+                    : "本地会话无服务端记录，无法恢复"
               }
             >
               {restoring ? "恢复中…" : "检查后恢复"}
@@ -408,8 +422,24 @@ export function HistoryPage() {
       .sort((a, b) => b.ts - a.ts);
   }, [items, keyword, scene, range]);
 
+  const { recoverable, legacy } = splitHistoryItems(filtered);
   const selected =
-    filtered.find((c) => c.id === selectedId) ?? filtered[0] ?? null;
+    filtered.find((c) => c.id === selectedId) ?? recoverable[0] ?? filtered[0] ?? null;
+  const renderPick = (c: HistoryItem) => (
+    <li key={c.id}>
+      <button
+        type="button"
+        className={`pick-item${selected?.id === c.id ? " pick-active" : ""}`}
+        onClick={() => setSelectedId(c.id)}
+      >
+        <span className="pick-title">{historyDisplayTitle(c)}</span>
+        <span className="pick-meta">
+          {formatWhen(c.ts)} · {SCENE_LABEL[c.scene]}
+          {c.needsReauth ? " · 需核验" : ""}
+        </span>
+      </button>
+    </li>
+  );
 
   return (
     <div>
@@ -427,6 +457,7 @@ export function HistoryPage() {
       <div className="panel">
         <div className="form-row">
           <input
+            aria-label="搜索我的记录"
             placeholder="搜索我的记录"
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
@@ -450,7 +481,10 @@ export function HistoryPage() {
             <option value="90d">最近90天</option>
             <option value="all">全部</option>
           </select>
-          <span className="hint">共 {filtered.length} 条</span>
+          <span className="hint">
+            共 {filtered.length} 条
+            {legacy.length ? ` · 旧版需核验 ${legacy.length} 条` : ""}
+          </span>
         </div>
         <div className="tabs">
           {(["all", "analysis", "knowledge"] as const).map((s) => (
@@ -480,26 +514,17 @@ export function HistoryPage() {
       ) : (
         <div className="cols-list-detail">
           <div>
-            <ul className="pick-list">
-              {filtered.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    className={`pick-item${
-                      selected?.id === c.id ? " pick-active" : ""
-                    }`}
-                    onClick={() => setSelectedId(c.id)}
-                  >
-                    <span className="pick-title">
-                      {c.title || "未命名会话"}
-                    </span>
-                    <span className="pick-meta">
-                      {formatWhen(c.ts)} · {SCENE_LABEL[c.scene]}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            {recoverable.length ? (
+              <ul className="pick-list">{recoverable.map(renderPick)}</ul>
+            ) : (
+              <p className="hint">没有可直接恢复的记录。</p>
+            )}
+            {legacy.length ? (
+              <details className="history-legacy" open={recoverable.length === 0}>
+                <summary>旧版记录 · {legacy.length} 条（需重新提问）</summary>
+                <ul className="pick-list">{legacy.map(renderPick)}</ul>
+              </details>
+            ) : null}
           </div>
           {selected ? <Detail item={selected} /> : null}
         </div>

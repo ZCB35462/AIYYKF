@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
+import { versionLabel } from "../../app/versionLabel";
 import {
   apiGet,
   apiPost,
@@ -1076,7 +1077,7 @@ export function AgentConfigPage({ csrf, user }: { csrf: string; user: string }) 
                         sandboxRes.citations.slice(0, 3).map((c) => (
                           <div key={c.doc_id} style={{ fontSize: 12.5 }}>
                             {c.title}（{c.doc_id}
-                            {c.version ? ` v${c.version}` : ""}）
+                            {c.version ? ` ${versionLabel(c.version)}` : ""}）
                           </div>
                         ))
                       ) : (

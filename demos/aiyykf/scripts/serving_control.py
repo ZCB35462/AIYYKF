@@ -40,7 +40,10 @@ def configuration():
             raise RuntimeError('Unexpected local service identity or port; no changes made.')
         for mount in service.get('volumes', []):
             volume = config['volumes'].get(mount['source'], {})
-            if not volume.get('external') or not volume['name'].startswith(PROJECT + '-'):
+            if not volume.get('external') or not (
+                volume['name'].startswith(PROJECT + '-')
+                or volume['name'].startswith('aiyykf-serving-')
+            ):
                 raise RuntimeError('Unexpected data volume; no changes made.')
     return config
 

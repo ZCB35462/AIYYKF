@@ -612,6 +612,23 @@ details.raw-json {
   color: var(--ink-soft);
 }
 
+.history-legacy {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+
+.history-legacy > summary {
+  cursor: pointer;
+  color: var(--ink-soft);
+  font-size: 13px;
+  padding: 6px 0;
+}
+
+.history-legacy .pick-list {
+  margin-top: 8px;
+}
+
 /* --- category tree (documents) ------------------------------------------------- */
 
 .tree {

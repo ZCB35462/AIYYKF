@@ -4,8 +4,9 @@ import { ArrowUp, BookOpen, ChevronRight, Copy, History, LoaderCircle, MessageSq
 import { api, ApiError } from "../../app/api";
 import { useAuth } from "../../app/auth";
 import { MarkdownText } from "../../app/MarkdownText";
+import { versionLabel } from "../../app/versionLabel";
 import type { ThreadItem } from "../analysis/workbenchModel";
-import { answerPresentation, answerState, CATEGORY_NAMES, copyChecklist, guidanceCitation, locateSection, visibleDocuments,
+import { answerPresentation, answerState, CATEGORY_NAMES, copyChecklist, guidanceCitation, locateSection, partitionCitations, visibleDocuments,
   type Citation, type DocumentCard, type FullDocument, type GuidanceItem, type KnowledgeAnswer } from "./knowledgeWorkbenchModel";
 import "../analysis/workbench.css";
 import "./knowledgeWorkbench.css";
@@ -164,6 +165,8 @@ export function KnowledgePage() {
 
   if (!canRead) return <section className="state-empty"><h2>暂无制度阅读权限</h2><p>请联系管理员确认可读范围。</p></section>;
   const filtered = visibleDocuments(documents, query, category, department);
+  const recentThreads = threads.filter(t => !t.needs_reauth);
+  const legacyThreads = threads.filter(t => t.needs_reauth);
   const categories = [...new Set(documents.map(d => d.category).filter(Boolean))];
   const departments = [...new Set(documents.map(d => d.owner_dept).filter(Boolean))];
   const supported = (items: GuidanceItem[] = []) => items.filter(item => guidanceCitation(item, answer?.citations || []));
@@ -172,6 +175,23 @@ export function KnowledgePage() {
   const turnQuestions = messages.filter(m => m.role === "user");
   const usedDate = answer?.as_of || answer?.version_context?.resolved_as_of;
   const presentation = answer ? answerPresentation(answer) : null;
+  const citationGroups = answer ? partitionCitations(answer.answer, answer.citations) : { primary: [], extra: [] };
+  const renderCitation = (citation: Citation) => (
+    <button
+      key={`${citation.version_id || citation.doc_id}-${citation.chunk_id || citation.title}`}
+      className="knowledge-citation-button"
+      aria-label={`查看依据：${citation.title} ${versionLabel(citation.version)}`}
+      onClick={() => void showDocument(citation, citation)}
+    >
+      <BookOpen size={16} />
+      <span>
+        <b>{citation.title}</b>
+        <small>{versionLabel(citation.version)} · {citation.heading_path?.join(" / ") || citation.effective_range}</small>
+        <span className="knowledge-citation-snippet">{citation.snippet}</span>
+      </span>
+      <ChevronRight size={16} />
+    </button>
+  );
 
   const itemSource = (item: GuidanceItem) => {
     const citation = guidanceCitation(item, answer?.citations || []);
@@ -185,11 +205,11 @@ export function KnowledgePage() {
       <aside className={`analysis-rail${railOpen ? " is-open" : ""}`} aria-label="咨询与制度目录">
         <button className="analysis-new" onClick={newConsultation}><MessageSquarePlus size={17} />新建咨询</button>
         <div className="knowledge-rail-tabs" role="tablist" aria-label="咨询侧栏"><button role="tab" aria-selected={tab === "history"} onClick={() => setTab("history")}>最近咨询</button><button role="tab" aria-selected={tab === "library"} onClick={() => setTab("library")}>制度目录</button></div>
-        {tab === "history" ? <nav className="analysis-thread-list">{!threads.length && <p className="muted">暂无咨询记录</p>}{threads.map(t => <button key={t.thread_id} className={threadId === t.thread_id ? "selected" : ""} onClick={() => void openThread(t.thread_id)} title={t.title}><History size={14} /><span>{t.title || "未命名咨询"}</span>{t.needs_reauth && <span className="analysis-reauth">需核验</span>}</button>)}</nav> : <div className="knowledge-library">
+        {tab === "history" ? <><nav className="analysis-thread-list">{!recentThreads.length && <p className="muted">暂无最近咨询</p>}{recentThreads.map(t => <button key={t.thread_id} className={threadId === t.thread_id ? "selected" : ""} onClick={() => void openThread(t.thread_id)} title={t.title}><History size={14} /><span>{t.title || "未命名咨询"}</span></button>)}</nav>{!!legacyThreads.length && <details className="analysis-legacy"><summary>旧版咨询 · {legacyThreads.length} 条（需重新提问）</summary><nav className="analysis-thread-list">{legacyThreads.map(t => <button key={t.thread_id} disabled title="旧版咨询缺少完整依赖，请重新提问"><History size={14} /><span>旧版咨询</span><span className="analysis-reauth">需核验</span></button>)}</nav></details>}</> : <div className="knowledge-library">
           <label className="knowledge-search"><Search size={15} /><input aria-label="搜索制度" value={query} onChange={e => setQuery(e.target.value)} placeholder="搜索制度名称" /></label>
           <select aria-label="制度分类" value={category} onChange={e => setCategory(e.target.value)}><option value="">全部分类</option>{categories.map(c => <option key={c} value={c}>{CATEGORY_NAMES[c!] || c}</option>)}</select>
           {departments.length > 0 && <select aria-label="责任部门" value={department} onChange={e => setDepartment(e.target.value)}><option value="">全部部门</option>{departments.map(d => <option key={d} value={d!}>{d}</option>)}</select>}
-          {libraryLoading ? <p role="status">正在读取制度…</p> : libraryError ? <p role="alert">{libraryError}</p> : !filtered.length ? <p className="muted">当前条件下没有可读制度</p> : <nav>{filtered.map(doc => <button key={doc.version_id} onClick={() => void showDocument(doc)}><BookOpen size={15} /><span>{doc.title}<small>v{doc.version} · {CATEGORY_NAMES[doc.category || ""] || doc.category}</small></span></button>)}</nav>}
+          {libraryLoading ? <p role="status">正在读取制度…</p> : libraryError ? <p role="alert">{libraryError}</p> : !filtered.length ? <p className="muted">当前条件下没有可读制度</p> : <nav>{filtered.map(doc => <button key={doc.version_id} onClick={() => void showDocument(doc)}><BookOpen size={15} /><span>{doc.title}<small>{versionLabel(doc.version)} · {CATEGORY_NAMES[doc.category || ""] || doc.category}</small></span></button>)}</nav>}
         </div>}
       </aside>
       <div className="analysis-main">
@@ -208,7 +228,7 @@ export function KnowledgePage() {
           {answer.mode === "needs_clarification" && <p className="knowledge-next-step">请补充本次事项的具体条件后继续提问。</p>}
           {answer.next_action?.workspace === "analysis" && me?.capabilities.includes("run_analysis") && <a className="knowledge-inline-cite" href={`/analysis?prefill=1&q=${encodeURIComponent(answer.next_action.question)}`}><ChevronRight size={16} />转到经营分析</a>}
           {!!answer.version_context?.transition_notes?.length && <details className="knowledge-transition"><summary>适用与过渡说明</summary>{answer.version_context.transition_notes.map((note, i) => <p key={i}>{note}</p>)}</details>}
-          {!!answer.citations.length && <section className="knowledge-citations"><h3>制度依据</h3>{answer.citations.map((citation, i) => <button key={`${citation.version_id || citation.doc_id}-${citation.chunk_id}-${i}`} onClick={() => void showDocument(citation, citation)}><BookOpen size={16} /><span><b>{citation.title}</b><small>v{citation.version} · {citation.heading_path?.join(" / ") || citation.effective_range}</small><span className="knowledge-citation-snippet">{citation.snippet}</span></span><ChevronRight size={16} /></button>)}</section>}
+          {!!answer.citations.length && <section className="knowledge-citations"><h3>制度依据</h3>{citationGroups.primary.map(renderCitation)}{!!citationGroups.extra.length && <details className="knowledge-citation-extra"><summary>其他检索结果 · {citationGroups.extra.length} 条</summary><div className="knowledge-citation-extra-list">{citationGroups.extra.map(renderCitation)}</div></details>}</section>}
           {answer.result_id && me?.capabilities.includes("submit_feedback") && <footer className="analysis-result-actions"><button className="btn-ghost" onClick={() => setFeedbackOpen(v => !v)}>指出问题</button></footer>}
           {feedbackOpen && <form className="analysis-feedback" onSubmit={e => { e.preventDefault(); void report(); }}><label>问题描述<textarea aria-label="问题描述" value={feedback} onChange={e => setFeedback(e.target.value)} maxLength={2000} /></label><button disabled={feedbackBusy || !feedback.trim()}>提交反馈</button></form>}
         </article> : <div className="analysis-empty"><h3>查询企业制度</h3><div className="analysis-starters">{documents.slice(0, 3).map(doc => <button key={doc.version_id} disabled={busy} onClick={() => ask(`${doc.title}有哪些规定？`)}>{doc.title}<ChevronRight size={16} /></button>)}</div>{!libraryLoading && !documents.length && <p className="muted">当前没有可读的适用制度，请联系管理员。</p>}</div>}
@@ -216,7 +236,7 @@ export function KnowledgePage() {
       </div>
     </div>
     <dialog ref={dialog} className="knowledge-document" onClose={() => { documentSequence.current++; setDocumentLoading(false); }}><header><h2>{fullDocument?.title || "制度原文"}</h2><button className="analysis-icon" aria-label="关闭原文" title="关闭原文" onClick={() => dialog.current?.close()}><X size={19} /></button></header>
-      {documentLoading ? <p role="status">正在读取授权原文…</p> : documentError ? <p className="analysis-error" role="alert">{documentError}</p> : fullDocument && <><div className="knowledge-document-meta">v{fullDocument.version} · {fullDocument.effective_range}<span>{fullDocument.owner_dept ? `责任部门：${fullDocument.owner_dept}` : ""}</span></div>
+      {documentLoading ? <p role="status">正在读取授权原文…</p> : documentError ? <p className="analysis-error" role="alert">{documentError}</p> : fullDocument && <><div className="knowledge-document-meta">{versionLabel(fullDocument.version)} · {fullDocument.effective_range}<span>{fullDocument.owner_dept ? `责任部门：${fullDocument.owner_dept}` : ""}</span></div>
         {fullDocument.sections.map(section => <section key={section.id} data-section={section.id} tabIndex={highlight === section.id ? -1 : undefined} className={highlight === section.id ? "knowledge-source-section is-cited" : "knowledge-source-section"}><MarkdownText text={section.text} /></section>)}
         {fullDocument.transition_rule && <footer className="knowledge-document-transition">适用规则：{fullDocument.transition_rule}</footer>}</>}
     </dialog>

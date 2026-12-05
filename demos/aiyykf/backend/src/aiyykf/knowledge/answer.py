@@ -53,7 +53,14 @@ _PERSONAL_HINTS: tuple[str, ...] = (
     "我的加班",
 )
 
-_DISCLAIMER = "以上为制度原文检索摘录，不构成法律意见；请以现行制度文本与人事口径为准。"
+_DISCLAIMER = "以上为制度原文检索摘录，不构成法律意见；请以现行制度文本和责任部门解释为准。"
+
+
+def _version_label(version: Any) -> str:
+    """Keep one display prefix for both `v1.4` and `1.4` source versions."""
+    text = str(version or "").strip()
+    body = text.lstrip("vV")
+    return f"v{body}" if body else ""
 
 _WORD = re.compile(r"[\w一-鿿]+")
 
@@ -450,7 +457,7 @@ def _version_context(
             used.append(entry)
             tr = getattr(doc, "transition_rule", "") or ""
             if tr:
-                notes.append(f"{doc.doc_id} v{doc.version} 过渡安排：{tr}")
+                notes.append(f"{doc.doc_id} {_version_label(doc.version)} 过渡安排：{tr}")
         else:
             entry["reason"] = _why_not_applicable(er, resolved_as_of)
             stale.append(entry)
@@ -1020,8 +1027,8 @@ def answer_policy_question(
 
     # Grounded answer: prefer model composition over the numbered excerpts;
     # any failure/stub degrades to restating snippets verbatim.
-    refs = "；".join(f"{c['title']}（{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS])
-    parts = [f"· {c['snippet']}（依据：{c['doc_id']} v{c['version']} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS]]
+    refs = "；".join(f"{c['title']}（{c['doc_id']} {_version_label(c['version'])} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS])
+    parts = [f"· {c['snippet']}（依据：{c['doc_id']} {_version_label(c['version'])} {c['effective_range']}）" for c in citations[:_MAX_CITATIONS]]
     fallback = (
         f"根据制度库检索到的相关条款（{refs}）：\n"
         + conflict_note
@@ -1042,7 +1049,7 @@ def answer_policy_question(
         )
         if composed:
             # Numbered answer references select display sources; keep the full manifest/dependencies for replay.
-            numbers = sorted({int(m.group(1)) for m in re.finditer(r'\[(\d+)\]', composed)})
+            numbers = list(dict.fromkeys(int(m.group(1)) for m in re.finditer(r'\[(\d+)\]', composed)))
             if numbers:
                 mapping = {old: new for new, old in enumerate(numbers, start=1)}
                 composed = re.sub(r'\[(\d+)\]', lambda m: f'[{mapping[int(m.group(1))]}]', composed)
@@ -1156,6 +1163,7 @@ def trial_answer(
 _GROUNDING_SYSTEM_PROMPT = (
     "你是企业制度问答助手。只依据给定的编号制度摘录回答用户问题；"
     "引用某条摘录时在其对应结论后标注 [编号]，如 [1][2]；"
+    "只保留直接支持结论的摘录；用户未问到的场景不要展开，也不要逐一解释无关摘录；"
     "摘录不足以回答的部分，明确说明缺少什么条件或材料，不得编造条款或扩展摘录之外的规则。"
     "回答用简体中文，简洁分点，不超过250字。"
 )
@@ -1198,7 +1206,7 @@ def _compose_model_answer(
         for i, c in enumerate(citations[:max_citations], start=1):
             body = full_text.get((c["doc_id"], c["chunk_id"])) or c["snippet"]
             excerpts.append(
-                f"[{i}] {c['title']} {c['doc_id']} v{c['version']} {c['effective_range']}\n{body}"
+                f"[{i}] {c['title']} {c['doc_id']} {_version_label(c['version'])} {c['effective_range']}\n{body}"
             )
         user_text = (
             f"用户问题：{question}\n\n制度摘录：\n" + "\n\n".join(excerpts)

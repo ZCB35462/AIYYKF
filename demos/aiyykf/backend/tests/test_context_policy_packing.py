@@ -36,6 +36,9 @@ from aiyykf.core.runtime_config import RuntimeConfigStore
 #   均未变 —— 仅答案内嵌摘录随正文变化）；reviewed-corpus 4 问零变化。
 #   差异归因=文档正文变化，**非 policies 行为漂移**（默认值见
 #   test_policy_defaults_frozen_against_snapshot_refresh 的钉子）。
+# * 2026-12-05 E2E 修复：knowledge.grounding 升 1.1.0，通用摘录尾注从
+#   「人事口径」改为「责任部门解释」；五个 answered 快照仅 answer_sha
+#   随尾注变化，no_answer 与所有 citations/manifest/mode 不变。
 # * 再次重冻结必须附：日期 + 触发提交 + 逐字段差异归因；policies 默认值
 #   断言独立钉死 —— 不许用重冻结掩盖行为漂移。
 SNAPSHOT = [
@@ -57,7 +60,7 @@ SNAPSHOT = [
             "POL-ATTEND-003#3",
             "POL-LEAVE-002#5",
         ],
-        "answer_sha": "2b47d8a6b674baee",
+        "answer_sha": "9821ce23af74159f",
     },
     {
         "pack": "reviewed-corpus",
@@ -77,7 +80,7 @@ SNAPSHOT = [
             "POL-WH-006#1",
             "POL-EXPENSE-004#2",
         ],
-        "answer_sha": "f3a9c4fefb517da4",
+        "answer_sha": "7adb858221788d89",
     },
     {
         "pack": "reviewed-corpus",
@@ -97,7 +100,7 @@ SNAPSHOT = [
             "POL-SALES-007#3",
             "POL-EXPENSE-004#4",
         ],
-        "answer_sha": "e2a1b46e83e0e1b7",
+        "answer_sha": "7ebe8f795fae9d94",
     },
     {
         "pack": "reviewed-corpus",
@@ -117,7 +120,7 @@ SNAPSHOT = [
             "POL-EXPENSE-004#4",
             "POL-EXPENSE-004#1",
         ],
-        "answer_sha": "99ee10cbe898b5af",
+        "answer_sha": "00da03bcc56ffd97",
     },
     {
         "pack": "enterprise-demo",
@@ -139,7 +142,7 @@ SNAPSHOT = [
         ],
         # 2026-11-11（22250b3 K3）重冻结：企业包正文重写后答案内嵌摘录变化，
         # citations/manifest/mode 与旧值逐项一致（差异仅 answer_sha）。
-        "answer_sha": "59115c199d81f7d1",
+        "answer_sha": "aca13704321d600f",
     },
     {
         "pack": "enterprise-demo",

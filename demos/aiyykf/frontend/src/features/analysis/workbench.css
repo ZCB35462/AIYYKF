@@ -11,9 +11,12 @@
 .analysis-thread-list button, .analysis-favorites button { background: transparent; color: var(--ink); text-align: left; min-height: 40px; height: auto; padding: 9px 8px; display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .analysis-thread-list button:hover, .analysis-favorites button:hover { background: #ecf2f2; }
 .analysis-thread-list button.selected { background: #e6f2f0; color: #075e5f; }
+.analysis-thread-list button:disabled { opacity: .65; cursor: not-allowed; }
 .analysis-thread-list button span:first-of-type, .analysis-favorites button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .analysis-thread-list svg { flex-shrink: 0; }
 .analysis-reauth { font-size: 11px; color: #8a6110; flex: none; }
+.analysis-legacy { margin-top: 8px; border-top: 1px solid var(--border); padding-top: 5px; }
+.analysis-legacy > summary { cursor: pointer; color: #596771; font-size: 12px; padding: 5px 4px; }
 .analysis-favorites > div { display: flex; }
 .analysis-favorites > div > button:first-child { flex: 1; min-width: 0; }
 .analysis-main { padding: 24px 0 0 32px; min-width: 0; display: flex; flex-direction: column; }
@@ -83,10 +86,10 @@
 @media (max-width: 1100px) { .analysis-layout { grid-template-columns: 190px minmax(0, 1fr); }.analysis-main { padding-left: 22px; } }
 @media (max-width: 760px) {
   .app-frame:has(.analysis-workspace) { grid-template-columns: 1fr; }
-  .app-frame:has(.analysis-workspace) > .sidenav { flex-direction: row; align-items: center; overflow-x: auto; padding: 8px 12px; gap: 4px; border-right: 0; border-bottom: 1px solid var(--border); }
-  .app-frame:has(.analysis-workspace) > .sidenav .nav-item { flex: none; width: auto; }
+  .app-frame:has(.analysis-workspace) > .sidenav { flex-direction: row; flex-wrap: wrap; align-items: center; align-content: flex-start; overflow: visible; padding: 8px 12px; gap: 2px 4px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .app-frame:has(.analysis-workspace) > .sidenav .nav-item { flex: none; width: auto; min-height: 34px; padding: 6px 8px; font-size: 12px; gap: 6px; }
   .app-frame:has(.analysis-workspace) > .sidenav hr { display: none; }
-  .app-frame:has(.analysis-workspace) > .sidenav .nav-bottom { margin-top: 0; display: flex; flex: none; }
+  .app-frame:has(.analysis-workspace) > .sidenav .nav-bottom { margin-top: 2px; display: flex; flex: 0 0 100%; gap: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
   body:has(.analysis-workspace) .topbar { padding: 0 16px; } body:has(.analysis-workspace) .topbar .brand-sub { display: none; }
   .app-frame:has(.analysis-workspace) > .main { padding: 18px 16px; } body:has(.analysis-workspace) .footer-note { padding: 0 16px; }
   .analysis-heading { padding-bottom: 15px; gap: 10px; }.analysis-heading h2 { font-size: 20px; }.analysis-context { gap: 5px 10px; font-size: 11px; }

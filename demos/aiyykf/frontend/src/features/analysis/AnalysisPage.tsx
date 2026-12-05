@@ -164,6 +164,8 @@ export function AnalysisPage() {
 
   if (!canAnalyze) return <section className="state-empty"><h2>无权使用经营分析</h2><a href="/knowledge">进入制度问答</a></section>;
   const previousQuestions = messages.filter(m => m.role === "user");
+  const recentThreads = threads.filter(t => !t.needs_reauth);
+  const legacyThreads = threads.filter(t => t.needs_reauth);
   const answer = snapshot?.answer || "";
   const sections = parseSixSections(answer);
   const summary = sections?.summary || answer;
@@ -181,9 +183,10 @@ export function AnalysisPage() {
       <aside className={`analysis-rail${railOpen ? " is-open" : ""}`} aria-label="分析会话">
         <button className="analysis-new" onClick={newThread}><MessageSquarePlus size={17} />新建分析</button>
         <h3>最近分析</h3>
-        {!threads.length && <p className="muted">暂无历史分析</p>}
-        <nav className="analysis-thread-list">{threads.map(t => <button key={t.thread_id} className={threadId === t.thread_id ? "selected" : ""} onClick={() => void openThread(t.thread_id)} title={t.title}>
-          <History size={15} /><span>{t.title || "未命名分析"}</span>{t.needs_reauth && <span className="analysis-reauth">需核验</span>}</button>)}</nav>
+        {!recentThreads.length && <p className="muted">暂无最近分析</p>}
+        <nav className="analysis-thread-list">{recentThreads.map(t => <button key={t.thread_id} className={threadId === t.thread_id ? "selected" : ""} onClick={() => void openThread(t.thread_id)} title={t.title}>
+          <History size={15} /><span>{t.title || "未命名分析"}</span></button>)}</nav>
+        {!!legacyThreads.length && <details className="analysis-legacy"><summary>旧版分析 · {legacyThreads.length} 条（需重新提问）</summary><nav className="analysis-thread-list">{legacyThreads.map(t => <button key={t.thread_id} disabled title="旧版分析缺少完整依赖，请重新提问"><History size={15} /><span>旧版分析</span><span className="analysis-reauth">需核验</span></button>)}</nav></details>}
         {favorites.length > 0 && <><h3>收藏问题</h3><div className="analysis-favorites">{favorites.map(f => <div key={f.id}><button disabled={busy} onClick={() => query(f.query_spec, f.title)}><Star size={14} /><span>{f.title}</span></button><button className="analysis-icon" aria-label={`取消收藏${f.title}`} title="取消收藏" onClick={() => void removeFavorite(f.id)}><Trash2 size={14} /></button></div>)}</div></>}
       </aside>
       <div className="analysis-main">

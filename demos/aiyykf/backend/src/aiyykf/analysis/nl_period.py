@@ -11,7 +11,7 @@
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 _CN_NUM: dict[str, int] = {
@@ -49,6 +49,22 @@ def _iso(d: date) -> str:
 
 def _pack(start: date, end: date) -> dict[str, str]:
     return {"start": _iso(start), "end": _iso(end)}
+
+
+def inclusive_end(period: dict[str, Any] | None) -> str:
+    """Human-facing inclusive end for a left-closed/right-open period."""
+    raw = str((period or {}).get("end") or "")[:10]
+    try:
+        return (date.fromisoformat(raw) - timedelta(days=1)).isoformat()
+    except ValueError:
+        return raw
+
+
+def human_period(period: dict[str, Any] | None) -> str:
+    """Render a period with the inclusive end users see in the date control."""
+    start = str((period or {}).get("start") or "")[:10]
+    end = inclusive_end(period)
+    return f"{start} 至 {end}（含）" if start and end else f"{start} 至 {end}"
 
 
 def parse_period(text: str, today: date) -> dict[str, str] | None:

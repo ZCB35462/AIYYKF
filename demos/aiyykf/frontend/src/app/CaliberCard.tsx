@@ -15,6 +15,7 @@ import {
   showableCitations,
 } from "../features/analysis/caliberView";
 import { VersionBadge } from "./VersionBadge";
+import { versionLabel } from "./versionLabel";
 
 /** 口径版本徽章：指标名 + 版本号。
  *
@@ -26,7 +27,7 @@ export function CaliberVersionBadge({ citation }: { citation: CaliberCitation })
   const label = citation.name || citation.metric_id;
   return (
     <VersionBadge
-      items={[{ label, value: `v${citation.semver}` }]}
+      items={[{ label, value: versionLabel(citation.semver) }]}
       title={`口径版本 ${citation.semver}`}
     />
   );
@@ -128,7 +129,7 @@ export function CaliberCard({
                     <div style={{ color: "#4b5563", fontWeight: 600 }}>变更历史</div>
                     {history.map((h) => (
                       <div key={h.version} style={{ marginTop: 2, color: "#4b5563", fontSize: 13 }}>
-                        {h.current ? "●" : "○"} v{h.version}
+                        {h.current ? "●" : "○"} {versionLabel(h.version)}
                         {h.current ? "（当前）" : ""}
                         {h.validFrom ? ` · ${h.validFrom} ~ ${h.validTo ?? "至今"}` : ""}
                         {h.changeReason ? ` · ${h.changeReason}` : ""}

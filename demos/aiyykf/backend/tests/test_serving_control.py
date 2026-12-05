@@ -71,6 +71,21 @@ def test_ready_start_and_status_do_not_mutate(monkeypatch):
     assert calls == []
 
 
+def test_configuration_accepts_versioned_serving_volume_names(monkeypatch):
+    config = {'name': module.PROJECT, 'services': {}, 'volumes': {}}
+    for name in module.SERVICES:
+        external = f'aiyykf-serving-20261205-{name}-final'
+        config['volumes'][name] = {'external': True, 'name': external}
+        config['services'][name] = {
+            'image': 'sha256:test',
+            'container_name': f'{module.PROJECT}-{name}',
+            'ports': [{'host_ip': '127.0.0.1', 'published': str(module.PORTS[name])}],
+            'volumes': [{'source': name, 'target': '/' + name}],
+        }
+    monkeypatch.setattr(module, 'docker', lambda *args: json.dumps(config))
+    assert module.configuration() == config
+
+
 def test_foreign_project_or_volume_is_refused(monkeypatch):
     config = {'services': {n: {'image': 'sha256:test', 'volumes': []} for n in module.SERVICES}, 'volumes': {}}
     items = [{'Name': '/' + module.PROJECT + '-' + n, 'Image': 'sha256:test',
