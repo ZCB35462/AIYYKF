@@ -29,14 +29,73 @@ from ..analysis.semantic_registry import (
     load_semantic_model,
     semantic_model_path,
 )
-from ..core.assets import catalog_path
+from ..core.assets import catalog_path, resolve_asset_dir
 from ..core.data_products import load_data_products
-from ..data.connectors import ConnectorError, PostgresConnector, SQLiteConnector, asset_fingerprint
+from ..data.connectors import (
+    ConnectorError,
+    DorisConnector,
+    MySQLConnector,
+    PostgresConnector,
+    SQLiteConnector,
+    asset_fingerprint,
+    asset_fingerprint_matches,
+)
 from .state_db import state_connection
 
 BUILTIN_CONNECTION_ID = "local-demo"
 BUILTIN_MODEL_ID = "semantic-cash-v1"
 _IDENT = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
+
+
+def _demo_metadata() -> dict[str, Any]:
+    """Curated table/column metadata for SQLite, which has no native comments."""
+    path = resolve_asset_dir("catalogs", "table-metadata-v1.yaml")
+    if not path.is_file():
+        return {}
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _enrich_discovered(item: dict[str, Any], metadata: dict[str, Any]) -> dict[str, Any]:
+    """Merge DB comments with curated display names without overwriting either."""
+    obj_meta = (metadata.get("objects") or {}).get(item.get("name")) or {}
+    item["display_name"] = str(obj_meta.get("display_name") or item.get("display_name") or "")
+    item["physical_comment"] = str(item.get("physical_comment") or "")
+    item["description"] = str(
+        obj_meta.get("description")
+        or item.get("description")
+        or item["physical_comment"]
+        or ""
+    )
+    item["grain"] = str(obj_meta.get("grain") or item.get("grain") or "")
+    column_meta = obj_meta.get("columns") or {}
+    if not column_meta:
+        source_name = {
+            "dm_cash": "cash_events",
+            "dm_cash_daily": "ads_cash_daily",
+            "dm_inventory": "inventory_events",
+            "dm_inventory_daily": "ads_inventory_daily",
+        }.get(str(item.get("name")))
+        if source_name:
+            column_meta = (
+                (metadata.get("objects") or {}).get(source_name, {}).get("columns") or {}
+            )
+    for column in item.get("columns") or []:
+        meta = column_meta.get(column.get("name")) or {}
+        column["display_name"] = str(meta.get("display_name") or column.get("display_name") or "")
+        column["physical_comment"] = str(column.get("physical_comment") or "")
+        column["description"] = str(
+            meta.get("description")
+            or column.get("description")
+            or column["physical_comment"]
+            or ""
+        )
+        column["semantic_role"] = str(meta.get("semantic_role") or column.get("semantic_role") or "")
+        column["unit"] = str(meta.get("unit") or column.get("unit") or "")
+    return item
 
 
 class SemanticCatalogError(ValueError):
@@ -65,6 +124,22 @@ def _watermark_from_config(raw: str | None) -> dict[str, str] | None:
         return None
     view = str(watermark.get("view") or "").strip()
     column = str(watermark.get("column") or "").strip()
+    return {"view": view, "column": column} if view and column else None
+
+
+def _dataset_freshness_from_config(raw: str | None, model_id: str) -> dict[str, str] | None:
+    try:
+        config = json.loads(raw or "{}")
+    except (TypeError, ValueError):
+        return None
+    if not isinstance(config, dict):
+        return None
+    per_dataset = config.get("freshness_by_model")
+    item = per_dataset.get(model_id) if isinstance(per_dataset, dict) else None
+    if not isinstance(item, dict):
+        return _watermark_from_config(raw)
+    view = str(item.get("view") or "").strip()
+    column = str(item.get("column") or "").strip()
     return {"view": view, "column": column} if view and column else None
 
 
@@ -160,10 +235,19 @@ class SemanticCatalogStore:
             self._advance(conn)
         return self.view_field(key)
 
-    def update_column(self, asset, column, *, exposed, expected_revision):
+    def update_column(self, asset, column, *, payload, expected_revision):
+        allowed = {"exposed", "display_name", "description", "semantic_role", "unit"}
+        unknown = sorted(set(payload) - allowed)
+        if unknown:
+            raise SemanticCatalogError(
+                "INVALID_COLUMN_UPDATE", f"不支持字段属性 {unknown}"
+            )
+        if not payload:
+            raise SemanticCatalogError("INVALID_COLUMN_UPDATE", "没有需要保存的字段属性")
+        exposed = payload.get("exposed")
         with state_connection(self.db_path, write=True) as conn:
             self._check_revision(conn, expected_revision)
-            if asset not in {"dm_cash", "dm_inventory"}:
+            if exposed is True and asset not in {"dm_cash", "dm_cash_daily", "dm_inventory"}:
                 raise SemanticCatalogError("NON_DM_SOURCE", "只能配置受控视图的字段")
             model = conn.execute(
                 "SELECT connection_id FROM semantic_models WHERE model_id=?",
@@ -177,18 +261,28 @@ class SemanticCatalogStore:
             ).fetchone()
             if field is None:
                 raise SemanticCatalogError("COLUMN_NOT_FOUND", "字段不存在，请同步结构")
-            if exposed and int(field["pii_level"] or 0) > 0:
+            if exposed is True and int(field["pii_level"] or 0) > 0:
                 raise SemanticCatalogError(
                     "SENSITIVE_COLUMN", "敏感字段不能开放给经营分析或导出"
                 )
+            updates: list[str] = []
+            values: list[Any] = []
+            for key in ("display_name", "description", "semantic_role", "unit"):
+                if key in payload:
+                    updates.append(f"{key}=?")
+                    values.append(str(payload[key] or "").strip())
+            if exposed is not None:
+                updates.append("exposed=?")
+                values.append(int(bool(exposed)))
             changed = conn.execute(
-                "UPDATE data_columns SET exposed=? WHERE asset_id=? AND column_name=?",
-                (int(exposed), asset_id, column),
+                f"UPDATE data_columns SET {', '.join(updates)} "
+                "WHERE asset_id=? AND column_name=?",
+                (*values, asset_id, column),
             )
             if changed.rowcount != 1:
                 raise SemanticCatalogError("COLUMN_NOT_FOUND", "字段不存在，请同步结构")
             self._advance(conn)
-        return {"column_name": column, "exposed": exposed}
+        return {"column_name": column, **payload}
 
     def set_column_sensitivity(
         self,
@@ -203,7 +297,7 @@ class SemanticCatalogStore:
             raise SemanticCatalogError("INVALID_SENSITIVITY", "敏感级别只能是 0、1 或 2")
         with state_connection(self.db_path, write=True) as conn:
             self._check_revision(conn, expected_revision)
-            if asset not in {"dm_cash", "dm_inventory"}:
+            if asset not in {"dm_cash", "dm_cash_daily", "dm_inventory"}:
                 raise SemanticCatalogError("NON_DM_SOURCE", "只能配置受控视图的字段")
             model = conn.execute(
                 "SELECT connection_id FROM semantic_models WHERE model_id=?",
@@ -304,6 +398,10 @@ class SemanticCatalogStore:
                     connection_id TEXT NOT NULL REFERENCES data_connections(connection_id),
                     name TEXT NOT NULL,
                     object_type TEXT NOT NULL,
+                    display_name TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    physical_comment TEXT NOT NULL DEFAULT '',
+                    grain TEXT NOT NULL DEFAULT '',
                     exposed INTEGER NOT NULL DEFAULT 0,
                     row_estimate INTEGER,
                     schema_hash TEXT NOT NULL,
@@ -316,6 +414,11 @@ class SemanticCatalogStore:
                     ordinal INTEGER NOT NULL,
                     data_type TEXT NOT NULL,
                     nullable INTEGER NOT NULL,
+                    display_name TEXT NOT NULL DEFAULT '',
+                    description TEXT NOT NULL DEFAULT '',
+                    physical_comment TEXT NOT NULL DEFAULT '',
+                    semantic_role TEXT NOT NULL DEFAULT '',
+                    unit TEXT NOT NULL DEFAULT '',
                     exposed INTEGER NOT NULL DEFAULT 1,
                     pii_level INTEGER NOT NULL DEFAULT 0,
                     pii_masking INTEGER NOT NULL DEFAULT 1,
@@ -452,11 +555,27 @@ class SemanticCatalogStore:
                 conn.execute("ALTER TABLE semantic_models ADD COLUMN connection_id TEXT NOT NULL DEFAULT 'local-demo'")
             if "scope_field" not in model_columns:
                 conn.execute("ALTER TABLE semantic_models ADD COLUMN scope_field TEXT NOT NULL DEFAULT 'region'")
+            asset_columns = {r[1] for r in conn.execute("PRAGMA table_info(data_assets)")}
+            for name, definition in (
+                ("display_name", "TEXT NOT NULL DEFAULT ''"),
+                ("description", "TEXT NOT NULL DEFAULT ''"),
+                ("physical_comment", "TEXT NOT NULL DEFAULT ''"),
+                ("grain", "TEXT NOT NULL DEFAULT ''"),
+            ):
+                if name not in asset_columns:
+                    conn.execute(f"ALTER TABLE data_assets ADD COLUMN {name} {definition}")
             column_columns = {r[1] for r in conn.execute("PRAGMA table_info(data_columns)")}
-            if "pii_level" not in column_columns:
-                conn.execute("ALTER TABLE data_columns ADD COLUMN pii_level INTEGER NOT NULL DEFAULT 0")
-            if "pii_masking" not in column_columns:
-                conn.execute("ALTER TABLE data_columns ADD COLUMN pii_masking INTEGER NOT NULL DEFAULT 1")
+            for name, definition in (
+                ("display_name", "TEXT NOT NULL DEFAULT ''"),
+                ("description", "TEXT NOT NULL DEFAULT ''"),
+                ("physical_comment", "TEXT NOT NULL DEFAULT ''"),
+                ("semantic_role", "TEXT NOT NULL DEFAULT ''"),
+                ("unit", "TEXT NOT NULL DEFAULT ''"),
+                ("pii_level", "INTEGER NOT NULL DEFAULT 0"),
+                ("pii_masking", "INTEGER NOT NULL DEFAULT 1"),
+            ):
+                if name not in column_columns:
+                    conn.execute(f"ALTER TABLE data_columns ADD COLUMN {name} {definition}")
             policy_columns = {r[1] for r in conn.execute("PRAGMA table_info(data_health_policy)")}
             if "notification_format" not in policy_columns:
                 conn.execute(
@@ -465,11 +584,15 @@ class SemanticCatalogStore:
 
     def create_connection(self, payload: dict[str, Any]) -> dict[str, Any]:
         connector = str(payload["connector"])
-        if connector not in {"sqlite", "postgres"}:
-            raise SemanticCatalogError("UNSUPPORTED_CONNECTOR", "当前仅支持 SQLite 和 PostgreSQL")
+        if connector not in {"sqlite", "postgres", "mysql", "doris"}:
+            raise SemanticCatalogError(
+                "UNSUPPORTED_CONNECTOR", "当前支持 SQLite、PostgreSQL、MySQL 和 Doris"
+            )
         secret_ref = str(payload.get("secret_ref") or "").strip()
-        if connector == "postgres" and not secret_ref:
-            raise SemanticCatalogError("INVALID_CONNECTION", "PostgreSQL 必须提供服务端密钥引用")
+        if connector in {"postgres", "mysql", "doris"} and not secret_ref:
+            raise SemanticCatalogError(
+                "INVALID_CONNECTION", f"{connector} 必须提供服务端密钥引用"
+            )
         if payload.get("schema_name") and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", str(payload["schema_name"])):
             raise SemanticCatalogError("INVALID_CONNECTION", "Schema 名称不合法")
         connection_id = f"conn-{uuid.uuid4().hex[:12]}"
@@ -587,7 +710,9 @@ class SemanticCatalogStore:
             raise SemanticCatalogError(
                 "DISCOVERY_FAILED", f"同步数据结构失败: {str(exc)[:500]}"
             ) from exc
+        metadata = _demo_metadata()
         for item in discovered:
+            _enrich_discovered(item, metadata)
             item["schema_hash"] = asset_fingerprint(item)
 
         with state_connection(self.db_path, write=True) as conn:
@@ -595,15 +720,25 @@ class SemanticCatalogStore:
             conn.execute("UPDATE data_assets SET schema_hash='missing' WHERE connection_id=?", (connection_id,))
             for item in discovered:
                 asset_id = f"{connection_id}:{item['name']}"
-                exposed = item["name"] in {"dm_cash", "dm_inventory"}
+                exposed = item["name"] in {"dm_cash", "dm_cash_daily", "dm_inventory"}
                 conn.execute(
                     """
                     INSERT INTO data_assets(
-                        asset_id,connection_id,name,object_type,exposed,row_estimate,
-                        schema_hash,synced_at
-                    ) VALUES (?,?,?,?,?,?,?,?)
+                        asset_id,connection_id,name,object_type,display_name,description,
+                        physical_comment,grain,exposed,row_estimate,schema_hash,synced_at
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                     ON CONFLICT(connection_id,name) DO UPDATE SET
                         object_type=excluded.object_type,
+                        display_name=CASE
+                            WHEN data_assets.display_name='' THEN excluded.display_name
+                            ELSE data_assets.display_name END,
+                        description=CASE
+                            WHEN data_assets.description='' THEN excluded.description
+                            ELSE data_assets.description END,
+                        physical_comment=excluded.physical_comment,
+                        grain=CASE
+                            WHEN data_assets.grain='' THEN excluded.grain
+                            ELSE data_assets.grain END,
                         schema_hash=excluded.schema_hash,
                         synced_at=excluded.synced_at
                     """,
@@ -612,6 +747,10 @@ class SemanticCatalogStore:
                         connection_id,
                         item["name"],
                         item["type"],
+                        item.get("display_name", ""),
+                        item.get("description", ""),
+                        item.get("physical_comment", ""),
+                        item.get("grain", ""),
                         int(exposed),
                         None,
                         item["schema_hash"],
@@ -622,12 +761,27 @@ class SemanticCatalogStore:
                     conn.execute(
                         """
                         INSERT INTO data_columns(
-                            asset_id,column_name,ordinal,data_type,nullable,exposed,schema_hash
-                        ) VALUES (?,?,?,?,?,?,?)
+                            asset_id,column_name,ordinal,data_type,nullable,
+                            display_name,description,physical_comment,semantic_role,unit,
+                            exposed,schema_hash
+                        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                         ON CONFLICT(asset_id,column_name) DO UPDATE SET
                             ordinal=excluded.ordinal,
                             data_type=excluded.data_type,
                             nullable=excluded.nullable,
+                            display_name=CASE
+                                WHEN data_columns.display_name='' THEN excluded.display_name
+                                ELSE data_columns.display_name END,
+                            description=CASE
+                                WHEN data_columns.description='' THEN excluded.description
+                                ELSE data_columns.description END,
+                            physical_comment=excluded.physical_comment,
+                            semantic_role=CASE
+                                WHEN data_columns.semantic_role='' THEN excluded.semantic_role
+                                ELSE data_columns.semantic_role END,
+                            unit=CASE
+                                WHEN data_columns.unit='' THEN excluded.unit
+                                ELSE data_columns.unit END,
                             schema_hash=excluded.schema_hash
                         """,
                         (
@@ -636,6 +790,11 @@ class SemanticCatalogStore:
                             column["ordinal"],
                             column["data_type"],
                             int(column["nullable"]),
+                            column.get("display_name", ""),
+                            column.get("description", ""),
+                            column.get("physical_comment", ""),
+                            column.get("semantic_role", ""),
+                            column.get("unit", ""),
                             1,
                             item["schema_hash"],
                         ),
@@ -660,6 +819,7 @@ class SemanticCatalogStore:
         self,
         connection_id: str,
         *,
+        model_id: str = BUILTIN_MODEL_ID,
         view: str | None,
         column: str | None,
         expected_revision: int,
@@ -670,7 +830,7 @@ class SemanticCatalogStore:
             raise SemanticCatalogError(
                 "INVALID_WATERMARK", "水位视图和字段必须同时设置或同时清空"
             )
-        if view and view not in {"dm_cash", "dm_inventory"}:
+        if view and view not in {"dm_cash", "dm_cash_daily", "dm_inventory"}:
             raise SemanticCatalogError(
                 "INVALID_WATERMARK", "水位只能使用受控 DM 视图"
             )
@@ -728,8 +888,20 @@ class SemanticCatalogStore:
                 config = {}
             if view:
                 config["watermark"] = {"view": view, "column": column}
+                freshness = config.get("freshness_by_model")
+                if not isinstance(freshness, dict):
+                    freshness = {}
+                freshness[str(model_id)] = {"view": view, "column": column}
+                config["freshness_by_model"] = freshness
             else:
                 config.pop("watermark", None)
+                freshness = config.get("freshness_by_model")
+                if isinstance(freshness, dict):
+                    freshness.pop(str(model_id), None)
+                    if freshness:
+                        config["freshness_by_model"] = freshness
+                    else:
+                        config.pop("freshness_by_model", None)
             now = _now()
             conn.execute(
                 """
@@ -742,6 +914,7 @@ class SemanticCatalogStore:
             revision = int(connection["revision"]) + 1
         return {
             "connection_id": connection_id,
+            "model_id": str(model_id),
             "watermark": {"view": view, "column": column} if view else None,
             "revision": revision,
         }
@@ -1220,7 +1393,7 @@ class SemanticCatalogStore:
             item = live.get(row["name"])
             if item is None:
                 status, message = "missing", "来源对象不存在或当前账号不可见"
-            elif asset_fingerprint(item) != row["schema_hash"]:
+            elif not asset_fingerprint_matches(item, row["schema_hash"]):
                 status, message = "changed", "来源定义或字段结构已变化"
             else:
                 status, message = "ok", "结构一致"
@@ -1637,6 +1810,16 @@ class SemanticCatalogStore:
                 schema_name=row["schema_name"] or "public",
                 sslmode=_sslmode_from_config(row["config_json"]),
             )
+        if row["connector"] in {"mysql", "doris"}:
+            if not row["secret_ref"]:
+                raise SemanticCatalogError(
+                    "INVALID_CONNECTION", f"{row['connector']} 连接缺少密钥引用"
+                )
+            connector_cls = MySQLConnector if row["connector"] == "mysql" else DorisConnector
+            return connector_cls(
+                secret_ref=row["secret_ref"],
+                schema_name=row["schema_name"] or row["database_name"],
+            )
         raise SemanticCatalogError("UNSUPPORTED_CONNECTOR", "数据连接类型不受支持")
 
     def connector_for_snapshot(self, snapshot: dict[str, Any] | None, *, database_path: Path | str):
@@ -1812,6 +1995,20 @@ class SemanticCatalogStore:
                 (BUILTIN_MODEL_ID,),
             ).fetchone()
         validation = self.validate(BUILTIN_MODEL_ID)
+        watermark = _watermark_from_config(connection["config_json"])
+        dataset_freshness = _dataset_freshness_from_config(
+            connection["config_json"], BUILTIN_MODEL_ID
+        )
+        watermark_value = None
+        if dataset_freshness:
+            try:
+                connector = self._connector(
+                    connection["connection_id"], database_path=database_path
+                )
+                connector.watermark_config = dataset_freshness
+                watermark_value = connector.watermark_value()
+            except Exception:
+                watermark_value = None
         scope_definition = next(
             (
                 json.loads(row["definition_json"])
@@ -1853,7 +2050,9 @@ class SemanticCatalogStore:
                 "last_tested_at": connection["last_tested_at"],
                 "last_error": connection["last_error"],
                 "engine_version": connection["engine_version"],
-                "watermark": _watermark_from_config(connection["config_json"]),
+                "watermark": watermark,
+                "watermark_value": watermark_value,
+                "watermark_checked_at": _now() if watermark else None,
                 "sslmode": _sslmode_from_config(connection["config_json"]),
                 "revision": int(connection["revision"]),
             },
@@ -1876,12 +2075,21 @@ class SemanticCatalogStore:
                     "connection_id": row["connection_id"],
                     "name": row["name"],
                     "object_type": row["object_type"],
+                    "display_name": row["display_name"] or row["name"],
+                    "description": row["description"] or "",
+                    "physical_comment": row["physical_comment"] or "",
+                    "grain": row["grain"] or "",
                     "exposed": bool(row["exposed"]),
-                    "eligible_for_agent": row["name"] in {"dm_cash", "dm_inventory"},
+                    "eligible_for_agent": row["name"] in {"dm_cash", "dm_cash_daily", "dm_inventory"},
                     "column_count": int(row["column_count"]),
                     "schema_hash": row["schema_hash"],
                     "synced_at": row["synced_at"],
                     "columns": [{"name": c["column_name"], "data_type": c["data_type"],
+                                 "display_name": c["display_name"] or c["column_name"],
+                                 "description": c["description"] or "",
+                                 "physical_comment": c["physical_comment"] or "",
+                                 "semantic_role": c["semantic_role"] or "",
+                                 "unit": c["unit"] or "",
                                  "exposed": bool(c["exposed"]), "pii_level": int(c["pii_level"] or 0),
                                  "pii_masking": bool(c["pii_masking"])}
                                 for c in columns if c["asset_id"] == row["asset_id"]],
@@ -1893,6 +2101,15 @@ class SemanticCatalogStore:
                 "connection_id": model["connection_id"],
                 "name": model["name"],
                 "subject": model["subject"],
+                "freshness": (
+                    {
+                        **dataset_freshness,
+                        "value": watermark_value,
+                        "checked_at": _now() if dataset_freshness else None,
+                    }
+                    if dataset_freshness
+                    else None
+                ),
                 "scope_field": model["scope_field"],
                 "scope_column": scope_column,
                 "scope_rules": scope_rules,
@@ -2136,15 +2353,15 @@ class SemanticCatalogStore:
         return {"rules": normalized, "revision": expected_revision + 1}
 
     def update_asset(self, asset_name: str, payload: dict[str, Any]) -> dict[str, Any]:
-        allowed = {"exposed", "expected_revision"}
+        allowed = {"exposed", "display_name", "description", "grain", "expected_revision"}
         unknown = sorted(set(payload) - allowed)
         if unknown:
             raise SemanticCatalogError(
                 "INVALID_ASSET_UPDATE", f"不支持对象字段 {unknown}"
             )
-        if "exposed" not in payload:
-            raise SemanticCatalogError("INVALID_ASSET_UPDATE", "缺少 exposed")
-        if asset_name not in {"dm_cash", "dm_inventory"}:
+        if not (set(payload) - {"expected_revision"}):
+            raise SemanticCatalogError("INVALID_ASSET_UPDATE", "没有需要保存的对象属性")
+        if payload.get("exposed") is True and asset_name not in {"dm_cash", "dm_cash_daily", "dm_inventory"}:
             raise SemanticCatalogError(
                 "NON_DM_SOURCE",
                 "经营分析只能使用已注册的 DM 视图，普通表必须先建模为受控视图",
@@ -2164,9 +2381,18 @@ class SemanticCatalogStore:
             ).fetchone()
             if row is None:
                 raise SemanticCatalogError("ASSET_NOT_FOUND", "数据对象不存在")
+            updates: list[str] = []
+            values: list[Any] = []
+            for key in ("display_name", "description", "grain"):
+                if key in payload:
+                    updates.append(f"{key}=?")
+                    values.append(str(payload[key] or "").strip())
+            if "exposed" in payload:
+                updates.append("exposed=?")
+                values.append(int(bool(payload["exposed"])))
             conn.execute(
-                "UPDATE data_assets SET exposed=? WHERE asset_id=?",
-                (int(bool(payload["exposed"])), row["asset_id"]),
+                f"UPDATE data_assets SET {', '.join(updates)} WHERE asset_id=?",
+                (*values, row["asset_id"]),
             )
             conn.execute(
                 """
@@ -2180,8 +2406,11 @@ class SemanticCatalogStore:
             "asset_id": row["asset_id"],
             "name": asset_name,
             "object_type": row["object_type"],
-            "exposed": bool(payload["exposed"]),
-            "eligible_for_agent": True,
+            "display_name": payload.get("display_name", row["display_name"]),
+            "description": payload.get("description", row["description"]),
+            "grain": payload.get("grain", row["grain"]),
+            "exposed": bool(payload.get("exposed", row["exposed"])),
+            "eligible_for_agent": row["name"] in {"dm_cash", "dm_cash_daily", "dm_inventory"},
         }
 
     def view_field(self, field_key: str) -> dict[str, Any]:
@@ -2239,6 +2468,7 @@ class SemanticCatalogStore:
         dimensions: dict[str, Any] = {}
         bindings: list[dict[str, Any]] = []
         terms: dict[str, str] = {}
+        aggregates: dict[str, Any] = {}
         for row in sorted(rows, key=lambda item: (item["kind"] != "dimension", item["field_key"])):
             definition = json.loads(row["definition_json"])
             self._validate_definition(row["field_key"], row["kind"], definition)
@@ -2304,6 +2534,32 @@ class SemanticCatalogStore:
         for row in masking_rows:
             if row["pii_masking"]:
                 masked_columns.setdefault(str(row["view_name"]), []).append(str(row["column_name"]))
+        try:
+            packaged = yaml.safe_load(
+                semantic_model_path().read_text(encoding="utf-8")
+            ) or {}
+        except (OSError, yaml.YAMLError):
+            packaged = {}
+        enabled_metrics = {str(row["field_key"]) for row in rows if row["kind"] == "metric"}
+        for view, raw in (packaged.get("aggregates") or {}).items():
+            if not isinstance(raw, dict):
+                continue
+            metrics = {
+                str(mid): definition
+                for mid, definition in (raw.get("metrics") or {}).items()
+                if str(mid) in enabled_metrics
+            }
+            if not metrics:
+                continue
+            aggregates[str(view)] = {
+                "source_view": str(raw.get("source_view") or ""),
+                "dimensions": [
+                    str(dim)
+                    for dim in (raw.get("dimensions") or ())
+                    if str(dim) in dimensions
+                ],
+                "metrics": metrics,
+            }
         snapshot = {
             "version": "v1",
             "id": model["model_id"],
@@ -2329,6 +2585,7 @@ class SemanticCatalogStore:
             "dimensions": dimensions,
             "terms": terms,
             "metric_bindings": bindings,
+            "aggregates": aggregates,
         }
         snapshot["catalog"] = self._catalog_snapshot(
             rows, dimensions, int(model["revision"]), scope_field, scope_column, scope_rules
@@ -2645,10 +2902,11 @@ class SemanticCatalogStore:
                     )
             with state_connection(self.db_path) as conn:
                 visible_columns = {
-                    (r["asset_id"].split(":", 1)[1], r["column_name"])
+                    (r["asset_id"].split(":", 1)[1], r["column_name"]): r
                     for r in conn.execute(
                         """
-                        SELECT c.asset_id, c.column_name
+                        SELECT c.asset_id, c.column_name, c.display_name,
+                               c.description, c.physical_comment
                         FROM data_columns c JOIN data_assets a ON a.asset_id=c.asset_id
                         WHERE c.exposed=1 AND a.connection_id=?
                         """,
@@ -2665,8 +2923,22 @@ class SemanticCatalogStore:
                 required.update((v, d["column"]) for name, d in snapshot["dimensions"].items() if name in binding["supported_dimensions"])
             for rule in snapshot.get("scope_rules") or []:
                 required.update((v, rule["column"]) for v in view_refs)
-            if required - visible_columns:
+            if required - set(visible_columns):
                 raise SemanticRegistryError("COLUMN_NOT_EXPOSED", "指标使用了未勾选或已移除的字段，请启用字段或停用对应指标")
+            unannotated = sorted(
+                f"{view}.{column}"
+                for view, column in required
+                if not any(
+                    str(visible_columns[(view, column)][key] or "").strip()
+                    for key in ("display_name", "description", "physical_comment")
+                )
+            )
+            if unannotated:
+                raise SemanticRegistryError(
+                    "COLUMN_ANNOTATION_MISSING",
+                    "以下关键字段缺少中文名或描述，请先补充元数据："
+                    + "、".join(unannotated),
+                )
             self._model_from_snapshot(snapshot)
             return {"valid": True, "fingerprint": fingerprint, "errors": []}
         except (SemanticCatalogError, SemanticRegistryError, OSError, yaml.YAMLError) as exc:
@@ -2949,7 +3221,16 @@ class SemanticCatalogStore:
                     entity_key=column if raw["operator"] == "distinct_by_key" else None,
                     agg_sql=render_aggregation(metric.computation) if metric.computation else "",
                     excludes_where=render_excludes(metric.excludes_rules))
-            return SemanticModel(snapshot["id"], snapshot["revision"], snapshot["subject"], tuple(snapshot["view_refs"]), bindings, dimensions, snapshot["terms"])
+            return SemanticModel(
+                snapshot["id"],
+                snapshot["revision"],
+                snapshot["subject"],
+                tuple(snapshot["view_refs"]),
+                bindings,
+                dimensions,
+                snapshot["terms"],
+                snapshot.get("aggregates") or {},
+            )
         with tempfile.NamedTemporaryFile(
             mode="w",
             suffix=".yaml",

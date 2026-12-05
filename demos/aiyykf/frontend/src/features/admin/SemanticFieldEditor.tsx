@@ -36,7 +36,9 @@ export function SemanticFieldEditor({ catalog, field, kind, csrf, close, saved }
   const update = (part: Partial<SemanticDefinition>) => setDefinition(d => ({ ...d, ...part }));
   const metric = kind === "metric";
   const derived = definition.operator === "derived_subtract" || definition.operator === "derived_divide";
-  const events = definition.source_view === "dm_cash"
+  const cashView = definition.source_view === "dm_cash" || definition.source_view === "dm_cash_daily";
+  const aggregateView = definition.source_view === "dm_cash_daily";
+  const events = cashView
     ? [["payment", "成功支付"], ["refund", "成功退款"]]
     : [["receipt", "收货"], ["fulfillment", "履约发出"], ["return_receipt", "实物退回"], ["damage", "报损"]];
 
@@ -73,14 +75,30 @@ export function SemanticFieldEditor({ catalog, field, kind, csrf, close, saved }
           placeholder={metric ? "例如 M90" : "例如 sales_channel"} value={key} onChange={e => setKey(e.target.value)} /></label>
         {!derived && <>
           <label>来源视图<select value={definition.source_view} onChange={e => update({ source_view: e.target.value,
-            source_column: metric ? (e.target.value === "dm_cash" ? "amount_cent" : "qty") : (e.target.value === "dm_cash" ? "channel" : "sku_id"),
-            unit: metric ? (e.target.value === "dm_cash" ? "cent" : "qty") : undefined, event_types: [],
+            source_column: metric
+              ? (e.target.value === "dm_cash" ? "amount_cent" : e.target.value === "dm_cash_daily" ? "payment_amount_cent" : "qty")
+              : (e.target.value === "dm_cash" || e.target.value === "dm_cash_daily" ? "channel" : "sku_id"),
+            unit: metric ? (e.target.value === "dm_cash" || e.target.value === "dm_cash_daily" ? "cent" : "qty") : undefined,
+            event_types: [],
             supported_dimensions: availableDimensions(e.target.value).map(f => f.field_key) })}>
-            {catalog.assets.filter(a => a.eligible_for_agent && a.exposed).map(a => <option key={a.name}>{a.name}</option>)}
+            {catalog.assets.filter(a => a.eligible_for_agent && a.exposed).map(a => (
+              <option key={a.name} value={a.name}>
+                {a.display_name ? `${a.display_name}（${a.name}）` : a.name}
+              </option>
+            ))}
           </select></label>
           <label>来源字段<select value={definition.source_column} onChange={e => update({ source_column: e.target.value })}>
-            {source?.columns?.filter(c => c.exposed).map(c => <option key={c.name} value={c.name}>{c.name}</option>)}
+            {source?.columns?.filter(c => c.exposed).map(c => (
+              <option key={c.name} value={c.name} title={c.description || c.physical_comment}>
+                {c.display_name ? `${c.display_name}（${c.name}）` : c.name}
+              </option>
+            ))}
           </select></label>
+          {definition.source_column && source?.columns?.find(c => c.name === definition.source_column)?.description && (
+            <p className="maintenance-subtle maintenance-full-label">
+              {source?.columns?.find(c => c.name === definition.source_column)?.description}
+            </p>
+          )}
         </>}
         {metric && !derived && <>
           <label>计算方式<select value={definition.operator} onChange={e => update({ operator: e.target.value })}>
@@ -96,7 +114,7 @@ export function SemanticFieldEditor({ catalog, field, kind, csrf, close, saved }
         </select></label>}
       </div>
       <label className="maintenance-full-label">业务说明<textarea rows={3} value={description} onChange={e => setDescription(e.target.value)} /></label>
-      {metric && !derived && <fieldset className="maintenance-checks"><legend>纳入事件（不选表示全部）</legend>
+      {metric && !derived && !aggregateView && <fieldset className="maintenance-checks"><legend>纳入事件（不选表示全部）</legend>
         {events.map(([value, label]) => <label key={value}><input type="checkbox" checked={definition.event_types?.includes(value) || false}
           onChange={e => update({ event_types: e.target.checked ? [...(definition.event_types || []), value] : definition.event_types?.filter(v => v !== value) })} />{label}</label>)}
       </fieldset>}

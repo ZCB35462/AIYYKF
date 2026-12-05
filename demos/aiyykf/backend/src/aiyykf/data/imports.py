@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from .dm_views import create_dm_views, table_schema_sql, validate_dm_views
 
 CONTRACT = {
-    'cash_events': 'event_id,event_type,amount_cent,occurred_at,source_ref,region_code,channel,branch_code,store_code',
+    'cash_events': 'event_id,event_type,amount_cent,occurred_at,source_ref,region_code,channel,branch_code,store_code,sku_code',
     'dim_region': 'region_code,region_name',
     'dim_branch': 'branch_code,branch_name,region_code',
     'dim_store': 'store_code,store_name,branch_code',
@@ -60,7 +60,19 @@ def import_package(payload: bytes, destination: Path) -> dict:
                 name = table + '.csv'
                 reader = csv.DictReader(io.StringIO(archive.read(name).decode('utf-8-sig'), newline=''))
                 fields = CONTRACT[table].split(',')
-                if not reader.fieldnames or set(reader.fieldnames) != set(fields) or len(reader.fieldnames) != len(fields):
+                accepted_fields = [fields]
+                if table == 'cash_events':
+                    accepted_fields.append([field for field in fields if field != 'sku_code'])
+                matched = next(
+                    (
+                        candidate for candidate in accepted_fields
+                        if reader.fieldnames
+                        and set(reader.fieldnames) == set(candidate)
+                        and len(reader.fieldnames) == len(candidate)
+                    ),
+                    None,
+                )
+                if matched is None:
                     for field in set(fields) - set(reader.fieldnames or []):
                         error(name, 1, field, '缺少必需列，请按模板补齐')
                     if not errors:
@@ -74,6 +86,8 @@ def import_package(payload: bytes, destination: Path) -> dict:
                         error(name, line, 'row', '列数与表头不一致，请检查引号和分隔符')
                         continue
                     row = {k: v.strip() for k, v in row.items()}
+                    if table == 'cash_events' and 'sku_code' not in row:
+                        row['sku_code'] = 'ALL'
                     for field, value in row.items():
                         if not value:
                             error(name, line, field, '不能为空，请补齐原始值')
@@ -116,12 +130,12 @@ def import_package(payload: bytes, destination: Path) -> dict:
         for line, row in entries:
             if 'region_code' in row and row['region_code'] not in regions:
                 error(table + '.csv', line, 'region_code', '地区不存在，请补齐dim_region')
-            if 'branch_code' in row and table != 'dim_branch' and row['branch_code'] not in branches:
+            if 'branch_code' in row and table != 'dim_branch' and row['branch_code'] != 'ALL' and row['branch_code'] not in branches:
                 error(table + '.csv', line, 'branch_code', '分公司不存在，请补齐dim_branch')
             if table == 'cash_events':
                 if branches.get(row['branch_code']) != row['region_code']:
                     error(table + '.csv', line, 'region_code', '地区与分公司不一致，请核对归属')
-                if stores.get(row['store_code']) != row['branch_code']:
+                if row['store_code'] != 'ALL' and stores.get(row['store_code']) != row['branch_code']:
                     error(table + '.csv', line, 'store_code', '门店与分公司不一致，请核对归属')
             if table == 'inventory_events':
                 if row['sku_id'] not in skus:
@@ -148,8 +162,13 @@ def import_package(payload: bytes, destination: Path) -> dict:
             problems = validate_dm_views(conn)
             if problems:
                 raise ValueError('; '.join(problems))
+            data_cutoff = max(
+                (row['occurred_at'][:10] for _, row in rows['cash_events']),
+                default='',
+            )
             manifest = {'source_type': 'csv_upload', 'is_demo': 'false', 'contract_version': 'cash-csv-v1',
-                'imported_at': datetime.now(ZoneInfo('Asia/Shanghai')).isoformat()}
+                'imported_at': datetime.now(ZoneInfo('Asia/Shanghai')).isoformat(),
+                'data_cutoff': data_cutoff}
             conn.executemany('INSERT OR REPLACE INTO dataset_manifest(key,value) VALUES (?,?)', manifest.items())
             cash = conn.execute("SELECT count(*),sum(CASE WHEN event_type='payment' THEN amount_cent ELSE 0 END),sum(CASE WHEN event_type='refund' THEN amount_cent ELSE 0 END),min(attributed_date),max(attributed_date) FROM dm_cash").fetchone()
             assert cash[0] == len(rows['cash_events']), 'DM row count mismatch'

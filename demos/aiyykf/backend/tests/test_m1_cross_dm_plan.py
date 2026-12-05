@@ -26,6 +26,7 @@ from aiyykf.analysis.query_plan import (
     build_plan,
     compile_plan,
     execute_plan,
+    source_routes,
 )
 from aiyykf.analysis.reconcile import SideResult, reconcile
 from aiyykf.analysis.semantic_registry import SemanticRegistryError, load_semantic_model
@@ -75,6 +76,7 @@ def _model():
 def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Path:
     """generate(retail-demo-v1) 后重写现金事件；DM 视图实时聚合，无需重建。"""
     from aiyykf.data.generator import GeneratorConfig, generate
+    from aiyykf.data.dm_views import refresh_cash_aggregate
 
     manifest = generate(
         GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"),
@@ -95,6 +97,7 @@ def _event_db(tmp_path: Path, payments: list[tuple], refunds: list[tuple]) -> Pa
         " VALUES (?,?,?,?,?,?,?,?,?,?)",
         rows,
     )
+    refresh_cash_aggregate(conn)
     conn.commit()
     conn.close()
     return db
@@ -160,8 +163,68 @@ def test_cross_dm_net_is_100_minus_two_refunds_equals_70(tmp_path: Path) -> None
     # 编译产物逐条过 D0 DM AST 白名单，且只落在 DM 行级视图上
     for q in queries:
         guard_chatbi_compiled(q.sql, q.params, q.allowed_tables)
-        assert set(q.allowed_tables) <= {"dm_cash"}
+        assert set(q.allowed_tables) <= {"dm_cash", "dm_cash_daily"}
     assert all(q.params for q in queries), "参数化查询 —— 用户值不进 SQL 文本"
+
+
+def test_missing_aggregate_view_falls_back_to_wide_view(tmp_path: Path) -> None:
+    payments = [("p1", 10000, "2026-02-05T10:00:00", "offline")]
+    refunds = [("r1", 1000, "2026-02-08T10:00:00", "offline")]
+    db = _event_db(tmp_path, payments, refunds)
+    with sqlite3.connect(db) as conn:
+        conn.execute("DROP VIEW dm_cash_daily")
+    plan = build_plan(
+        _model(), metric_ids=["M01", "M02", "M03"], period=FEB,
+        ctx=_ctx(), release=_release(),
+    )
+    queries = compile_plan(plan)
+    assert {q.allowed_tables[0] for q in queries} == {"dm_cash_daily"}
+    sides = execute_plan(plan, queries, database_path=db)
+    out = reconcile(sides, plan)
+    assert out.status == "completed", out.limitations
+    assert out.totals["M03"] == 9000
+    assert {side.view for side in sides} == {"dm_cash"}
+    routes = {route["metric_id"]: route for route in source_routes(plan, sides)}
+    assert routes["M01"]["status"] == "fallback"
+    assert routes["M01"]["view"] == "dm_cash"
+    assert routes["M01"]["fallback_used"] == "true"
+
+
+def test_aggregate_route_is_declared_by_metadata(tmp_path: Path) -> None:
+    payments = [("p1", 10000, "2026-02-05T10:00:00", "offline")]
+    db, plan, queries, sides, out = _run(
+        tmp_path, ["M01"], payments=payments
+    )
+    assert out.status == "completed", out.limitations
+    assert "dm_cash_daily" in _model().aggregates
+    assert {query.allowed_tables[0] for query in queries} == {"dm_cash_daily"}
+    routes = {route["metric_id"]: route for route in source_routes(plan, sides)}
+    assert routes["M01"]["status"] == "hit"
+    assert routes["M01"]["view"] == "dm_cash_daily"
+    assert routes["M01"]["fallback_used"] == "false"
+
+
+def test_stale_aggregate_falls_back_to_wide_view(tmp_path: Path) -> None:
+    payments = [("p1", 10000, "2026-02-05T10:00:00", "offline")]
+    db = _event_db(tmp_path, payments, [])
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO cash_events(event_id,event_type,amount_cent,occurred_at,"
+            "source_ref,region_code,channel,branch_code,store_code,sku_code)"
+            " VALUES ('p2','payment',10000,'2026-02-20T10:00:00','p2',"
+            "'CN-ALL','offline','ALL','ALL','ALL')"
+        )
+        conn.commit()
+    plan = build_plan(
+        _model(), metric_ids=["M01"], period=FEB, ctx=_ctx(), release=_release(),
+    )
+    sides = execute_plan(plan, compile_plan(plan), database_path=db)
+    out = reconcile(sides, plan)
+    assert out.status == "completed", out.limitations
+    assert out.totals["M01"] == 20000
+    routes = {route["metric_id"]: route for route in source_routes(plan, sides)}
+    assert routes["M01"]["status"] == "fallback"
+    assert routes["M01"]["view"] == "dm_cash"
 
 
 # ---------------------------------------------------------------------------

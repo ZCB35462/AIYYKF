@@ -69,5 +69,18 @@ def test_template_is_a_real_parseable_empty_contract(tmp_path):
     from aiyykf.data.imports import template_package, import_package
     with zipfile.ZipFile(io.BytesIO(template_package())) as archive:
         assert 'cash_events.csv' in archive.namelist()
-        assert 'amount_cent' in next(csv.reader(io.StringIO(archive.read('cash_events.csv').decode('utf-8-sig'))))
+        header = next(csv.reader(io.StringIO(archive.read('cash_events.csv').decode('utf-8-sig'))))
+        assert 'amount_cent' in header
+        assert 'sku_code' in header
     assert not import_package(template_package(), tmp_path / 'empty')['ok']
+
+
+def test_new_sku_header_and_all_store_placeholder_are_accepted(tmp_path):
+    from aiyykf.data.imports import import_package
+    source = (
+        'event_id,event_type,amount_cent,occurred_at,source_ref,region_code,'
+        'channel,branch_code,store_code,sku_code\n'
+        'p,payment,10000,2026-02-01,o1,CN-EAST,online,b,ALL,SKU-A01\n'
+    )
+    report = import_package(package(**{'cash_events.csv': source}), tmp_path / 'candidate')
+    assert report['ok'], report

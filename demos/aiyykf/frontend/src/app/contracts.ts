@@ -19,6 +19,13 @@ export interface ResultEvidence {
   limitations: string[];
   caliber: CaliberCitation[];
   units: Record<string, string>;
+  source_routes?: Array<{
+    metric_id: string;
+    view: string;
+    fallback_view?: string;
+    status: string;
+    fallback_used: string;
+  }>;
 }
 
 // C05 change-hint 请求侧「一期结构化事实」（对齐后端 ChangeSideIn）。

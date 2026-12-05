@@ -59,7 +59,23 @@ def _ctx() -> RequestContext:
 
 def _toy_db(tmp_path: Path) -> Path:
     """一个「加工完成、DM 已发布」的隔离库（manifest 无水位字段）。"""
-    return build_fixture("toy-lifecycle-v1", tmp_path).database_path
+    db = build_fixture("toy-lifecycle-v1", tmp_path).database_path
+    conn = sqlite3.connect(str(db))
+    try:
+        row = conn.execute(
+            "SELECT value FROM dataset_manifest WHERE key='meta'"
+        ).fetchone()
+        meta = json.loads(row[0]) if row else {}
+        meta.pop("data_cutoff", None)
+        meta.pop("last_successful_batch_at", None)
+        conn.execute(
+            "UPDATE dataset_manifest SET value=? WHERE key='meta'",
+            (json.dumps(meta, sort_keys=True),),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return db
 
 
 def _stamp_manifest_evidence(

@@ -37,6 +37,21 @@ describe("single result identity and truthful display", () => {
     const result = resultFor({ ...snapshot, query_spec: { ...snapshot.query_spec, limit: 1 }, facts: { ...snapshot.facts, rows: [snapshot.facts.rows[0]] } }, metrics)!;
     expect(result.limitations.some(text => text.includes("返回分组范围"))).toBe(true);
   });
+  it("carries aggregate route evidence into the result", () => {
+    const result = resultFor({
+      ...snapshot,
+      result_evidence: {
+        source_routes: [
+          { metric_id: "M01", view: "dm_cash_daily", status: "hit", fallback_used: "false" },
+        ],
+      },
+    }, metrics)!;
+    expect(result.sourceRoutes[0]).toMatchObject({
+      metric_id: "M01",
+      view: "dm_cash_daily",
+      status: "hit",
+    });
+  });
 });
 
 describe("dates, available questions and server threads", () => {

@@ -14,6 +14,7 @@ httpx==0.27.2
 python-dotenv==1.2.3
 pyyaml==6.0.2
 sqlglot==30.24.0
+pymysql==1.2.4
 
 # --- agent graph runtime and test dependencies ----------------------------
 langgraph==1.2.25

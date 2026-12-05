@@ -46,7 +46,37 @@ __all__ = [
 ]
 
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_DM_VIEWS = ("dm_cash", "dm_inventory")
+_DM_VIEWS = ("dm_cash", "dm_cash_daily", "dm_inventory")
+
+
+def _aggregate_route(
+    model: Any,
+    metric_id: str,
+    source_view: str,
+    dims: Sequence[str],
+    filters: Sequence[str],
+) -> dict[str, str] | None:
+    """Resolve a declared aggregate route; metadata decides, not metric ids."""
+    requested = set(dims) | set(filters)
+    for view, raw in (getattr(model, "aggregates", None) or {}).items():
+        if str(raw.get("source_view")) != source_view:
+            continue
+        metrics = raw.get("metrics") or {}
+        definition = metrics.get(metric_id)
+        if not isinstance(definition, dict):
+            continue
+        if not requested <= set(raw.get("dimensions") or ()):
+            continue
+        column = str(definition.get("column") or "")
+        operator = str(definition.get("operator") or "")
+        if not column or operator not in {"sum", "count"}:
+            continue
+        return {
+            "view": str(view),
+            "column": column,
+            "agg_sql": f"{operator.upper()}({column})",
+        }
+    return None
 
 
 class PlanError(ValueError):
@@ -74,6 +104,10 @@ class ViewQuery:
     caliber_version: str = ""
     # 计划 25 R2：结构化排除 WHERE 片段（空串 = 不排除）。
     excludes_where: str = ""
+    # 聚合表不可用时回退到行级宽视图；空串 = 无回退。
+    fallback_view: str = ""
+    fallback_agg_sql: str = ""
+    fallback_excludes_where: str = ""
 
 
 @dataclass(frozen=True)
@@ -98,6 +132,7 @@ class ControlledPlan:
     version_fingerprint: str
     scope_groups: ScopeGroups | None = None
     scope_denied: bool = False
+    source_routes: tuple[dict[str, str], ...] = ()
 
 
 def _sha(text: str) -> str:
@@ -216,8 +251,8 @@ def build_plan(
     dims = tuple(str(d) for d in dimensions)
     if len(set(dims)) != len(dims):
         raise PlanError("DUPLICATE_DIMENSION", f"对齐维度重复: {dims}")
-    filter_items = tuple((str(k), str(v)) for k, v in (filters or {}).items())
-    if len({k for k, _ in filter_items}) != len(filter_items):
+    filter_names = tuple(str(k) for k in (filters or {}))
+    if len(set(filter_names)) != len(filter_names):
         raise PlanError("DUPLICATE_DIMENSION", "筛选维度重复")
     dim_columns: list[tuple[str, str]] = []
     seen_columns: set[str] = set()
@@ -232,9 +267,13 @@ def build_plan(
             )
         seen_columns.add(dim.column)
         dim_columns.append((name, dim.column))
-    for name, _ in filter_items:
+    for name in filter_names:
         if name not in model.dimensions:
             raise PlanError("UNSUPPORTED_DIMENSION", f"筛选维度 {name} 不在语义注册内")
+    filter_items = tuple(
+        (model.dimensions[name].column, str((filters or {})[name]))
+        for name in filter_names
+    )
 
     # —— 指标：逐个经 lookup（已发布 + 授权 + 已注册）——
     from ..core.assets import catalog_path
@@ -297,17 +336,29 @@ def build_plan(
             raise PlanError(
                 "NON_DM_SOURCE", f"{mid} 的来源不是已发布 DM 视图 —— 拒绝"
             )
+        aggregate = _aggregate_route(
+            model, mid, binding.source_view, dims, filter_names
+        )
+        use_aggregate = aggregate is not None
+        source_view = aggregate["view"] if aggregate else binding.source_view
+        source_column = aggregate["column"] if aggregate else binding.source_column
+        agg_sql = aggregate["agg_sql"] if aggregate else binding.agg_sql
         view_queries.append(
             ViewQuery(
-                view=binding.source_view,
+                view=source_view,
                 metric_id=mid,
-                source_column=binding.source_column,
+                source_column=source_column,
                 dimensions=tuple(dim_columns),
                 filters=filter_items,
                 period=(start.isoformat(), end.isoformat()),
-                agg_sql=binding.agg_sql,
+                agg_sql=agg_sql,
                 caliber_version=binding.caliber_version,
-                excludes_where=binding.excludes_where,
+                # The aggregate is rebuilt with the metric exclusion already
+                # applied; source_ref is intentionally absent from that view.
+                excludes_where="" if use_aggregate else binding.excludes_where,
+                fallback_view=binding.source_view if use_aggregate else "",
+                fallback_agg_sql=binding.agg_sql if use_aggregate else "",
+                fallback_excludes_where=binding.excludes_where if use_aggregate else "",
             )
         )
 
@@ -328,6 +379,65 @@ def build_plan(
         ),
         scope_groups=scope_groups,
         scope_denied=scope_denied,
+        source_routes=tuple(
+            {
+                "metric_id": vq.metric_id,
+                "view": vq.view,
+                "fallback_view": vq.fallback_view,
+            }
+            for vq in view_queries
+        ),
+    )
+
+
+def _compile_view_query(
+    vq: ViewQuery, plan: ControlledPlan, *, fallback: bool = False
+) -> CompiledQuery:
+    view = vq.fallback_view if fallback else vq.view
+    agg_sql = vq.fallback_agg_sql if fallback else vq.agg_sql
+    excludes_where = vq.fallback_excludes_where if fallback else vq.excludes_where
+    selects = [f"{_ident(col)} AS {_ident(name)}" for name, col in vq.dimensions]
+    selects.append(":cv AS caliber_version")
+    selects.append(f"{agg_sql} AS value")
+    where = [
+        "business_date >= :period_start",
+        "business_date < :period_end",
+    ]
+    if excludes_where:
+        where.append(f"({excludes_where})")
+    params: dict[str, Any] = {
+        "cv": vq.caliber_version,
+        "period_start": vq.period[0],
+        "period_end": vq.period[1],
+    }
+    for i, (col, value) in enumerate(vq.filters):
+        where.append(f"{_ident(col)} = :f{i}")
+        params[f"f{i}"] = value
+    if plan.scope_groups is None:
+        scope_conditions, scope_denied = resolve_scope_conditions(
+            ACTIVE_SCOPE_RULES.get(), plan.permissions,
+            default_column=ACTIVE_SCOPE_COLUMN.get(),
+        )
+    else:
+        scope_conditions, scope_denied = plan.scope_groups, plan.scope_denied
+    scope_where = scope_predicate(scope_conditions, scope_denied, params, prefix="perm")
+    if scope_where:
+        where.append(scope_where)
+    group = [col for _name, col in vq.dimensions]
+    group_sql = f" GROUP BY {', '.join(group)}" if group else ""
+    sql = (
+        f"SELECT {', '.join(selects)} FROM {_ident(view)} "
+        f"WHERE {' AND '.join(where)}{group_sql}"
+    )
+    return CompiledQuery(
+        sql=sql,
+        params=params,
+        allowed_tables=(view,),
+        query_hash=_sha(sql + json.dumps(params, sort_keys=True, default=str)),
+        metric_ids=(vq.metric_id,),
+        kind="cash",
+        group_by=tuple(name for name, _ in vq.dimensions),
+        layer="dm",
     )
 
 
@@ -351,57 +461,7 @@ def compile_plan(plan: ControlledPlan) -> tuple[CompiledQuery, ...]:
                 "UNSUPPORTED_OPERATOR",
                 f"派生 {step.metric_id} 的基础 {step.bases} 未被视图聚合覆盖 —— 拒绝",
             )
-    out: list[CompiledQuery] = []
-    for vq in plan.view_queries:
-        _ident(vq.view)
-        selects = [f"{_ident(col)} AS {_ident(name)}" for name, col in vq.dimensions]
-        selects.append(":cv AS caliber_version")
-        selects.append(f"{vq.agg_sql} AS value")
-        where = [
-            "business_date >= :period_start",
-            "business_date < :period_end",
-        ]
-        if vq.excludes_where:
-            where.append(f"({vq.excludes_where})")
-        params: dict[str, Any] = {
-            "cv": vq.caliber_version,
-            "period_start": vq.period[0],
-            "period_end": vq.period[1],
-        }
-        for i, (col, value) in enumerate(vq.filters):
-            where.append(f"{_ident(col)} = :f{i}")
-            params[f"f{i}"] = value
-        # 权限范围强制进 SQL；规则未匹配时 fail closed。
-        if plan.scope_groups is None:
-            scope_conditions, scope_denied = resolve_scope_conditions(
-                ACTIVE_SCOPE_RULES.get(), plan.permissions,
-                default_column=ACTIVE_SCOPE_COLUMN.get(),
-            )
-        else:
-            scope_conditions, scope_denied = plan.scope_groups, plan.scope_denied
-        scope_where = scope_predicate(scope_conditions, scope_denied, params, prefix="perm")
-        if scope_where:
-            where.append(scope_where)
-        group = [col for _name, col in vq.dimensions]
-        # 无维度 = 全量聚合一行；GROUP BY 空列表是 SQL 语法错误（与 compiler 一致）。
-        group_sql = f" GROUP BY {', '.join(group)}" if group else ""
-        sql = (
-            f"SELECT {', '.join(selects)} FROM {_ident(vq.view)} "
-            f"WHERE {' AND '.join(where)}{group_sql}"
-        )
-        out.append(
-            CompiledQuery(
-                sql=sql,
-                params=params,
-                allowed_tables=(vq.view,),
-                query_hash=_sha(sql + json.dumps(params, sort_keys=True, default=str)),
-                metric_ids=(vq.metric_id,),
-                kind="cash",
-                group_by=tuple(name for name, _ in vq.dimensions),
-                layer="dm",
-            )
-        )
-    return tuple(out)
+    return tuple(_compile_view_query(vq, plan) for vq in plan.view_queries)
 
 
 def _fetch_side(conn: sqlite3.Connection, compiled: CompiledQuery) -> list[dict[str, Any]]:
@@ -423,10 +483,17 @@ def execute_plan(
     conn = _open_readonly(Path(database_path))
     try:
         watermark = _manifest_evidence(conn).get("data_cutoff")
+        by_metric = {vq.metric_id: vq for vq in plan.view_queries}
+        stale_aggregates = _stale_aggregate_metrics(conn, plan)
         sides: list[SideResult] = []
         for compiled in queries:
             mid = compiled.metric_ids[0]
             view = compiled.allowed_tables[0]
+            if mid in stale_aggregates:
+                fallback = _try_fallback(conn, plan, by_metric.get(mid), watermark)
+                if fallback is not None:
+                    sides.append(fallback)
+                    continue
             try:
                 guard_chatbi_compiled(compiled.sql, compiled.params, compiled.allowed_tables)
                 rows = _fetch_side(conn, compiled)
@@ -439,6 +506,10 @@ def execute_plan(
                     )
                 )
             except ExecutionError as exc:
+                fallback = _try_fallback(conn, plan, by_metric.get(mid), watermark)
+                if fallback is not None:
+                    sides.append(fallback)
+                    continue
                 sides.append(
                     SideResult(
                         view=view,
@@ -449,6 +520,10 @@ def execute_plan(
                     )
                 )
             except sqlite3.Error:
+                fallback = _try_fallback(conn, plan, by_metric.get(mid), watermark)
+                if fallback is not None:
+                    sides.append(fallback)
+                    continue
                 sides.append(
                     SideResult(
                         view=view,
@@ -461,3 +536,75 @@ def execute_plan(
         return tuple(sides)
     finally:
         conn.close()
+
+
+def _stale_aggregate_metrics(conn, plan: ControlledPlan) -> set[str]:
+    """Aggregate routes must not serve a coarser watermark than the wide table."""
+    stale: set[str] = set()
+    for vq in plan.view_queries:
+        if not vq.fallback_view or vq.view == vq.fallback_view:
+            continue
+        try:
+            aggregate_max = conn.execute(
+                f"SELECT MAX(business_date) FROM {_ident(vq.view)}"
+            ).fetchone()[0]
+            wide_max = conn.execute(
+                f"SELECT MAX(business_date) FROM {_ident(vq.fallback_view)}"
+            ).fetchone()[0]
+        except sqlite3.Error:
+            stale.add(vq.metric_id)
+            continue
+        if wide_max is not None and (
+            aggregate_max is None or str(aggregate_max) < str(wide_max)
+        ):
+            stale.add(vq.metric_id)
+    return stale
+
+
+def _try_fallback(
+    conn,
+    plan: ControlledPlan,
+    vq: ViewQuery | None,
+    watermark: str | None,
+) -> SideResult | None:
+    if vq is None or not vq.fallback_view:
+        return None
+    from .sql_guard import guard_chatbi_compiled
+
+    fallback = _compile_view_query(vq, plan, fallback=True)
+    try:
+        guard_chatbi_compiled(fallback.sql, fallback.params, fallback.allowed_tables)
+        rows = _fetch_side(conn, fallback)
+    except Exception:
+        return None
+    return SideResult(
+        view=fallback.allowed_tables[0],
+        metric_id=vq.metric_id,
+        rows=tuple(rows),
+        watermark=watermark,
+    )
+
+
+def source_routes(
+    plan: ControlledPlan,
+    sides: Sequence[SideResult],
+) -> tuple[dict[str, str], ...]:
+    """Report which source each metric actually used, without mutating the plan."""
+    used = {side.metric_id: side for side in sides}
+    routes: list[dict[str, str]] = []
+    for route in plan.source_routes:
+        metric_id = route["metric_id"]
+        side = used.get(metric_id)
+        if side is None:
+            routes.append({**route, "status": "not_run", "fallback_used": "false"})
+            continue
+        fallback = bool(route.get("fallback_view")) and side.view != route.get("view")
+        routes.append({
+            **route,
+            "view": side.view,
+            "status": "failed" if side.status == "failed" else (
+                "fallback" if fallback else "hit"
+            ),
+            "fallback_used": "true" if fallback else "false",
+        })
+    return tuple(routes)

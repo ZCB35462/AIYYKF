@@ -17,19 +17,19 @@ test('four task entries and legacy paths lead to a usable maintenance page',asyn
 });
 test('upload preview confirms exact totals, switches only after confirmation and restores',async({page})=>{
   await login(page);await open(page,'data');
-  await page.getByRole('tab',{name:'数据包与版本',exact:true}).click();
+  await page.getByRole('button',{name:'更新与版本',exact:true}).click();
   const before=await page.locator('.maintenance-facts').first().innerText();
   await page.getByLabel('数据包',{exact:true}).setInputFiles(fixture('valid.zip'));
   const dialog=page.getByRole('dialog');await expect(dialog).toContainText('待确认切换');await expect(dialog).toContainText('88.00 元');
   expect(await page.locator('.maintenance-facts').first().innerText()).toBe(before);
   await page.screenshot({path:shot('desktop-data-preview.png'),fullPage:true});
   await dialog.getByRole('button',{name:'确认切换',exact:true}).click();await expect(dialog).not.toBeVisible();
-  await page.reload();await page.getByRole('tab',{name:'数据包与版本',exact:true}).click();await expect(page.locator('.maintenance-facts').first()).toContainText('2 条');
+  await page.reload();await expect(page.locator('.maintenance-facts').first()).toContainText('2 条');
   await page.getByRole('button',{name:'恢复上一版',exact:true}).click();await page.getByRole('dialog').getByRole('button',{name:'确认恢复',exact:true}).click();
   await expect(page.locator('.maintenance-facts').first()).toContainText('retail-demo-v1');
 });
 test('bad package gives actionable row errors and cannot be activated',async({page})=>{
-  await login(page);await open(page,'data');await page.getByRole('tab',{name:'数据包与版本',exact:true}).click();await page.getByLabel('数据包',{exact:true}).setInputFiles(fixture('invalid.zip'));
+  await login(page);await open(page,'data');await page.getByRole('button',{name:'更新与版本',exact:true}).click();await page.getByLabel('数据包',{exact:true}).setInputFiles(fixture('invalid.zip'));
   const dialog=page.getByRole('dialog');await expect(dialog).toContainText('失败');await expect(dialog).toContainText('cash_events.csv');await expect(dialog).toContainText('缺少必需列');
   await expect(dialog.getByRole('button',{name:'确认切换',exact:true})).toHaveCount(0);await page.screenshot({path:shot('desktop-data-error.png'),fullPage:true});
 });

@@ -32,9 +32,12 @@ INVENTORY_TABLE = "inventory_events"
 # 指标聚合由本编译器按指标目录的 computation 定义**查询时**生成（GROUP BY）；
 # 口径的可执行形态在目录（结构化定义 + 结构化排除），渲染随 ValidatedSpec 传入。
 DM_CASH_VIEW = "dm_cash"
+DM_CASH_DAILY_VIEW = "dm_cash_daily"
 DM_INVENTORY_VIEW = "dm_inventory"
 
-CHATBI_VIEWS: frozenset[str] = frozenset({DM_CASH_VIEW, DM_INVENTORY_VIEW})
+CHATBI_VIEWS: frozenset[str] = frozenset(
+    {DM_CASH_VIEW, DM_CASH_DAILY_VIEW, DM_INVENTORY_VIEW}
+)
 
 # 快照余额口径（M14/M15）：在 dm_inventory 事件行上的带符号累计 ——
 # 唯一留在编译器侧的公式（目录标记 kind: snapshot_balance）。
@@ -65,6 +68,13 @@ _DM_DIM_COLUMNS: dict[str, dict[str, str]] = {
         "store": "store_code",
         "sku": "sku_code",
     },
+    DM_CASH_DAILY_VIEW: {
+        "channel": "channel",
+        "region": "region_code",
+        "branch": "branch_code",
+        "store": "store_code",
+        "sku": "sku_code",
+    },
     DM_INVENTORY_VIEW: {
         "sku": "sku_id",
         "location": "location_id",
@@ -77,6 +87,13 @@ _DM_FILTER_COLUMNS: dict[str, dict[str, str]] = {
     DM_CASH_VIEW: {
         "business_date": "business_date",
         "amount_cent": "amount_cent",
+        "occurred_at": "attributed_date",
+        "pay_time": "attributed_date",
+        "refund_time": "attributed_date",
+    },
+    DM_CASH_DAILY_VIEW: {
+        "business_date": "business_date",
+        "amount_cent": "payment_amount_cent",
         "occurred_at": "attributed_date",
         "pay_time": "attributed_date",
         "refund_time": "attributed_date",
@@ -443,7 +460,11 @@ def _build_dm_metric_query(
         group_parts.append(col)
         select_dims.append(f"{col} AS {_assert_ident(dim)}")
 
-    period_col = _PERIOD_COL_CASH if view == DM_CASH_VIEW else _PERIOD_COL_INVENTORY
+    period_col = (
+        _PERIOD_COL_CASH
+        if view in {DM_CASH_VIEW, DM_CASH_DAILY_VIEW}
+        else _PERIOD_COL_INVENTORY
+    )
     conds = _dm_where_clause(
         view,
         spec,

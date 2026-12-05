@@ -18,7 +18,7 @@ test("administrator configures a data connection and publishes a semantic model"
 }) => {
   await login(page);
 
-  await page.goto("/admin/settings");
+  await page.goto("/admin/data");
   await page.getByRole("tab", { name: "数据连接", exact: true }).click();
   await expect(page.getByRole("heading", { name: /业务数据连接/ })).toBeVisible();
   await page.getByRole("button", { name: "测试只读连接", exact: true }).click();
@@ -26,12 +26,13 @@ test("administrator configures a data connection and publishes a semantic model"
   await page.getByRole("button", { name: "同步数据结构", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("已同步");
 
-  await page.goto("/admin/data");
-  await expect(page.getByRole("tab", { name: "语义模型", exact: true })).toHaveAttribute(
+  await page.getByRole("tab", { name: "分析数据集", exact: true }).click();
+  await expect(page.getByRole("tab", { name: "分析数据集", exact: true })).toHaveAttribute(
     "aria-selected",
     "true",
   );
   await expect(page.getByText("dm_cash", { exact: true })).toBeVisible();
+  await page.getByLabel("显示技术对象（普通表 / 维表）", { exact: true }).check();
   await expect(page.getByText("需先建模", { exact: true }).first()).toBeVisible();
 
   await page.getByRole("tab", { name: "2. 指标与维度", exact: true }).click();

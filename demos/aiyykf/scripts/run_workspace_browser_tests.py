@@ -48,7 +48,7 @@ def write_fixtures(output: Path):
                 archive.writestr(file, value.encode('utf-8-sig'))
 
 
-def run(output: Path, api_port: int, ui_port: int, *, empty=False):
+def run(output: Path, api_port: int, ui_port: int, *, empty=False, suites=None):
     output = output.resolve()
     if api_port == ui_port:
         raise ValueError('API and browser ports must differ')
@@ -92,10 +92,15 @@ def run(output: Path, api_port: int, ui_port: int, *, empty=False):
         wait(f'http://127.0.0.1:{api_port}/health/live')
         start([node, str(FRONT / 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', str(ui_port), '--strictPort'], 'frontend.log', FRONT)
         wait(f'http://127.0.0.1:{ui_port}')
-        suites = ['tests/first-install.spec.ts'] if empty else ['tests/refactor-c-workspace.spec.ts', 'tests/refactor-d-workspace.spec.ts',
-            'tests/refactor-e-workspace.spec.ts', 'tests/refactor-f-boundary.spec.ts', 'tests/question-boundaries.spec.ts']
+        selected = list(suites or (
+            ['tests/first-install.spec.ts'] if empty else [
+                'tests/refactor-c-workspace.spec.ts', 'tests/refactor-d-workspace.spec.ts',
+                'tests/refactor-e-workspace.spec.ts', 'tests/refactor-f-boundary.spec.ts',
+                'tests/question-boundaries.spec.ts',
+            ]
+        ))
         with (output / 'playwright.log').open('x', encoding='utf-8') as log:
-            result = subprocess.run([node, str(FRONT / 'node_modules/@playwright/test/cli.js'), 'test', *suites,
+            result = subprocess.run([node, str(FRONT / 'node_modules/@playwright/test/cli.js'), 'test', *selected,
                 '--reporter=line,junit,html', '--output=' + str(output / 'results')], cwd=FRONT, env=env, stdout=log, stderr=subprocess.STDOUT)
         tree = ET.parse(output / 'junit.xml').getroot()
         suites_xml = [tree] if tree.tag == 'testsuite' else tree.findall('testsuite')
@@ -123,8 +128,11 @@ def main():
     parser.add_argument('--api-port', type=int, default=18876)
     parser.add_argument('--ui-port', type=int, default=15199)
     parser.add_argument('--empty', action='store_true')
+    parser.add_argument('--suite', action='append', default=[])
     args = parser.parse_args()
-    print(json.dumps(run(args.output, args.api_port, args.ui_port, empty=args.empty)))
+    print(json.dumps(run(
+        args.output, args.api_port, args.ui_port, empty=args.empty, suites=args.suite
+    )))
 
 
 if __name__ == '__main__':

@@ -598,11 +598,191 @@ def _retail_excludes_rows() -> tuple[list[tuple], list[tuple]]:
     return inv, cash + extra
 
 
+def _retail_demo_v2_rows() -> tuple[list[tuple], list[tuple]]:
+    """A larger 12-month demo with wide dimensions and explicit edge cases.
+
+    v1 remains the small hand-checkable story used by existing oracle tests.
+    v2 is for UI/demo and aggregate-route tests: 2026-01..2026-12, four
+    regions, both channels, all stores/SKUs, partial and full refunds,
+    test-prefixed orders, and inventory event variants.
+    """
+    inv, cash = _retail_demo_rows()
+    rng = random.Random(20261205)
+    cash = list(cash)
+    inv = list(inv)
+    refunded: dict[str, int] = {}
+
+    def pick_region() -> str:
+        x = rng.random()
+        acc = 0.0
+        for code, weight in _RETAIL_REGION_WEIGHTS:
+            acc += weight
+            if x <= acc:
+                return code
+        return _RETAIL_REGION_WEIGHTS[-1][0]
+
+    def pick_branch(region: str) -> str:
+        entries = _RETAIL_REGION_BRANCHES[region]
+        x = rng.random()
+        acc = 0.0
+        for code, weight in entries:
+            acc += weight
+            if x <= acc:
+                return code
+        return entries[-1][0]
+
+    def add_payment(
+        month: int,
+        seq: int,
+        amount: int,
+        *,
+        channel: str,
+        region: str,
+        branch: str,
+        store: str,
+        sku: str,
+        day: int,
+        source_ref: str,
+    ) -> None:
+        occurred = (
+            f"2026-{month:02d}-{day:02d}T"
+            f"{rng.randint(8, 21):02d}:{rng.randint(0, 59):02d}:{rng.randint(0, 59):02d}"
+        )
+        cash.append(
+            (
+                f"e-v2-p-{month:02d}-{seq:04d}",
+                "payment",
+                amount,
+                occurred,
+                source_ref,
+                region,
+                channel,
+                branch,
+                store,
+                sku,
+            )
+        )
+
+    def add_refund(
+        month: int,
+        seq: int,
+        source_ref: str,
+        amount: int,
+        day: int,
+        *,
+        region: str,
+        channel: str,
+        branch: str,
+        store: str,
+        sku: str,
+    ) -> None:
+        occurred = (
+            f"2026-{month:02d}-{day:02d}T"
+            f"{rng.randint(8, 21):02d}:{rng.randint(0, 59):02d}:{rng.randint(0, 59):02d}"
+        )
+        cash.append(
+            (
+                f"e-v2-r-{month:02d}-{seq:04d}",
+                "refund",
+                amount,
+                occurred,
+                source_ref,
+                region,
+                channel,
+                branch,
+                store,
+                sku,
+            )
+        )
+
+    for month in range(3, 13):
+        month_payments: list[tuple] = []
+        for seq in range(1, 81):
+            channel = "online" if seq <= 55 else "offline"
+            region = pick_region()
+            branch = pick_branch(region)
+            store = rng.choice(_RETAIL_BRANCH_STORES[branch]) if channel == "offline" else "ALL"
+            sku = rng.choice(_RETAIL_SKUS)
+            amount = rng.randrange(20_000, 600_001, 100)
+            source_ref = f"ord-v2-{month:02d}-{seq:04d}"
+            day = rng.randint(1, 28)
+            add_payment(
+                month, seq, amount, channel=channel, region=region, branch=branch,
+                store=store, sku=sku, day=day, source_ref=source_ref,
+            )
+            month_payments.append(
+                (source_ref, amount, region, channel, branch, store, sku, day)
+            )
+
+        # Excluded test orders: they must not affect published metrics or the
+        # aggregate table, but remain visible in the physical wide table.
+        for test_seq in range(1, 3):
+            add_payment(
+                month, 900 + test_seq, 100_000, channel="online",
+                region="CN-EAST", branch="BR-E1", store="ALL", sku="SKU-A01",
+                day=10 + test_seq, source_ref=f"test-v2-{month:02d}-{test_seq:02d}",
+            )
+
+        # Partial refunds and a few full refunds, all within paid amount.
+        for refund_seq, payment in enumerate(rng.sample(month_payments, 8), start=1):
+            source_ref, paid, region, channel, branch, store, sku, day = payment
+            if refund_seq <= 2:
+                amount = paid
+            else:
+                amount = max(100, (paid * rng.randint(10, 80) // 100 // 100) * 100)
+            refunded[source_ref] = refunded.get(source_ref, 0) + amount
+            add_refund(
+                month, refund_seq, source_ref, amount, min(28, day + 2),
+                region=region, channel=channel, branch=branch, store=store, sku=sku,
+            )
+
+        # Inventory variants: every event type appears across the year.
+        for idx, sku in enumerate(_RETAIL_SKUS[:4], start=1):
+            day = min(28, 3 + idx * 5)
+            inv.append(
+                (
+                    f"e-v2-i-{month:02d}-{idx:02d}", "receipt", sku, "LOC-C",
+                    100 + idx * 5, f"2026-{month:02d}-{day:02d}T09:00:00",
+                    f"po-v2-{month:02d}-{idx:02d}", "CN-EAST",
+                )
+            )
+            inv.append(
+                (
+                    f"e-v2-o-{month:02d}-{idx:02d}", "fulfillment", sku, "LOC-C",
+                    20 + idx, f"2026-{month:02d}-{day:02d}T15:00:00",
+                    f"ord-v2-{month:02d}-{idx:04d}", "CN-EAST",
+                )
+            )
+        inv.extend(
+            [
+                (
+                    f"e-v2-return-{month:02d}", "return_receipt", "SKU-A01", "LOC-C",
+                    3, f"2026-{month:02d}-20T11:00:00", f"aft-v2-{month:02d}", "CN-EAST",
+                ),
+                (
+                    f"e-v2-damage-{month:02d}", "damage", "SKU-B01", "LOC-C",
+                    1, f"2026-{month:02d}-21T11:00:00", f"dmg-v2-{month:02d}", "CN-EAST",
+                ),
+                (
+                    f"e-v2-count-{month:02d}", "count_loss", "SKU-C01", "LOC-C",
+                    2, f"2026-{month:02d}-22T11:00:00", f"cnt-v2-{month:02d}", "CN-EAST",
+                ),
+                (
+                    f"e-v2-supplier-{month:02d}", "supplier_return", "SKU-D01", "LOC-C",
+                    2, f"2026-{month:02d}-23T11:00:00", f"sr-v2-{month:02d}", "CN-EAST",
+                ),
+            ]
+        )
+
+    return inv, cash
+
+
 # template_version -> row builder. "toy-v1" is the GeneratorConfig default alias.
 _ROW_BUILDERS: dict[str, Callable[[], tuple[list[tuple], list[tuple]]]] = {
     "toy-v1": _toy_rows,
     "toy-lifecycle-v1": _toy_rows,
     "retail-demo-v1": _retail_demo_rows,
+    "retail-demo-v2": _retail_demo_v2_rows,
     "retail-excludes-v1": _retail_excludes_rows,
     "S01-normal": _s01_rows,
     "S02-stockout": _s02_rows,
@@ -649,7 +829,9 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
         conn.executescript(table_schema_sql())
         # 维度种子：retail 模板直接种 dim_*；其他模板留空（编码透传，行为不变）
         for table, rows in _retail_dims().items():
-            if config.template_version in {"retail-demo-v1", "retail-excludes-v1"}:
+            if config.template_version in {
+                "retail-demo-v1", "retail-demo-v2", "retail-excludes-v1"
+            }:
                 if table == "dim_region":
                     conn.executemany(
                         "INSERT INTO dim_region(region_code,region_name) VALUES (?,?)", rows
@@ -693,9 +875,16 @@ def generate(config: GeneratorConfig, candidate_dir: Path) -> DatasetManifest:
             "dim_counts": {
                 t: len(rows) for t, rows in _retail_dims().items()
             }
-            if config.template_version in {"retail-demo-v1", "retail-excludes-v1"}
+            if config.template_version in {
+                "retail-demo-v1", "retail-demo-v2", "retail-excludes-v1"
+            }
             else {},
         }
+        cutoff_row = conn.execute(
+            "SELECT MAX(substr(occurred_at, 1, 10)) FROM cash_events"
+        ).fetchone()
+        if cutoff_row and cutoff_row[0]:
+            meta["data_cutoff"] = str(cutoff_row[0])
         conn.execute(
             "INSERT INTO dataset_manifest(key,value) VALUES ('meta',?)",
             (json.dumps(meta, sort_keys=True),),

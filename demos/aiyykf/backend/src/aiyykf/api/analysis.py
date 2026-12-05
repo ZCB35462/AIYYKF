@@ -362,6 +362,7 @@ def _result_evidence(result: Any) -> dict[str, Any]:
             "limitations": [],
             "caliber": [],
             "units": {},
+            "source_routes": [],
         }
     caliber = [c.model_dump() for c in result.caliber]
     return {
@@ -372,6 +373,7 @@ def _result_evidence(result: Any) -> dict[str, Any]:
         "limitations": list(result.limitations),
         "caliber": caliber,
         "units": {c["metric_id"]: c["unit"] for c in caliber if c.get("unit")},
+        "source_routes": list(getattr(result, "source_routes", []) or []),
     }
 
 
@@ -1508,6 +1510,8 @@ def build_analysis_router(store: AccountStore, audit: AuditLog) -> APIRouter:
                 "rows": result.rows,
                 "limitations": result.limitations,
                 "period": result.period_or_as_of,
+                "data_cutoff": result.data_cutoff,
+                "source_routes": result.source_routes,
                 "fingerprints": service.run_fingerprints(result.run_id),
                 "model": {"id": model.id, "revision": model.revision},
                 "contains_sql": False,

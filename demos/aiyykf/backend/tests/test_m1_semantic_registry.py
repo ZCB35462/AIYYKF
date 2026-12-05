@@ -66,7 +66,7 @@ EXPECTED = {
         "operator": "sum",
         "unit": "cent",
         "time_axis": "payment",
-        "supported_dimensions": ("date", "region", "channel"),
+        "supported_dimensions": ("date", "region", "channel", "branch", "store", "sku"),
         "caliber_version": "1.0.0",
         "effective_range": ("1970-01-01", None),
         "agg_sql": (
@@ -81,7 +81,7 @@ EXPECTED = {
         "operator": "sum",
         "unit": "cent",
         "time_axis": "refund",
-        "supported_dimensions": ("date", "region", "channel"),
+        "supported_dimensions": ("date", "region", "channel", "branch", "store", "sku"),
         "caliber_version": "2.0.0",
         "effective_range": ("2026-02-01", None),
         "agg_sql": (
@@ -96,7 +96,7 @@ EXPECTED = {
         "operator": "derived_subtract",
         "unit": "cent",
         "time_axis": "payment",
-        "supported_dimensions": ("date", "region", "channel"),
+        "supported_dimensions": ("date", "region", "channel", "branch", "store", "sku"),
         "caliber_version": "2.0.0",
         "effective_range": ("2026-02-01", None),
         "agg_sql": "",
@@ -123,7 +123,7 @@ def test_bindings_match_independent_expectations() -> None:
         b = model.metric_bindings[mid]
         for key, value in expected.items():
             assert getattr(b, key) == value, (mid, key, getattr(b, key), value)
-        assert b.grain == "business_date × channel × region"  # 数据产品卡投影
+        assert b.grain == "business_date × region × channel × branch × store × sku"
     # M03：退款从自己的来源独立聚合后相减（derived_subtract），DM 不伪造第三份事实
     m03 = model.metric_bindings["M03"]
     assert m03.bases == ("M01", "M02")
@@ -141,14 +141,19 @@ def test_bindings_match_independent_expectations() -> None:
     assert all(model.metric_bindings[m].unit == "cent" for m in EXPECTED)
 
 
-def test_declares_date_region_channel_dimensions() -> None:
+def test_declares_cash_dimensions() -> None:
     model = load_semantic_model()
-    assert set(model.dimensions) == {"date", "region", "channel"}
+    assert set(model.dimensions) == {"date", "region", "channel", "branch", "store", "sku"}
     assert model.dimensions["date"].column == "business_date"
     assert model.dimensions["region"].column == "region_code"
     assert model.dimensions["channel"].column == "channel"
+    assert model.dimensions["branch"].column == "branch_code"
+    assert model.dimensions["store"].column == "store_code"
+    assert model.dimensions["sku"].column == "sku_code"
     for b in model.metric_bindings.values():
-        assert set(b.supported_dimensions) == {"date", "region", "channel"}
+        assert set(b.supported_dimensions) == {
+            "date", "region", "channel", "branch", "store", "sku"
+        }
 
 
 def test_lookup_returns_published_and_authorized_binding() -> None:

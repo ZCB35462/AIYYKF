@@ -11,7 +11,9 @@ def legacy(tmp_path):
     db = generate(GeneratorConfig(template_version="retail-demo-v1", seed=42, schema_version="v1"), tmp_path / "old").database_path
     with sqlite3.connect(db) as conn:
         conn.execute("DROP VIEW dm_cash")
+        conn.execute("DROP VIEW dm_cash_daily")
         conn.execute("DROP VIEW dm_inventory")
+        conn.execute("DROP VIEW dm_inventory_daily")
     return db
 
 
@@ -25,7 +27,7 @@ def test_candidate_preserves_source_and_amounts(legacy, tmp_path):
     assert not report.validation_errors
     with sqlite3.connect(dest) as candidate, sqlite3.connect(legacy) as source:
         assert candidate.execute("SELECT SUM(amount_cent) FROM dm_cash").fetchone() == source.execute("SELECT SUM(amount_cent) FROM cash_events").fetchone()
-        assert candidate.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='view'").fetchone()[0] == 2
+        assert candidate.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='view'").fetchone()[0] == 4
 
 
 def test_same_source_destination_rejected(legacy):

@@ -229,6 +229,7 @@ export function AnalysisPage() {
     </div>
     <dialog ref={dialog} className="analysis-evidence"><header><h2>口径与依据</h2><button className="analysis-icon" onClick={() => dialog.current?.close()} aria-label="关闭依据" title="关闭"><X size={19} /></button></header>
       <dl><dt>查询范围</dt><dd>{result?.spec?.period ? `${result.spec.period.start} 至 ${inclusivePeriod(result.spec.period).end}` : "—"}</dd><dt>当前授权</dt><dd>{context?.scope.map(s => ({ "CN-ALL": "全部地区", "CN-EAST": "华东", "CN-WEST": "华西", "CN-SOUTH": "华南", "CN-NORTH": "华北" }[s] || s)).join("、")}</dd><dt>数据更新至</dt><dd>{result?.cutoff || "未知"}</dd></dl>
+      {!!result?.sourceRoutes.length && <section><h3>数据来源</h3><ul>{result.sourceRoutes.map(route => <li key={route.metric_id}>{route.metric_id}：{route.view}{route.status === "fallback" ? "（聚合表未覆盖，已回退宽表）" : route.status === "failed" ? "（查询失败）" : ""}</li>)}</ul></section>}
       {result?.caliber.map(c => <section key={c.metric_id}><h3>{c.name} <small>v{c.semver}（当前）</small></h3><p>{c.definition}</p><p>纳入：{c.includes.join("、")}</p><p>排除：{c.excludes.join("、")}</p>{c.change_reason && <p>变更说明：{c.change_reason}</p>}{c.approved_by && <p>审批人：{c.approved_by}</p>}</section>)}
       {!result?.caliber.length && <p>此结果未附口径定义，请联系资料维护人员核对。</p>}
     </dialog>

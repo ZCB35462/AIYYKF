@@ -27,8 +27,8 @@ data_products:
     layer: wide
     serving_table: cash_events          # 仅 BI/内部消费；AI 应用只看 serving_views
     # D0 Task 5：支付与退款是两个独立聚合，M03 由程序派生，故没有「净收款视图」。
-    serving_views: [dm_cash]
-    grain: business_date × channel × region
+    serving_views: [dm_cash, dm_cash_daily]
+    grain: business_date × region × channel × branch × store × sku
     description: 支付与退款金额的日粒度应用层指标集，供经营分析与 AI 应用消费。
     metrics: [M01, M02, M03, M04, M05, M06]
     contract:
@@ -57,7 +57,7 @@ data_products:
     domain: 供应链域/采购
     layer: wide
     serving_table: inventory_events    # 仅 BI/内部消费；AI 应用只看 serving_views
-    serving_views: [dm_inventory]
+    serving_views: [dm_inventory, dm_inventory_daily]
     grain: business_date × supplier × sku
     description: 采购、验收与退供的日粒度应用层指标集。
     metrics: [M07, M08, M12, M20]
@@ -85,7 +85,7 @@ data_products:
     domain: 履约域
     layer: wide
     serving_table: inventory_events    # 仅 BI/内部消费；AI 应用只看 serving_views
-    serving_views: [dm_inventory]
+    serving_views: [dm_inventory, dm_inventory_daily]
     grain: business_date × location
     description: 履约发出、售后申请与报损的日粒度应用层指标集。
     metrics: [M09, M10, M11, M21]
@@ -112,7 +112,7 @@ data_products:
     layer: wide
     serving_table: inventory_events    # 仅 BI/内部消费；AI 应用只看 serving_views
     # M14/M15 是时点余额，编译器真实取自快照事件视图，不落在 flow 视图里。
-    serving_views: [dm_inventory]
+    serving_views: [dm_inventory, dm_inventory_daily]
     grain: business_date × sku × location
     description: 可售、预留、可承诺、在途与盘点调整的日粒度应用层指标集。
     metrics: [M13, M14, M15, M16, M17, M18, M19]

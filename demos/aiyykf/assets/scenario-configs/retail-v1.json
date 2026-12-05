@@ -25,6 +25,14 @@
       }
     },
     {
+      "id": "retail-demo-v2",
+      "title": "retail-demo-v2 12个月零售演示集",
+      "isolated": false,
+      "status": "fixture",
+      "template_version": "retail-demo-v2",
+      "summary": "2026年1-12月，四区域、两渠道、全部门店/SKU，含部分/全额退款、跨期退款、测试单和库存事件；现金事件宽表与日聚合表可对账"
+    },
+    {
       "id": "retail-excludes-v1",
       "title": "retail-excludes-v1 零售演示故事 + 可被口径排除的测试订单",
       "isolated": false,

@@ -25,6 +25,8 @@ def configured_client(tmp_path, rules):
                 ("global-record", 999900, "2026-02-05", "order-5", "CN-ALL", "online"),
             ],
         )
+        from aiyykf.data.dm_views import refresh_cash_aggregate
+        refresh_cash_aggregate(conn)
     saved = client.patch(
         "/api/admin/workspace/semantic-catalog/scope-rules",
         headers={"X-CSRF-Token": csrf},

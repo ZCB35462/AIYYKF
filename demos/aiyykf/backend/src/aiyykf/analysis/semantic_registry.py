@@ -113,6 +113,7 @@ class SemanticModel:
     metric_bindings: dict[str, MetricBinding] = field(default_factory=dict)
     dimensions: dict[str, DimensionDef] = field(default_factory=dict)
     terms: dict[str, str] = field(default_factory=dict)
+    aggregates: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def lookup(self, metric_id: str, ctx: Any, release: Any) -> MetricBinding | None:
         """只返回**已发布且授权**的绑定；其余一律 None（不泄漏存在性）。
@@ -387,6 +388,39 @@ def load_semantic_model(
         if mid not in built:
             _fail("INVALID_BINDING", f"术语 {word!r} 指向未注册指标 {mid}")
 
+    aggregates: dict[str, dict[str, Any]] = {}
+    for view, raw in (data.get("aggregates") or {}).items():
+        if not isinstance(raw, dict):
+            _fail("INVALID_AGGREGATE", f"聚合 {view} 必须是映射")
+        view = str(view)
+        if view not in CHATBI_DM_VIEWS:
+            _fail("NON_DM_SOURCE", f"聚合视图 {view} 不是受控 DM 视图")
+        source_view = str(raw.get("source_view") or "")
+        if source_view not in view_refs:
+            _fail("INVALID_AGGREGATE", f"聚合 {view} 的 source_view 不在 view_refs")
+        dims = tuple(str(d) for d in (raw.get("dimensions") or ()))
+        if set(dims) - set(dimensions):
+            _fail("INVALID_AGGREGATE", f"聚合 {view} 声明了未登记维度")
+        metrics: dict[str, dict[str, str]] = {}
+        for mid, definition in (raw.get("metrics") or {}).items():
+            mid = str(mid)
+            if mid not in built:
+                _fail("INVALID_AGGREGATE", f"聚合 {view} 引用了未注册指标 {mid}")
+            if not isinstance(definition, dict):
+                _fail("INVALID_AGGREGATE", f"聚合 {view}.{mid} 必须是映射")
+            column = str(definition.get("column") or "")
+            operator = str(definition.get("operator") or "")
+            if not column or column not in _VIEW_COLUMNS.get(view, ()):
+                _fail("SOURCE_COLUMN_MISSING", f"聚合 {view} 缺列 {column}")
+            if operator not in {"sum", "count"}:
+                _fail("UNSUPPORTED_OPERATOR", f"聚合 {view}.{mid} 算子不受支持")
+            metrics[mid] = {"column": column, "operator": operator}
+        aggregates[view] = {
+            "source_view": source_view,
+            "dimensions": dims,
+            "metrics": metrics,
+        }
+
     return SemanticModel(
         id=model_id,
         revision=revision,
@@ -395,4 +429,5 @@ def load_semantic_model(
         metric_bindings=built,
         dimensions=dimensions,
         terms=terms,
+        aggregates=aggregates,
     )

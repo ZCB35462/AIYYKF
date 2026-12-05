@@ -36,7 +36,7 @@
 .maintenance-health {font-size:13px;color:#385d53;padding:10px 0;}.maintenance-advanced {margin-top:28px;padding-top:18px;border-top:1px solid var(--border);font-size:13px;}.maintenance-advanced summary {cursor:pointer;}.maintenance-empty {padding:24px 0;font-size:13px;color:#53616b;}
 .maintenance-page :focus-visible,.maintenance-dialog :focus-visible {outline:2px solid #087f80;outline-offset:3px;}
 .semantic-catalog h3 {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.semantic-summary {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;padding:20px 0 4px;}
+.semantic-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;padding:20px 0 4px;}
 .semantic-summary>div {border:1px solid var(--border);border-radius:6px;padding:14px;background:#f7faf9;min-width:0;}
 .semantic-summary strong {display:block;font-size:20px;line-height:1.2;margin-bottom:5px;font-variant-numeric:tabular-nums;}
 .semantic-summary span {display:block;font-size:12px;color:#53616b;overflow-wrap:anywhere;}

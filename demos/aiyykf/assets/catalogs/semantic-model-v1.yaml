@@ -23,12 +23,16 @@ subject: 现金域（支付/退款）双 DM 语义模型
 
 view_refs:
   - dm_cash
+  - dm_cash_daily
 
 # 公共维度：日期/地区/渠道（列名以 DM 视图契约为准）
 dimensions:
   date: {column: business_date, type: date}
   region: {column: region_code, type: string}
   channel: {column: channel, type: string}
+  branch: {column: branch_code, type: string}
+  store: {column: store_code, type: string}
+  sku: {column: sku_code, type: string}
 
 # 业务术语（仅无歧义名称；别名碰撞由 S02 澄清，不在此任意选表）
 terms:
@@ -39,32 +43,43 @@ terms:
   订单数: M04
   客单价: M06
 
+# 聚合能力：查询命中这些维度和指标时优先读聚合视图；不满足时回退 source_view。
+# 这只是路由声明，不复制指标口径；口径仍以 metrics-v1.yaml 为准。
+aggregates:
+  dm_cash_daily:
+    source_view: dm_cash
+    dimensions: [date, region, channel, branch, store, sku]
+    metrics:
+      M01: {column: payment_amount_cent, operator: sum}
+      M02: {column: refund_amount_cent, operator: sum}
+      M04: {column: payment_order_count, operator: sum}
+
 metric_bindings:
   - metric_id: M01
     source_view: dm_cash
     source_column: amount_cent
     operator: sum
-    supported_dimensions: [date, region, channel]
+    supported_dimensions: [date, region, channel, branch, store, sku]
 
   - metric_id: M02
     source_view: dm_cash
     source_column: amount_cent
     operator: sum
-    supported_dimensions: [date, region, channel]
+    supported_dimensions: [date, region, channel, branch, store, sku]
 
   - metric_id: M03
     operator: derived_subtract
     bases: [M01, M02]
-    supported_dimensions: [date, region, channel]
+    supported_dimensions: [date, region, channel, branch, store, sku]
 
   - metric_id: M04
     source_view: dm_cash
     source_column: source_ref
     operator: distinct_by_key
     entity_key: source_ref
-    supported_dimensions: [date, region, channel]
+    supported_dimensions: [date, region, channel, branch, store, sku]
 
   - metric_id: M06
     operator: derived_divide
     bases: [M01, M04]
-    supported_dimensions: [date, region, channel]
+    supported_dimensions: [date, region, channel, branch, store, sku]

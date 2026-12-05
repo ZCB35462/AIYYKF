@@ -78,8 +78,8 @@ def test_view_registry_frozen_for_downstream_tasks() -> None:
     from aiyykf.data import dm_views
     from aiyykf.data.dm_views import DM_CASH_VIEWS, DM_INVENTORY_VIEWS
 
-    assert DM_CASH_VIEWS == ("dm_cash",)
-    assert DM_INVENTORY_VIEWS == ("dm_inventory",)
+    assert DM_CASH_VIEWS == ("dm_cash", "dm_cash_daily")
+    assert DM_INVENTORY_VIEWS == ("dm_inventory", "dm_inventory_daily")
     # 单据/快照专用视图已并入行级视图（dm_cash 就是下钻投影）。
     assert not hasattr(dm_views, "DM_RECORD_VIEWS")
 

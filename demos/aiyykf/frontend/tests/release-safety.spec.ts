@@ -14,6 +14,15 @@ test("shows release impact and rolls back the previous semantic release", async 
   await login(page);
   await page.goto("/admin/data");
 
+  const impact = await (await page.request.get(
+    "/api/admin/workspace/semantic-catalog/release-impact",
+  )).json();
+  if (!impact.active_release_id) {
+    await page.getByRole("tab", { name: "3. 校验发布", exact: true }).click();
+    await page.getByRole("button", { name: "发布语义版本", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("已发布");
+  }
+
   async function changeAndPublish(field: string, name: string) {
     await page.getByRole("tab", { name: "2. 指标与维度", exact: true }).click();
     await page.getByLabel(`${field}显示名称`, { exact: true }).fill(name);
@@ -38,13 +47,13 @@ test("shows release impact and rolls back the previous semantic release", async 
 
 test("previews, disables and safely deletes an unused connection", async ({ page }) => {
   await login(page);
-  await page.goto("/admin/settings");
+  await page.goto("/admin/data");
   await page.getByRole("tab", { name: "数据连接", exact: true }).click();
   await page.getByRole("button", { name: "新增数据库连接", exact: true }).click();
   let dialog = page.getByRole("dialog");
   await dialog.getByLabel("连接名称", { exact: true }).fill("连接生命周期验收");
   await dialog.getByLabel("数据库名称", { exact: true }).fill("unused");
-  await dialog.getByLabel("Schema", { exact: true }).fill("analytics");
+  await dialog.getByLabel("Schema / 数据库", { exact: true }).fill("analytics");
   await dialog.getByLabel("服务端密钥引用", { exact: true }).fill("AIYYKF_MISSING_TEST_DSN");
   await dialog.getByRole("button", { name: "保存连接", exact: true }).click();
   await expect(dialog).not.toBeVisible();

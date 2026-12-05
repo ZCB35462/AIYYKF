@@ -110,7 +110,11 @@ class SemanticCreateIn(RevisionIn):
 
 
 class SemanticColumnIn(RevisionIn):
-    exposed: bool
+    exposed: bool | None = None
+    display_name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    semantic_role: str | None = Field(default=None, max_length=40)
+    unit: str | None = Field(default=None, max_length=40)
 
 
 class SemanticSensitivityIn(RevisionIn):
@@ -151,6 +155,7 @@ class SemanticHealthPolicyIn(Input):
 
 
 class SemanticWatermarkIn(RevisionIn):
+    model_id: str = Field(default=BUILTIN_MODEL_ID, max_length=100)
     view: str | None = Field(default=None, max_length=100)
     column: str | None = Field(default=None, max_length=100)
 
@@ -161,7 +166,7 @@ class SemanticConnectionEnabledIn(RevisionIn):
 
 class SemanticConnectionIn(Input):
     name: str = Field(min_length=1, max_length=100)
-    connector: str = Field(pattern=r'^(sqlite|postgres)$')
+    connector: str = Field(pattern=r'^(sqlite|postgres|mysql|doris)$')
     database_name: str = Field(min_length=1, max_length=200)
     schema_name: str | None = Field(default=None, max_length=100)
     secret_ref: str | None = Field(default=None, max_length=200)
@@ -173,7 +178,10 @@ class SemanticConnectionIn(Input):
 
 
 class SemanticAssetIn(Input):
-    exposed: bool
+    exposed: bool | None = None
+    display_name: str | None = Field(default=None, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    grain: str | None = Field(default=None, max_length=300)
     expected_revision: int = Field(ge=0)
 
 
@@ -521,6 +529,7 @@ def build_admin_workspace_router(
         )
         result = semantic_catalog.set_watermark(
             connection_id,
+            model_id=payload.model_id,
             view=payload.view,
             column=payload.column,
             expected_revision=payload.expected_revision,
@@ -669,8 +678,12 @@ def build_admin_workspace_router(
         path, dataset_id = current_business_db()
         with semantic_catalog.lock:
             semantic_catalog.seed_builtin(database_path=path, dataset_id=dataset_id)
-            result = semantic_catalog.update_column(asset_name, column_name, exposed=payload.exposed,
-                                                     expected_revision=payload.expected_revision)
+            result = semantic_catalog.update_column(
+                asset_name,
+                column_name,
+                payload=payload.model_dump(exclude_none=True, exclude={'expected_revision'}),
+                expected_revision=payload.expected_revision,
+            )
         audit.record(action='maintenance.semantic.column', user_id=identity.user_id,
             trace_id=uuid.uuid4().hex, outcome='success', safe_details={'asset': asset_name, 'column': column_name, 'exposed': payload.exposed})
         return result
@@ -775,7 +788,7 @@ def build_admin_workspace_router(
         )
         result = semantic_catalog.update_asset(
             asset_name,
-            payload.model_dump(),
+            payload.model_dump(exclude_none=True),
         )
         audit.record(
             action='maintenance.semantic.asset_update',

@@ -557,6 +557,12 @@ class ReleaseService:
             status=status,
             limitations=list(reconciled.limitations),
             record_refs=[],
+            data_cutoff=(
+                reconciled.watermarks.get("dm_cash")
+                or reconciled.watermarks.get("dm_cash_daily")
+                or None
+            ),
+            source_routes=list(plan.source_routes),
             metric_versions={
                 m: model.metric_bindings[m].caliber_version
                 for m in used

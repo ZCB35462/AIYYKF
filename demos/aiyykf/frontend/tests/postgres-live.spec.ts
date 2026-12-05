@@ -25,7 +25,7 @@ test("connect PostgreSQL, publish, query, then switch back to the local dataset"
 }) => {
   await login(page);
 
-  await page.goto("/admin/settings");
+  await page.goto("/admin/data");
   await page.getByRole("tab", { name: "数据连接", exact: true }).click();
   await expect(page.getByRole("heading", { name: /业务数据连接/ })).toBeVisible();
   let row = page.getByRole("row", { name: /PG 验收/ });
@@ -34,7 +34,7 @@ test("connect PostgreSQL, publish, query, then switch back to the local dataset"
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("连接名称", { exact: true }).fill("PG 验收");
     await dialog.getByLabel("数据库名称", { exact: true }).fill("retail");
-    await dialog.getByLabel("Schema", { exact: true }).fill("analytics");
+    await dialog.getByLabel("Schema / 数据库", { exact: true }).fill("analytics");
     await dialog
       .getByLabel("服务端密钥引用", { exact: true })
       .fill("AIYYKF_TEST_POSTGRES_DSN");
@@ -49,6 +49,7 @@ test("connect PostgreSQL, publish, query, then switch back to the local dataset"
   await expect(page.getByRole("status")).toContainText("数据结构已同步");
 
   await page.goto("/admin/data");
+  await page.getByRole("tab", { name: "分析数据集", exact: true }).click();
   await page.getByRole("tab", { name: "1. 数据范围", exact: true }).click();
   await page
     .getByRole("combobox", { name: "模型数据连接", exact: true })
@@ -57,18 +58,19 @@ test("connect PostgreSQL, publish, query, then switch back to the local dataset"
   await page.getByRole("button", { name: "检查来源结构", exact: true }).click();
   await expect(page.getByText(/来源结构一致/).first()).toBeVisible();
 
-  await page.goto("/admin/settings");
+  await page.goto("/admin/data");
   await page.getByRole("tab", { name: "数据连接", exact: true }).click();
   await page
-    .getByRole("combobox", { name: "数据水位视图", exact: true })
+    .getByRole("combobox", { name: "数据更新至来源", exact: true })
     .selectOption("dm_cash");
   await page
-    .getByRole("combobox", { name: "数据水位字段", exact: true })
+    .getByRole("combobox", { name: "业务时间字段", exact: true })
     .selectOption("occurred_at");
-  await page.getByRole("button", { name: "保存数据水位", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("数据水位已保存");
+  await page.getByRole("button", { name: "保存数据新鲜度", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("数据新鲜度已保存");
 
   await page.goto("/admin/data");
+  await page.getByRole("tab", { name: "分析数据集", exact: true }).click();
   await page.getByRole("tab", { name: "3. 校验发布", exact: true }).click();
   await expect(page.getByText("校验通过，可发布", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "发布语义版本", exact: true }).click();

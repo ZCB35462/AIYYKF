@@ -10,6 +10,8 @@ export interface SemanticConnection {
   last_error: string | null;
   engine_version?: string | null;
   watermark?: SemanticWatermark | null;
+  watermark_value?: string | null;
+  watermark_checked_at?: string | null;
   sslmode?: string;
   schema_name?: string | null;
   secret_configured?: boolean;
@@ -40,17 +42,37 @@ export interface SemanticWatermark {
   column: string;
 }
 
+export interface SemanticFreshness extends SemanticWatermark {
+  value: string | null;
+  checked_at: string | null;
+}
+
 export interface SemanticAsset {
   asset_id: string;
   connection_id?: string;
   name: string;
   object_type: "table" | "view";
+  display_name?: string;
+  description?: string;
+  physical_comment?: string;
+  grain?: string;
   exposed: boolean;
   eligible_for_agent: boolean;
   column_count: number;
   schema_hash: string;
   synced_at: string;
-  columns?: Array<{ name: string; data_type: string; exposed: boolean; pii_level?: number; pii_masking?: boolean }>;
+  columns?: Array<{
+    name: string;
+    data_type: string;
+    display_name?: string;
+    description?: string;
+    physical_comment?: string;
+    semantic_role?: string;
+    unit?: string;
+    exposed: boolean;
+    pii_level?: number;
+    pii_masking?: boolean;
+  }>;
 }
 
 export interface SemanticField {
@@ -282,6 +304,7 @@ export interface SemanticCatalogPayload {
     connection_id?: string;
     name: string;
     subject: string;
+    freshness?: SemanticFreshness | null;
     scope_field?: string;
     scope_column?: string;
     scope_rules?: SemanticScopeRule[];
@@ -301,6 +324,9 @@ export interface SemanticCatalogView {
   dimensions: SemanticField[];
   metricsCount: number;
   dimensionsCount: number;
+  annotatedColumns: number;
+  totalColumns: number;
+  annotationCoverage: number;
   connectionLabel: string;
   releaseLabel: string;
   validationMessage: string;
@@ -316,6 +342,11 @@ export function buildSemanticCatalogView(
   const dimensions = payload.semantic_model.fields.filter(
     (field) => field.kind === "dimension",
   );
+  const visibleColumns = payload.assets.flatMap((asset) => asset.columns || []);
+  const annotatedColumns = visibleColumns.filter(
+    (column) => Boolean(column.display_name || column.description || column.physical_comment),
+  ).length;
+  const totalColumns = visibleColumns.length;
   const errors = payload.semantic_model.validation.errors;
   return {
     exposedViews: payload.assets.filter(
@@ -325,6 +356,9 @@ export function buildSemanticCatalogView(
     dimensions,
     metricsCount: metrics.filter((field) => field.enabled).length,
     dimensionsCount: dimensions.filter((field) => field.enabled).length,
+    annotatedColumns,
+    totalColumns,
+    annotationCoverage: totalColumns ? Math.round((annotatedColumns / totalColumns) * 100) : 0,
     connectionLabel:
       payload.connection.status === "connected"
         ? `已连接 · ${payload.connection.connector}`

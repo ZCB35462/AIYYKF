@@ -335,7 +335,9 @@ def create_app_factory() -> FastAPI:
         return app
     active = rc.get("active_dataset")
     rc.close()
-    candidates = ([active] if active else []) + ["retail-demo-v1", "toy-lifecycle-v1"]
+    candidates = ([active] if active else []) + [
+        "retail-demo-v2", "retail-demo-v1", "toy-lifecycle-v1"
+    ]
     for dataset_id in candidates:
         if not dataset_id:
             continue

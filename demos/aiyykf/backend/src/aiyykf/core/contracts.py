@@ -131,6 +131,7 @@ class AnalysisResult(BaseModel):
     compiled_sql: str | None = None
     sql_params: dict[str, Any] | None = None
     system_prompt: str | None = None
+    source_routes: list[dict[str, str]] = Field(default_factory=list)
 
 
 _BUSINESS_RESULT_FIELDS = (

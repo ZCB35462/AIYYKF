@@ -14,18 +14,33 @@ import {
   sourceCheckSummary,
   type ConnectionImpact,
   type SemanticCatalogPayload,
+  type SemanticAsset,
+  type SemanticConnection,
   type SemanticField,
   type ReleaseImpact,
   type SourceCheckResult,
 } from "./semanticCatalogModel";
 
-type Props = { mode: "connection" | "model" };
+type Props = { mode: "connection" | "model"; onOpenVersions?: () => void };
 
-export function SemanticCatalogPanel({ mode }: Props) {
+export function SemanticCatalogPanel({ mode, onOpenVersions }: Props) {
   const { me } = useAuth();
   const csrf = me?.csrf_token || "";
   const [catalog, setCatalog] = useState<SemanticCatalogPayload | null>(null);
   const [tab, setTab] = useState<"scope" | "fields" | "publish">("scope");
+  const [showTechnical, setShowTechnical] = useState(false);
+  const [assetSearch, setAssetSearch] = useState("");
+  const [metaEditor, setMetaEditor] = useState<{
+    asset: SemanticAsset;
+    column?: NonNullable<SemanticAsset["columns"]>[number];
+  } | null>(null);
+  const [metaDraft, setMetaDraft] = useState({
+    display_name: "",
+    description: "",
+    grain: "",
+    semantic_role: "",
+    unit: "",
+  });
   const [displayNames, setDisplayNames] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -35,6 +50,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
   const [sourceCheck, setSourceCheck] = useState<SourceCheckResult | null>(null);
   const [releaseImpact, setReleaseImpact] = useState<ReleaseImpact | null>(null);
   const [connectionImpact, setConnectionImpact] = useState<ConnectionImpact | null>(null);
+  const [connectionDetail, setConnectionDetail] = useState<SemanticConnection | null>(null);
   const [watermarkView, setWatermarkView] = useState("");
   const [watermarkColumn, setWatermarkColumn] = useState("");
   const [scopeField, setScopeField] = useState("region");
@@ -44,6 +60,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
   const [healthChannel, setHealthChannel] = useState<"in_app" | "webhook" | "email">("in_app");
   const [healthFormat, setHealthFormat] = useState<"generic" | "wecom" | "dingtalk">("generic");
   const [connectionDraft, setConnectionDraft] = useState({
+    connector: "postgres" as "postgres" | "mysql" | "doris",
     name: "",
     database_name: "",
     schema_name: "public",
@@ -63,8 +80,19 @@ export function SemanticCatalogPanel({ mode }: Props) {
         value.semantic_model.fields.map((field) => [field.field_key, field.display_name]),
       ),
     );
-    setWatermarkView(value.connection.watermark?.view || "");
-    setWatermarkColumn(value.connection.watermark?.column || "");
+    const preferredWatermark = value.assets.find((asset) => asset.name === "dm_cash_daily")
+      || value.assets.find((asset) => asset.name === "dm_cash");
+    setWatermarkView(
+      value.semantic_model.freshness?.view
+      || value.connection.watermark?.view
+      || preferredWatermark?.name
+      || "",
+    );
+    setWatermarkColumn(
+      value.semantic_model.freshness?.column
+      || value.connection.watermark?.column
+      || (preferredWatermark?.columns?.some((column) => column.name === "business_date") ? "business_date" : ""),
+    );
     setScopeField(value.semantic_model.scope_field || "region");
     setScopeRuleText(formatScopeRules(value.semantic_model.scope_rules));
     setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
@@ -100,8 +128,19 @@ export function SemanticCatalogPanel({ mode }: Props) {
             ]),
           ),
         );
-        setWatermarkView(value.connection.watermark?.view || "");
-        setWatermarkColumn(value.connection.watermark?.column || "");
+        const preferredWatermark = value.assets.find((asset) => asset.name === "dm_cash_daily")
+          || value.assets.find((asset) => asset.name === "dm_cash");
+        setWatermarkView(
+          value.semantic_model.freshness?.view
+          || value.connection.watermark?.view
+          || preferredWatermark?.name
+          || "",
+        );
+        setWatermarkColumn(
+          value.semantic_model.freshness?.column
+          || value.connection.watermark?.column
+          || (preferredWatermark?.columns?.some((column) => column.name === "business_date") ? "business_date" : ""),
+        );
         setScopeField(value.semantic_model.scope_field || "region");
         setScopeRuleText(formatScopeRules(value.semantic_model.scope_rules));
         setHealthOverdueHours(value.health?.policy?.overdue_hours || 24);
@@ -182,7 +221,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
     const view = clear ? null : watermarkView || null;
     const column = clear ? null : watermarkColumn || null;
     if (Boolean(view) !== Boolean(column)) {
-      setError("请同时选择水位视图和日期/时间字段");
+      setError("请同时选择更新来源和业务时间字段");
       return;
     }
     await run(
@@ -191,12 +230,13 @@ export function SemanticCatalogPanel({ mode }: Props) {
           method: "PATCH",
           csrf,
           body: {
+            model_id: catalog?.semantic_model.model_id || "semantic-cash-v1",
             view,
             column,
             expected_revision: catalog?.connection.revision ?? 0,
           },
         }),
-      clear ? "数据水位已清除" : "数据水位已保存",
+      clear ? "数据新鲜度配置已清除" : "数据新鲜度已保存",
     );
   }
 
@@ -367,6 +407,23 @@ export function SemanticCatalogPanel({ mode }: Props) {
             <dt>SSL</dt>
             <dd>{catalog.connection.connector === "postgres" ? catalog.connection.sslmode || "prefer" : "不适用"}</dd>
           </div>
+          <div>
+            <dt>数据更新至</dt>
+            <dd>
+              {catalog.semantic_model.freshness?.value
+              || catalog.connection.watermark_value
+              || "未配置或暂无可用时间字段"}
+            </dd>
+          </div>
+          <div>
+            <dt>水位检查</dt>
+            <dd>
+              {businessTime(
+                catalog.semantic_model.freshness?.checked_at
+                || catalog.connection.watermark_checked_at,
+              )}
+            </dd>
+          </div>
         </dl>
         {catalog.health && (
           <div className="semantic-release-impact">
@@ -438,9 +495,9 @@ export function SemanticCatalogPanel({ mode }: Props) {
         )}
         <div className="maintenance-form-grid">
           <label>
-            数据水位视图
+            数据更新至来源
             <select
-              aria-label="数据水位视图"
+              aria-label="数据更新至来源"
               value={watermarkView}
               disabled={busy || watermarkAssets.length === 0}
               onChange={(event) => {
@@ -455,9 +512,9 @@ export function SemanticCatalogPanel({ mode }: Props) {
             </select>
           </label>
           <label>
-            数据水位字段
+            业务时间字段
             <select
-              aria-label="数据水位字段"
+              aria-label="业务时间字段"
               value={watermarkColumn}
               disabled={busy || !watermarkAsset}
               onChange={(event) => setWatermarkColumn(event.target.value)}
@@ -476,7 +533,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
             disabled={busy || !watermarkView || !watermarkColumn}
             onClick={() => void saveWatermark()}
           >
-            <Save size={16} /> 保存数据水位
+            <Save size={16} /> 保存数据新鲜度
           </button>
           <button
             type="button"
@@ -484,7 +541,7 @@ export function SemanticCatalogPanel({ mode }: Props) {
             disabled={busy || !catalog.connection.watermark}
             onClick={() => void saveWatermark(true)}
           >
-            清除
+            清除新鲜度配置
           </button>
         </div>
         {watermarkAssets.length === 0 && (
@@ -533,13 +590,15 @@ export function SemanticCatalogPanel({ mode }: Props) {
         </footer>
         <div className="maintenance-table-wrap semantic-connections">
           <table><caption className="sr-only">数据连接</caption>
-            <thead><tr><th>名称</th><th>类型</th><th>数据库 / Schema</th><th>状态</th><th>密钥</th><th>操作</th></tr></thead>
+            <thead><tr><th>名称</th><th>类型</th><th>数据库 / Schema</th><th>对象</th><th>数据更新至</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>{(catalog.connections || [catalog.connection]).map(item => <tr key={item.connection_id}>
               <td>{item.name}</td><td title={item.engine_version || undefined}>{item.connector}{item.engine_version ? ` ${item.engine_version}` : ""}</td>
               <td>{item.database_name}{item.schema_name ? ` / ${item.schema_name}` : ""}</td>
+              <td>{catalog.assets.filter(asset => asset.connection_id === item.connection_id).length}</td>
+              <td>{item.watermark_value || "未配置"}</td>
               <td title={item.last_error || undefined}>{item.enabled === false ? "已停用" : item.status === "connected" ? "已连接" : item.status === "untested" ? "未测试" : "异常"}</td>
-              <td>{item.connector === "postgres" ? (item.secret_configured ? "已配置引用" : "未配置") : "内置"}</td>
-              <td><button className="maintenance-text" disabled={busy} onClick={() => void run(() =>
+              <td><button className="maintenance-text" disabled={busy} onClick={() => setConnectionDetail(item)}>详情</button>
+              <button className="maintenance-text" disabled={busy} onClick={() => void run(() =>
                 api<{ok: boolean; error?: string}>(`/api/admin/workspace/data-connections/${item.connection_id}/test`, {
                   method: "POST", csrf, body: {},
                 }).then(result => { if (!result.ok) throw new Error(result.error || "连接测试失败"); }),
@@ -554,24 +613,81 @@ export function SemanticCatalogPanel({ mode }: Props) {
         </div>
         <div className="maintenance-toolbar"><button onClick={() => setAddConnection(true)}>新增数据库连接</button></div>
       </section>
+      <MaintenanceDialog
+        title={`连接详情 · ${connectionDetail?.name || ""}`}
+        open={Boolean(connectionDetail)}
+        close={() => setConnectionDetail(null)}
+      >
+        {connectionDetail && (
+          <>
+            <dl className="maintenance-facts">
+              <div><dt>类型</dt><dd>{connectionDetail.connector}{connectionDetail.engine_version ? ` ${connectionDetail.engine_version}` : ""}</dd></div>
+              <div><dt>数据库 / Schema</dt><dd>{connectionDetail.database_name}{connectionDetail.schema_name ? ` / ${connectionDetail.schema_name}` : ""}</dd></div>
+              <div><dt>权限</dt><dd>{connectionDetail.readonly ? "只读" : "读写"}</dd></div>
+              <div><dt>密钥</dt><dd>{connectionDetail.connector === "sqlite" ? "内置" : connectionDetail.secret_configured ? "已配置服务端引用" : "未配置"}</dd></div>
+              <div><dt>数据对象</dt><dd>{catalog.assets.filter(asset => asset.connection_id === connectionDetail.connection_id).length}</dd></div>
+              <div><dt>数据更新至</dt><dd>{connectionDetail.watermark_value || "未配置或暂无可用时间字段"}</dd></div>
+              <div><dt>最后测试</dt><dd>{businessTime(connectionDetail.last_tested_at)}</dd></div>
+              <div><dt>最近错误</dt><dd>{connectionDetail.last_error || "无"}</dd></div>
+            </dl>
+            {connectionDetail.watermark && (
+              <p className="maintenance-subtle">
+                新鲜度来源：{connectionDetail.watermark.view}.{connectionDetail.watermark.column}
+              </p>
+            )}
+            <footer>
+              <button
+                type="button"
+                className="maintenance-secondary"
+                onClick={() => void inspectConnection(connectionDetail.connection_id)}
+              >
+                查看引用影响
+              </button>
+              <button type="button" className="maintenance-secondary" onClick={() => setConnectionDetail(null)}>
+                关闭
+              </button>
+            </footer>
+          </>
+        )}
+      </MaintenanceDialog>
       <MaintenanceDialog title="新增数据库连接" open={addConnection} close={() => setAddConnection(false)}>
         <form onSubmit={event => { event.preventDefault(); void run(() => api("/api/admin/workspace/data-connections", {
-          method: "POST", csrf, body: { ...connectionDraft, connector: "postgres" },
+          method: "POST", csrf, body: { ...connectionDraft },
         }), "数据库连接已保存，请先测试并发现结构").then(() => setAddConnection(false)); }}>
           <div className="maintenance-form-grid">
+            <label>数据库类型<select value={connectionDraft.connector} onChange={e => {
+              const connector = e.target.value as "postgres" | "mysql" | "doris";
+              setConnectionDraft({
+                ...connectionDraft,
+                connector,
+                schema_name: connector === "postgres" ? "public" : connectionDraft.database_name,
+                secret_ref: connector === "postgres"
+                  ? "AIYYKF_POSTGRES_DSN"
+                  : connector === "mysql" ? "AIYYKF_MYSQL_DSN" : "AIYYKF_DORIS_DSN",
+              });
+            }}>
+              <option value="postgres">PostgreSQL</option>
+              <option value="mysql">MySQL</option>
+              <option value="doris">Apache Doris</option>
+            </select></label>
             <label>连接名称<input required value={connectionDraft.name} onChange={e => setConnectionDraft({ ...connectionDraft, name: e.target.value })} /></label>
             <label>数据库名称<input required value={connectionDraft.database_name} onChange={e => setConnectionDraft({ ...connectionDraft, database_name: e.target.value })} /></label>
-            <label>Schema<input required value={connectionDraft.schema_name} onChange={e => setConnectionDraft({ ...connectionDraft, schema_name: e.target.value })} /></label>
+            <label>Schema / 数据库<input required value={connectionDraft.schema_name} onChange={e => setConnectionDraft({ ...connectionDraft, schema_name: e.target.value })} /></label>
             <label>服务端密钥引用<input required value={connectionDraft.secret_ref} onChange={e => setConnectionDraft({ ...connectionDraft, secret_ref: e.target.value })} /></label>
-            <label>SSL 模式<select value={connectionDraft.sslmode} onChange={e => setConnectionDraft({ ...connectionDraft, sslmode: e.target.value })}>
-              <option value="disable">disable</option>
-              <option value="prefer">prefer</option>
-              <option value="require">require</option>
-              <option value="verify-ca">verify-ca</option>
-              <option value="verify-full">verify-full</option>
-            </select></label>
+            {connectionDraft.connector === "postgres" && (
+              <label>SSL 模式<select value={connectionDraft.sslmode} onChange={e => setConnectionDraft({ ...connectionDraft, sslmode: e.target.value })}>
+                <option value="disable">disable</option>
+                <option value="prefer">prefer</option>
+                <option value="require">require</option>
+                <option value="verify-ca">verify-ca</option>
+                <option value="verify-full">verify-full</option>
+              </select></label>
+            )}
           </div>
-          <p className="maintenance-subtle">这里只保存环境变量名，不保存或回显数据库密码。服务端需配置该变量后才能连接。</p>
+          <p className="maintenance-subtle">
+            这里只保存环境变量名，不保存或回显数据库密码。PostgreSQL 使用 postgres:// 连接串；
+            MySQL/Doris 使用 mysql://user:password@host:3306/database。服务端需配置该变量后才能连接。
+          </p>
           <footer><button disabled={busy}>保存连接</button><button type="button" className="maintenance-secondary" onClick={() => setAddConnection(false)}>取消</button></footer>
         </form>
       </MaintenanceDialog>
@@ -642,6 +758,61 @@ export function SemanticCatalogPanel({ mode }: Props) {
     );
   }
 
+  function openAssetMeta(asset: SemanticAsset) {
+    setMetaEditor({ asset });
+    setMetaDraft({
+      display_name: asset.display_name || "",
+      description: asset.description || "",
+      grain: asset.grain || "",
+      semantic_role: "",
+      unit: "",
+    });
+  }
+
+  function openColumnMeta(
+    asset: SemanticAsset,
+    column: NonNullable<SemanticAsset["columns"]>[number],
+  ) {
+    setMetaEditor({ asset, column });
+    setMetaDraft({
+      display_name: column.display_name || "",
+      description: column.description || "",
+      grain: "",
+      semantic_role: column.semantic_role || "",
+      unit: column.unit || "",
+    });
+  }
+
+  async function saveMetadata() {
+    if (!metaEditor) return;
+    const { asset, column } = metaEditor;
+    const body = column
+      ? {
+          display_name: metaDraft.display_name,
+          description: metaDraft.description,
+          semantic_role: metaDraft.semantic_role,
+          unit: metaDraft.unit,
+          expected_revision: currentRevision,
+        }
+      : {
+          display_name: metaDraft.display_name,
+          description: metaDraft.description,
+          grain: metaDraft.grain,
+          expected_revision: currentRevision,
+        };
+    await run(
+      () =>
+        api(
+          column
+            ? `/api/admin/workspace/semantic-catalog/assets/${asset.name}/columns/${column.name}`
+            : `/api/admin/workspace/semantic-catalog/assets/${asset.name}`,
+          { method: "PATCH", csrf, body },
+        ),
+      column ? `${column.name} 元数据已保存` : `${asset.name} 元数据已保存`,
+    );
+    setMetaEditor(null);
+  }
+
   async function updateField(field: SemanticField) {
     await run(
       () =>
@@ -675,17 +846,46 @@ export function SemanticCatalogPanel({ mode }: Props) {
 
   const scopedAssets = catalog.assets.filter(asset =>
     !asset.connection_id || asset.connection_id === (catalog.semantic_model.connection_id || "local-demo"));
+  const search = assetSearch.trim().toLowerCase();
+  const displayAssets = (showTechnical
+    ? scopedAssets
+    : scopedAssets.filter((asset) => asset.eligible_for_agent)
+  ).filter((asset) => {
+    if (!search) return true;
+    const values = [
+      asset.name,
+      asset.display_name,
+      asset.description,
+      ...(asset.columns || []).flatMap((column) => [
+        column.name,
+        column.display_name,
+        column.description,
+      ]),
+    ];
+    return values.some((value) => String(value || "").toLowerCase().includes(search));
+  });
   const connectionOptions = (catalog.connections || [catalog.connection]).filter(item =>
     item.enabled !== false && item.status === "connected" && catalog.assets.some(asset => asset.connection_id === item.connection_id && asset.name === "dm_cash"));
 
   return (
     <div className="semantic-catalog">
       <div className="semantic-summary">
-        <div><strong>{view.exposedViews}</strong><span>已开放视图</span></div>
+        <div><strong>{view.exposedViews}</strong><span>已开放数据对象</span></div>
         <div><strong>{view.metricsCount}</strong><span>可用指标</span></div>
         <div><strong>{view.dimensionsCount}</strong><span>可用维度</span></div>
+        <div>
+          <strong>{view.annotationCoverage}%</strong>
+          <span>字段注释覆盖 {view.annotatedColumns}/{view.totalColumns}</span>
+        </div>
         <div><strong>{catalog.release ? "已发布" : "草稿"}</strong><span>{view.releaseLabel}</span></div>
       </div>
+      {mode === "model" && onOpenVersions && (
+        <div className="maintenance-toolbar">
+          <button type="button" className="maintenance-secondary" onClick={onOpenVersions}>
+            <RefreshCw size={15} /> 更新与版本
+          </button>
+        </div>
+      )}
       <div className="maintenance-tabs" role="tablist" aria-label="语义模型配置">
         <button role="tab" aria-selected={tab === "scope"} onClick={() => setTab("scope")}>1. 数据范围</button>
         <button role="tab" aria-selected={tab === "fields"} onClick={() => setTab("fields")}>2. 指标与维度</button>
@@ -749,14 +949,37 @@ export function SemanticCatalogPanel({ mode }: Props) {
             </p>
           )}
           <p className="maintenance-subtle">DM 视图可以开放给经营分析；普通表先显示为技术对象，不能绕过语义层直接查询。</p>
+          <label className="maintenance-inline-field">
+            搜索数据表或字段
+            <input
+              aria-label="搜索数据表或字段"
+              value={assetSearch}
+              onChange={(event) => setAssetSearch(event.target.value)}
+              placeholder="输入中文名、英文名或注释"
+            />
+          </label>
+          <label className="maintenance-enabled">
+            <input
+              type="checkbox"
+              checked={showTechnical}
+              onChange={(event) => setShowTechnical(event.target.checked)}
+            />
+            显示技术对象（普通表 / 维表）
+          </label>
           <div className="maintenance-table-wrap">
             <table>
               <caption className="sr-only">数据对象与 Agent 使用范围</caption>
               <thead><tr><th scope="col">对象</th><th scope="col">类型</th><th scope="col">字段</th><th scope="col">Agent 范围</th><th scope="col">操作</th></tr></thead>
               <tbody>
-                {scopedAssets.map((asset) => (
+                {displayAssets.map((asset) => (
                   <tr key={asset.asset_id}>
-                    <td><code>{asset.name}</code>{asset.eligible_for_agent && <details className="semantic-columns">
+                    <td>
+                      <strong>{asset.display_name || asset.name}</strong>
+                      <div className="maintenance-subtle">
+                        <code>{asset.name}</code>
+                        {asset.description ? ` · ${asset.description}` : ""}
+                      </div>
+                      {asset.eligible_for_agent && <details className="semantic-columns">
                       <summary>选择字段</summary>
                       {asset.columns?.map(column => <div className="semantic-column-row" key={column.name}>
                         <label><input type="checkbox"
@@ -765,7 +988,12 @@ export function SemanticCatalogPanel({ mode }: Props) {
                           disabled={busy || (column.pii_level || 0) > 0}
                           onChange={e => void run(() => api(`/api/admin/workspace/semantic-catalog/assets/${asset.name}/columns/${column.name}`, {
                             method: "PATCH", csrf, body: { exposed: e.target.checked, expected_revision: currentRevision },
-                          }), "字段范围已保存为草稿，发布后生效")} />{column.name}</label>
+                          }), "字段范围已保存为草稿，发布后生效")} />
+                          <span title={column.description || column.physical_comment || column.name}>
+                            {column.display_name || column.name}
+                            {column.display_name && column.display_name !== column.name ? `（${column.name}）` : ""}
+                          </span>
+                        </label>
                         <select
                           aria-label={`${asset.name}.${column.name}敏感级别`}
                           value={column.pii_level || 0}
@@ -787,12 +1015,28 @@ export function SemanticCatalogPanel({ mode }: Props) {
                             />脱敏
                           </label>
                         )}
+                        <button
+                          className="maintenance-text"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => openColumnMeta(asset, column)}
+                        >
+                          元数据
+                        </button>
                       </div>)}
                     </details>}</td>
                     <td>{asset.object_type === "view" ? "视图" : "表"}</td>
                     <td>{asset.column_count}</td>
                     <td>{asset.eligible_for_agent ? (asset.exposed ? "可用" : "未开放") : "需先建模"}</td>
                     <td>
+                      <button
+                        className="maintenance-text"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => openAssetMeta(asset)}
+                      >
+                        编辑元数据
+                      </button>
                       {asset.eligible_for_agent ? (
                         <button className="maintenance-text" disabled={busy} onClick={() => void updateAsset(asset.name, !asset.exposed)}>
                           {asset.exposed ? "停止使用" : "开放使用"}
@@ -916,6 +1160,96 @@ export function SemanticCatalogPanel({ mode }: Props) {
           </footer>
         </section>
       )}
+      <MaintenanceDialog
+        title={
+          metaEditor?.column
+            ? `字段元数据 · ${metaEditor.asset.name}.${metaEditor.column.name}`
+            : `对象元数据 · ${metaEditor?.asset.name || ""}`
+        }
+        open={Boolean(metaEditor)}
+        close={() => setMetaEditor(null)}
+      >
+        {metaEditor && (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              void saveMetadata();
+            }}
+          >
+            <div className="maintenance-form-grid">
+              <label>
+                中文名称
+                <input
+                  aria-label="元数据中文名称"
+                  value={metaDraft.display_name}
+                  onChange={(event) =>
+                    setMetaDraft({ ...metaDraft, display_name: event.target.value })
+                  }
+                />
+              </label>
+              {metaEditor.column ? (
+                <>
+                  <label>
+                    语义角色
+                    <input
+                      aria-label="元数据语义角色"
+                      value={metaDraft.semantic_role}
+                      placeholder="dimension / measure / time / key"
+                      onChange={(event) =>
+                        setMetaDraft({ ...metaDraft, semantic_role: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label>
+                    单位
+                    <input
+                      aria-label="元数据单位"
+                      value={metaDraft.unit}
+                      placeholder="cent / count / qty"
+                      onChange={(event) =>
+                        setMetaDraft({ ...metaDraft, unit: event.target.value })
+                      }
+                    />
+                  </label>
+                </>
+              ) : (
+                <label>
+                  粒度
+                  <input
+                    aria-label="元数据粒度"
+                    value={metaDraft.grain}
+                    placeholder="例如：日 × 区域 × 渠道"
+                    onChange={(event) =>
+                      setMetaDraft({ ...metaDraft, grain: event.target.value })
+                    }
+                  />
+                </label>
+              )}
+            </div>
+            <label className="maintenance-full-label">
+              描述
+              <textarea
+                aria-label="元数据描述"
+                rows={4}
+                value={metaDraft.description}
+                onChange={(event) =>
+                  setMetaDraft({ ...metaDraft, description: event.target.value })
+                }
+              />
+            </label>
+            <footer>
+              <button disabled={busy}>{busy ? "正在保存…" : "保存元数据"}</button>
+              <button
+                type="button"
+                className="maintenance-secondary"
+                onClick={() => setMetaEditor(null)}
+              >
+                取消
+              </button>
+            </footer>
+          </form>
+        )}
+      </MaintenanceDialog>
       {editor && <SemanticFieldEditor key={editor.field?.field_id || editor.kind} catalog={catalog}
         field={editor.field} kind={editor.kind} csrf={csrf} close={() => setEditor(null)} saved={load} />}
     </div>

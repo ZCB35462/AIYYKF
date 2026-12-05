@@ -18,8 +18,8 @@ import re
 import sqlite3
 from pathlib import Path
 
-DM_CASH_VIEWS = ("dm_cash",)
-DM_INVENTORY_VIEWS = ("dm_inventory",)
+DM_CASH_VIEWS = ("dm_cash", "dm_cash_daily")
+DM_INVENTORY_VIEWS = ("dm_inventory", "dm_inventory_daily")
 
 _SCHEMA_PATH = Path(__file__).parent / "schema.sql"
 _DM_VIEWS_BEGIN = "-- DM-VIEWS-BEGIN"
@@ -28,7 +28,9 @@ _DM_VIEWS_END = "-- DM-VIEWS-END"
 # 视图 -> 行级源表。校验时用来做非空对账与缺源限制说明。
 _VIEW_SOURCES: dict[str, str] = {
     "dm_cash": "cash_events",
+    "dm_cash_daily": "ads_cash_daily",
     "dm_inventory": "inventory_events",
+    "dm_inventory_daily": "ads_inventory_daily",
 }
 
 _CASH_COLS = (
@@ -58,11 +60,84 @@ _INVENTORY_COLS = (
     "region_code",
     "attributed_period",
 )
+_INVENTORY_DAILY_COLS = (
+    "business_date",
+    "attributed_date",
+    "attributed_period",
+    "sku_id",
+    "location_id",
+    "region_code",
+    "receipt_qty",
+    "fulfillment_qty",
+    "return_receipt_qty",
+    "supplier_return_qty",
+    "count_loss_qty",
+    "damage_qty",
+    "transfer_out_qty",
+    "transfer_in_qty",
+    "event_count",
+)
+_CASH_DAILY_COLS = (
+    "business_date",
+    "attributed_date",
+    "attributed_period",
+    "region_code",
+    "channel",
+    "branch_code",
+    "store_code",
+    "sku_code",
+    "payment_amount_cent",
+    "refund_amount_cent",
+    "payment_order_count",
+    "refund_event_count",
+    "event_count",
+)
 
 _VIEW_COLUMNS: dict[str, tuple[str, ...]] = {
     "dm_cash": _CASH_COLS,
+    "dm_cash_daily": _CASH_DAILY_COLS,
     "dm_inventory": _INVENTORY_COLS,
+    "dm_inventory_daily": _INVENTORY_DAILY_COLS,
 }
+
+_CASH_AGGREGATE_DDL = """
+CREATE TABLE IF NOT EXISTS ads_cash_daily (
+    business_date TEXT NOT NULL,
+    region_code TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    branch_code TEXT NOT NULL,
+    store_code TEXT NOT NULL,
+    sku_code TEXT NOT NULL,
+    payment_amount_cent INTEGER NOT NULL DEFAULT 0 CHECK (payment_amount_cent >= 0),
+    refund_amount_cent INTEGER NOT NULL DEFAULT 0 CHECK (refund_amount_cent >= 0),
+    payment_order_count INTEGER NOT NULL DEFAULT 0 CHECK (payment_order_count >= 0),
+    refund_event_count INTEGER NOT NULL DEFAULT 0 CHECK (refund_event_count >= 0),
+    event_count INTEGER NOT NULL DEFAULT 0 CHECK (event_count >= 0),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (
+        business_date, region_code, channel, branch_code, store_code, sku_code
+    )
+)
+"""
+_INVENTORY_AGGREGATE_DDL = """
+CREATE TABLE IF NOT EXISTS ads_inventory_daily (
+    business_date TEXT NOT NULL,
+    sku_id TEXT NOT NULL,
+    location_id TEXT NOT NULL,
+    region_code TEXT NOT NULL,
+    receipt_qty INTEGER NOT NULL DEFAULT 0 CHECK (receipt_qty >= 0),
+    fulfillment_qty INTEGER NOT NULL DEFAULT 0 CHECK (fulfillment_qty >= 0),
+    return_receipt_qty INTEGER NOT NULL DEFAULT 0 CHECK (return_receipt_qty >= 0),
+    supplier_return_qty INTEGER NOT NULL DEFAULT 0 CHECK (supplier_return_qty >= 0),
+    count_loss_qty INTEGER NOT NULL DEFAULT 0 CHECK (count_loss_qty >= 0),
+    damage_qty INTEGER NOT NULL DEFAULT 0 CHECK (damage_qty >= 0),
+    transfer_out_qty INTEGER NOT NULL DEFAULT 0 CHECK (transfer_out_qty >= 0),
+    transfer_in_qty INTEGER NOT NULL DEFAULT 0 CHECK (transfer_in_qty >= 0),
+    event_count INTEGER NOT NULL DEFAULT 0 CHECK (event_count >= 0),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (business_date, sku_id, location_id, region_code)
+)
+"""
 
 
 def _split_schema() -> tuple[str, str]:
@@ -84,11 +159,77 @@ def table_schema_sql() -> str:
     return _split_schema()[0]
 
 
+def refresh_cash_aggregate(conn: sqlite3.Connection) -> None:
+    """Rebuild the cash daily aggregate from the event wide table.
+
+    The aggregate is deliberately derivable: it is a performance/cache layer,
+    not a second source of truth. Rebuilding is idempotent and can be called
+    after every import or fixture generation.
+    """
+    if not _has_table(conn, "cash_events"):
+        return
+    conn.execute(_CASH_AGGREGATE_DDL)
+    conn.execute("DELETE FROM ads_cash_daily")
+    conn.execute(
+        """
+        INSERT INTO ads_cash_daily(
+            business_date, region_code, channel, branch_code, store_code, sku_code,
+            payment_amount_cent, refund_amount_cent, payment_order_count,
+            refund_event_count, event_count, updated_at
+        )
+        SELECT substr(occurred_at, 1, 10) AS business_date,
+               region_code, channel, branch_code, store_code, sku_code,
+               SUM(CASE WHEN event_type = 'payment' THEN amount_cent ELSE 0 END),
+               SUM(CASE WHEN event_type = 'refund' THEN amount_cent ELSE 0 END),
+               COUNT(DISTINCT CASE WHEN event_type = 'payment' THEN source_ref END),
+               SUM(CASE WHEN event_type = 'refund' THEN 1 ELSE 0 END),
+               COUNT(*),
+               datetime('now')
+        FROM cash_events
+        WHERE COALESCE(source_ref, '') NOT LIKE 'test-%'
+        GROUP BY substr(occurred_at, 1, 10),
+                 region_code, channel, branch_code, store_code, sku_code
+        """
+    )
+
+
+def refresh_inventory_aggregate(conn: sqlite3.Connection) -> None:
+    """Rebuild the inventory daily aggregate from inventory events."""
+    if not _has_table(conn, "inventory_events"):
+        return
+    conn.execute(_INVENTORY_AGGREGATE_DDL)
+    conn.execute("DELETE FROM ads_inventory_daily")
+    conn.execute(
+        """
+        INSERT INTO ads_inventory_daily(
+            business_date, sku_id, location_id, region_code,
+            receipt_qty, fulfillment_qty, return_receipt_qty,
+            supplier_return_qty, count_loss_qty, damage_qty,
+            transfer_out_qty, transfer_in_qty, event_count, updated_at
+        )
+        SELECT substr(occurred_at, 1, 10), sku_id, location_id, region_code,
+               SUM(CASE WHEN event_type = 'receipt' THEN qty ELSE 0 END),
+               SUM(CASE WHEN event_type = 'fulfillment' THEN qty ELSE 0 END),
+               SUM(CASE WHEN event_type = 'return_receipt' THEN qty ELSE 0 END),
+               SUM(CASE WHEN event_type = 'supplier_return' THEN qty ELSE 0 END),
+               SUM(CASE WHEN event_type = 'count_loss' THEN qty ELSE 0 END),
+               SUM(CASE WHEN event_type = 'damage' THEN qty ELSE 0 END),
+               SUM(CASE WHEN event_type = 'transfer_out' THEN qty ELSE 0 END),
+               SUM(CASE WHEN event_type = 'transfer_in' THEN qty ELSE 0 END),
+               COUNT(*), datetime('now')
+        FROM inventory_events
+        GROUP BY substr(occurred_at, 1, 10), sku_id, location_id, region_code
+        """
+    )
+
+
 def create_dm_views(conn: sqlite3.Connection) -> None:
     """在受控候选库上创建 DM 视图（幂等，只读投影）。
 
     只应在候选库上调用：新库在完整加工成功后、旧库在隔离候选副本上。
     """
+    refresh_cash_aggregate(conn)
+    refresh_inventory_aggregate(conn)
     conn.executescript(_split_schema()[1])
 
 
@@ -185,7 +326,7 @@ def published_view_fingerprints() -> dict[str, str]:
             continue
         view = match.group(1)
         fingerprints[view] = hashlib.sha256(
-            normalize_view_sql(statement).encode("utf-8")
+            normalize_view_sql(statement[match.start():]).encode("utf-8")
         ).hexdigest()
     return fingerprints
 

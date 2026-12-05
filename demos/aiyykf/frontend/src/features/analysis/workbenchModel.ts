@@ -8,12 +8,13 @@ export interface Snapshot {
   state?: string; answer?: string; error?: string | null; error_code?: string | null; retryable?: boolean;
   answer_result_id?: string | null; thread_id?: string | null; history_saved?: boolean;
   used_stub_model?: boolean; execution_kind?: string; facts?: Record<string, unknown>;
-  query_spec?: QuerySpec | null; result_evidence?: { data_cutoff?: string | null; queried_at?: string | null; limitations?: string[]; units?: Record<string, string>; caliber?: CaliberCitation[] };
+  query_spec?: QuerySpec | null; result_evidence?: { data_cutoff?: string | null; queried_at?: string | null; limitations?: string[]; units?: Record<string, string>; caliber?: CaliberCitation[]; source_routes?: SourceRoute[] };
   totals?: Record<string, number | null>; caliber?: CaliberCitation[]; display_notes?: string[];
   [key: string]: unknown;
 }
 export interface WorkspaceContext { coverage: { start: string | null; end: string | null }; data_cutoff: string | null; is_demo: boolean; scope: string[] }
-export interface ResultModel { id: string; spec: QuerySpec | null; values: Array<{ id: string; label: string; display: string; unit: string }>; rows: Record<string, unknown>[]; charts: ChartSpec[]; dimension: string | null; caliber: CaliberCitation[]; limitations: string[]; cutoff: string | null }
+export interface SourceRoute { metric_id: string; view: string; fallback_view?: string; status: string; fallback_used: string }
+export interface ResultModel { id: string; spec: QuerySpec | null; values: Array<{ id: string; label: string; display: string; unit: string }>; rows: Record<string, unknown>[]; charts: ChartSpec[]; dimension: string | null; caliber: CaliberCitation[]; limitations: string[]; cutoff: string | null; sourceRoutes: SourceRoute[] }
 
 export const DIMENSION_NAMES: Record<string, string> = { region: "地区", channel: "渠道", branch: "分公司", store: "门店", sku: "商品", location: "地点", date: "日期", event_count: "记录数" };
 const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -61,6 +62,7 @@ export function resultFor(raw: Snapshot | null, metrics: MetricOption[]): Result
     }
   }
   return { id, spec, rows, charts, dimension, caliber, cutoff: raw.result_evidence?.data_cutoff || null,
+    sourceRoutes: raw.result_evidence?.source_routes || [],
     values: ids.map(mid => ({ id: mid, label: byId.get(mid)?.name || caliber.find(c => c.metric_id === mid)?.name || mid,
       display: displayValue(totals[mid], unitOf(mid)), unit: unitOf(mid) })),
     limitations: [...new Set([...(raw.result_evidence?.limitations || []), ...(Array.isArray(facts.limitations) ? facts.limitations.map(String) : []), ...(raw.display_notes || []), ...limited].map(businessLimitation))] };
