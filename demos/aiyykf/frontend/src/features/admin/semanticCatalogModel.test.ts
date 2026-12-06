@@ -113,6 +113,45 @@ describe("semantic catalog view model", () => {
     expect(view.canPublish).toBe(false);
     expect(view.validationMessage).toBe("字段缺失");
   });
+
+  it("does not count English fallback names as real annotations", () => {
+    const view = buildSemanticCatalogView({
+      ...payload,
+      assets: [
+        {
+          ...payload.assets[0],
+          columns: [
+            {
+              name: "attributed_date",
+              data_type: "TEXT",
+              display_name: "attributed_date",
+              display_name_annotated: false,
+              exposed: true,
+            },
+            {
+              name: "channel",
+              data_type: "TEXT",
+              display_name: "渠道",
+              display_name_annotated: true,
+              exposed: true,
+            },
+            {
+              name: "region_code",
+              data_type: "TEXT",
+              display_name: "region_code",
+              physical_comment: "销售区域编码",
+              physical_comment_annotated: true,
+              exposed: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(view.totalColumns).toBe(3);
+    expect(view.annotatedColumns).toBe(2);
+    expect(view.annotationCoverage).toBe(67);
+  });
 });
 
 const sourceCheck: SourceCheckResult = {

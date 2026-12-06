@@ -109,6 +109,10 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _annotated(value: Any) -> bool:
+    return bool(str(value or "").strip())
+
+
 def _sha_json(value: Any) -> str:
     raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
@@ -2064,6 +2068,16 @@ class SemanticCatalogStore:
                     "last_tested_at": c["last_tested_at"], "last_error": c["last_error"],
                     "engine_version": c["engine_version"],
                     "watermark": _watermark_from_config(c["config_json"]),
+                    "watermark_value": (
+                        watermark_value
+                        if c["connection_id"] == connection["connection_id"]
+                        else None
+                    ),
+                    "watermark_checked_at": (
+                        _now()
+                        if dataset_freshness and c["connection_id"] == connection["connection_id"]
+                        else None
+                    ),
                     "sslmode": _sslmode_from_config(c["config_json"]),
                     "secret_configured": bool(c["secret_ref"]), "revision": int(c["revision"]),
                 }
@@ -2076,8 +2090,11 @@ class SemanticCatalogStore:
                     "name": row["name"],
                     "object_type": row["object_type"],
                     "display_name": row["display_name"] or row["name"],
+                    "display_name_annotated": _annotated(row["display_name"]),
                     "description": row["description"] or "",
+                    "description_annotated": _annotated(row["description"]),
                     "physical_comment": row["physical_comment"] or "",
+                    "physical_comment_annotated": _annotated(row["physical_comment"]),
                     "grain": row["grain"] or "",
                     "exposed": bool(row["exposed"]),
                     "eligible_for_agent": row["name"] in {"dm_cash", "dm_cash_daily", "dm_inventory"},
@@ -2086,8 +2103,11 @@ class SemanticCatalogStore:
                     "synced_at": row["synced_at"],
                     "columns": [{"name": c["column_name"], "data_type": c["data_type"],
                                  "display_name": c["display_name"] or c["column_name"],
+                                 "display_name_annotated": _annotated(c["display_name"]),
                                  "description": c["description"] or "",
+                                 "description_annotated": _annotated(c["description"]),
                                  "physical_comment": c["physical_comment"] or "",
+                                 "physical_comment_annotated": _annotated(c["physical_comment"]),
                                  "semantic_role": c["semantic_role"] or "",
                                  "unit": c["unit"] or "",
                                  "exposed": bool(c["exposed"]), "pii_level": int(c["pii_level"] or 0),
@@ -2906,15 +2926,20 @@ class SemanticCatalogStore:
                     for r in conn.execute(
                         """
                         SELECT c.asset_id, c.column_name, c.display_name,
-                               c.description, c.physical_comment
+                               c.description, c.physical_comment, c.exposed
                         FROM data_columns c JOIN data_assets a ON a.asset_id=c.asset_id
-                        WHERE c.exposed=1 AND a.connection_id=?
+                        WHERE c.exposed=1 AND a.exposed=1 AND a.connection_id=?
                         """,
                         (connection_id,),
                     )
                 }
             required = {(v, "region_code") for v in view_refs}
             required.update((v, "attributed_date" if v == "dm_cash" else "business_date") for v in view_refs)
+            required.update(
+                (view, column)
+                for (view, column), row in visible_columns.items()
+                if row["exposed"]
+            )
             for binding in snapshot["metric_bindings"]:
                 v = binding.get("source_view")
                 if not v:

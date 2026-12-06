@@ -25,6 +25,13 @@ test("administrator configures a data connection and publishes a semantic model"
   await expect(page.getByRole("status")).toContainText("连接测试通过");
   await page.getByRole("button", { name: "同步数据结构", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("已同步");
+  await page.getByLabel("数据更新至来源", { exact: true }).selectOption("dm_cash_daily");
+  await page.getByLabel("业务时间字段", { exact: true }).selectOption("business_date");
+  await page.getByRole("button", { name: "保存数据新鲜度", exact: true }).click();
+  await expect(page.getByText("数据新鲜度已保存", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("row").filter({ hasText: "本地演示数据" }),
+  ).toContainText("2026-02-27");
 
   await page.getByRole("tab", { name: "分析数据集", exact: true }).click();
   await expect(page.getByRole("tab", { name: "分析数据集", exact: true })).toHaveAttribute(

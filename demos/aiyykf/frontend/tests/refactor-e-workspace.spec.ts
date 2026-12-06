@@ -38,7 +38,7 @@ test('one form publishes actual text and reopened task survives refresh',async({
   const title=`验收资料管理办法${Date.now()}`;await dialog.getByLabel('制度名称',{exact:true}).fill(title);await dialog.getByLabel('生效日期',{exact:true}).fill('2026-01-01');
   await dialog.getByLabel('全员',{exact:true}).check();await dialog.getByLabel('制度正文',{exact:true}).fill('# 资料保管\n原始凭证必须由经办人保管。');
   await dialog.getByRole('button',{name:'检查并发布',exact:true}).click();await expect(dialog).toContainText('已发布');await expect(dialog).toContainText('本地检索已就绪');
-  await dialog.getByRole('button',{name:'关闭',exact:true}).click();await page.reload();await page.getByLabel('搜索制度',{exact:true}).fill(title);await page.getByRole('button',{name:title,exact:true}).click();
+  await dialog.getByRole('button',{name:'关闭',exact:true}).click();await page.reload();await page.getByLabel('搜索制度',{exact:true}).fill(title);await page.getByRole('button',{name:`查看制度：${title}`,exact:true}).click();
   await expect(dialog).toContainText('原始凭证必须由经办人保管');await page.screenshot({path:shot('desktop-document.png'),fullPage:true});
   await dialog.getByRole('button',{name:'下线此版本',exact:true}).click();await dialog.getByRole('button',{name:'确认下线',exact:true}).click();await expect(dialog).not.toBeVisible();
   const library=await(await page.request.get('/api/knowledge/library')).json();expect(library.documents.some((d:{title:string})=>d.title===title)).toBe(false);

@@ -67,6 +67,16 @@ def test_semantic_catalog_exposes_connection_assets_and_fields(tmp_path: Path) -
     assert "cash_events" in assets
     assert assets["cash_events"]["object_type"] == "table"
     assert assets["cash_events"]["exposed"] is False
+    for asset in body["assets"]:
+        for column in asset["columns"]:
+            assert any(
+                column[key]
+                for key in (
+                    "display_name_annotated",
+                    "description_annotated",
+                    "physical_comment_annotated",
+                )
+            ), f"{asset['name']}.{column['name']} is not annotated"
     assert {field["field_key"] for field in body["semantic_model"]["fields"]} >= {
         "M01",
         "M02",
@@ -77,6 +87,61 @@ def test_semantic_catalog_exposes_connection_assets_and_fields(tmp_path: Path) -
     }
     assert body["semantic_model"]["validation"]["valid"] is True
     assert body["release"] is None
+
+
+def test_catalog_marks_real_annotations_and_exposes_effective_watermark(tmp_path: Path) -> None:
+    client, csrf = _app(tmp_path)
+    body = view(client)
+    assets = {item["name"]: item for item in body["assets"]}
+    attributed = next(
+        column for column in assets["dm_cash_daily"]["columns"]
+        if column["name"] == "attributed_date"
+    )
+    assert attributed["display_name"] == "归属日期"
+    assert attributed["display_name_annotated"] is True
+    assert attributed["description_annotated"] is True
+
+    with sqlite3.connect(client.app.state.account_store._db_path) as conn:
+        conn.execute(
+            """
+            UPDATE data_columns
+            SET display_name='', description='', physical_comment=''
+            WHERE asset_id='local-demo:dm_cash_daily' AND column_name='attributed_period'
+            """
+        )
+        conn.commit()
+
+    body = view(client)
+    assets = {item["name"]: item for item in body["assets"]}
+    fallback = next(
+        column for column in assets["dm_cash_daily"]["columns"]
+        if column["name"] == "attributed_period"
+    )
+    assert fallback["display_name"] == "attributed_period"
+    assert fallback["display_name_annotated"] is False
+    assert fallback["description_annotated"] is False
+    assert body["semantic_model"]["validation"]["valid"] is False
+    assert "dm_cash_daily.attributed_period" in body["semantic_model"]["validation"]["errors"][0]["message"]
+
+    body = view(client)
+    configured = client.patch(
+        "/api/admin/workspace/data-connections/local-demo/watermark",
+        headers={"X-CSRF-Token": csrf},
+        json={
+            "view": "dm_cash_daily",
+            "column": "business_date",
+            "expected_revision": body["connection"]["revision"],
+        },
+    )
+    assert configured.status_code == 200, configured.text
+    body = view(client)
+    active = next(
+        item for item in body["connections"]
+        if item["connection_id"] == body["connection"]["connection_id"]
+    )
+    assert active["watermark_value"] == body["connection"]["watermark_value"]
+    assert active["watermark_value"]
+    assert active["watermark_checked_at"]
 
 
 def test_discover_is_idempotent_and_reports_counts(tmp_path: Path) -> None:

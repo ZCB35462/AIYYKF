@@ -53,8 +53,11 @@ export interface SemanticAsset {
   name: string;
   object_type: "table" | "view";
   display_name?: string;
+  display_name_annotated?: boolean;
   description?: string;
+  description_annotated?: boolean;
   physical_comment?: string;
+  physical_comment_annotated?: boolean;
   grain?: string;
   exposed: boolean;
   eligible_for_agent: boolean;
@@ -65,8 +68,11 @@ export interface SemanticAsset {
     name: string;
     data_type: string;
     display_name?: string;
+    display_name_annotated?: boolean;
     description?: string;
+    description_annotated?: boolean;
     physical_comment?: string;
+    physical_comment_annotated?: boolean;
     semantic_role?: string;
     unit?: string;
     exposed: boolean;
@@ -344,7 +350,10 @@ export function buildSemanticCatalogView(
   );
   const visibleColumns = payload.assets.flatMap((asset) => asset.columns || []);
   const annotatedColumns = visibleColumns.filter(
-    (column) => Boolean(column.display_name || column.description || column.physical_comment),
+    (column) =>
+      column.display_name_annotated === true
+      || column.description_annotated === true
+      || column.physical_comment_annotated === true,
   ).length;
   const totalColumns = visibleColumns.length;
   const errors = payload.semantic_model.validation.errors;
