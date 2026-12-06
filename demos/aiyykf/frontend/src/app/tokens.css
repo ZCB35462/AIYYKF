@@ -1513,3 +1513,63 @@ details.raw-json {
 .deduce-toggle input {
   accent-color: var(--accent);
 }
+
+/* 业务外壳在窄屏改为顶部横排导航；后台外壳由 maintenance.css 单独处理。 */
+@media (max-width: 760px) {
+  body:not(:has(.admin-shell)) .app-frame {
+    grid-template-columns: 1fr;
+  }
+  body:not(:has(.admin-shell)) .app-frame > .sidenav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    overflow: visible;
+    padding: 8px 12px;
+    gap: 2px 4px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  body:not(:has(.admin-shell)) .app-frame > .sidenav .nav-item {
+    flex: none;
+    width: auto;
+    min-height: 34px;
+    padding: 6px 8px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  body:not(:has(.admin-shell)) .app-frame > .sidenav hr {
+    display: none;
+  }
+  body:not(:has(.admin-shell)) .app-frame > .sidenav .nav-bottom {
+    margin-top: 2px;
+    display: flex;
+    flex: 0 0 100%;
+    gap: 4px;
+    padding-top: 4px;
+    border-top: 1px solid var(--border);
+  }
+  body:not(:has(.admin-shell)) .app-frame > .main {
+    padding: 18px 16px;
+    min-width: 0;
+  }
+  body:not(:has(.admin-shell)) .app-frame .form-row > input,
+  body:not(:has(.admin-shell)) .app-frame .form-row > select {
+    flex: 1 1 140px;
+    min-width: 0;
+    width: auto !important;
+    max-width: 100%;
+  }
+  body:not(:has(.admin-shell)) .app-frame .panel,
+  body:not(:has(.admin-shell)) .app-frame .cols-list-detail,
+  body:not(:has(.admin-shell)) .app-frame .pick-list,
+  body:not(:has(.admin-shell)) .app-frame .pick-item {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  body:not(:has(.admin-shell)) .app-frame .pick-item .pick-title,
+  body:not(:has(.admin-shell)) .app-frame .pick-item .pick-meta {
+    overflow-wrap: anywhere;
+  }
+}
