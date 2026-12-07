@@ -17,6 +17,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Sequence
 from typing import Any
 
 from ..core.contracts import AnalysisResult, RequestContext
@@ -425,6 +426,8 @@ def execute_queries(
     dim_display: dict[str, dict[str, str]] | None = None,
     # D0 Task 3：缺 DM 附属视图等显式限制（不回退、不静默）。
     extra_limitations: tuple[str, ...] = (),
+    # 聚合路由来源：命中的指标读聚合视图，其余的读行级宽视图。
+    source_routes: Sequence[dict[str, str]] = (),
 ) -> AnalysisResult:
     """Execute compiled read-only queries and assemble an AnalysisResult.
 
@@ -696,6 +699,7 @@ def execute_queries(
             caliber=caliber_citations,
             compiled_sql=";\n".join(sql_parts) if sql_parts else None,
             sql_params=params_dump,
+            source_routes=list(source_routes),
         )
     finally:
         conn.close()
@@ -831,6 +835,7 @@ def query_metrics(
         record_ref_query=record_ref_query,
         dim_display=dim_display,
         extra_limitations=extra_limitations,
+        source_routes=_route_summary(queries, aggregate_routes),
     )
 
 
@@ -870,6 +875,25 @@ def _usable_aggregate_routes(
         if not column:
             continue
         routes[mid] = {"view": view, "column": column}
+    return routes
+
+
+def _route_summary(
+    queries: list[CompiledQuery],
+    aggregate_routes: dict[str, dict[str, str]],
+) -> list[dict[str, str]]:
+    """Report which view actually served each metric (aggregate vs wide table)."""
+    routes: list[dict[str, str]] = []
+    for query in queries:
+        view = query.allowed_tables[0] if query.allowed_tables else ""
+        for metric_id in query.metric_ids:
+            route = aggregate_routes.get(metric_id)
+            hit = bool(route) and view == route.get("view")
+            routes.append({
+                "metric_id": metric_id,
+                "view": view,
+                "status": "hit" if hit else "fallback",
+            })
     return routes
 
 

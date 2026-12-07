@@ -78,6 +78,9 @@ def test_query_entry_hits_aggregate_when_declared_and_fresh(dataset: Path) -> No
     )
     assert "FROM dm_cash_daily" in result.compiled_sql
     assert "payment_amount_cent" in result.compiled_sql
+    assert result.source_routes == [
+        {"metric_id": "M01", "view": "dm_cash_daily", "status": "hit"}
+    ]
 
 
 def test_query_entry_matches_wide_table_result(dataset: Path) -> None:
@@ -100,6 +103,8 @@ def test_query_entry_falls_back_when_aggregate_view_missing(dataset: Path) -> No
     )
     assert "FROM dm_cash\n" in result.compiled_sql or "FROM dm_cash " in result.compiled_sql
     assert "dm_cash_daily" not in result.compiled_sql
+    assert result.source_routes[0]["status"] == "fallback"
+    assert result.source_routes[0]["view"] == "dm_cash"
 
 
 def test_query_entry_falls_back_when_aggregate_is_stale(dataset: Path) -> None:
