@@ -750,8 +750,12 @@ def query_metrics(
     compile_started = time.perf_counter()
     if not view_problems:
         check_query_capabilities(spec, ctx, database_path, catalog)
+    aggregate_routes = _usable_aggregate_routes(validated, dm_view_columns, database_path)
     queries = compile_query(
-        validated, fact_columns=dm_view_columns, dim_display=dim_display
+        validated,
+        fact_columns=dm_view_columns,
+        dim_display=dim_display,
+        aggregate_routes=aggregate_routes,
     )
     _record_sql_compile(ctx, (time.perf_counter() - compile_started) * 1000.0)
 
@@ -828,6 +832,66 @@ def query_metrics(
         dim_display=dim_display,
         extra_limitations=extra_limitations,
     )
+
+
+def _usable_aggregate_routes(
+    spec: "ValidatedSpec",
+    fact_columns: dict[str, frozenset[str]],
+    database_path: Path | str,
+) -> dict[str, dict[str, str]]:
+    """Resolve aggregate routes that are safe to use for this query.
+
+    A route is only returned when the aggregate view exists, the watermark is not
+    behind the wide view, and the metric/dimension pair is declared. Anything else
+    silently falls back to the wide table so an old dataset keeps working.
+    """
+    from .catalog import ACTIVE_AGGREGATES
+
+    aggregates = ACTIVE_AGGREGATES.get()
+    if not aggregates:
+        return {}
+    view = "dm_cash_daily"
+    declaration = aggregates.get(view) if isinstance(aggregates, dict) else None
+    if not isinstance(declaration, dict):
+        return {}
+    if view not in fact_columns:
+        return {}
+    if not _aggregate_is_fresh(database_path, view):
+        return {}
+    if not set(spec.group_by) <= set(declaration.get("dimensions") or ()):
+        return {}
+    metrics = declaration.get("metrics") or {}
+    routes: dict[str, dict[str, str]] = {}
+    for mid in spec.metric_ids:
+        definition = metrics.get(mid)
+        if not isinstance(definition, dict):
+            continue
+        column = str(definition.get("column") or "")
+        if not column:
+            continue
+        routes[mid] = {"view": view, "column": column}
+    return routes
+
+
+def _aggregate_is_fresh(database_path: Path | str, view: str) -> bool:
+    """An aggregate must not be coarser than the wide table it summarizes."""
+    from .compiler import DM_CASH_VIEW
+
+    try:
+        conn = _open_readonly(Path(database_path))
+    except Exception:  # noqa: BLE001
+        return False
+    try:
+        aggregate_max = conn.execute(f"SELECT MAX(business_date) FROM {view}").fetchone()[0]
+        wide_max = conn.execute(f"SELECT MAX({_WIDE_DATE_COL}) FROM {DM_CASH_VIEW}").fetchone()[0]
+    except Exception:  # noqa: BLE001
+        return False
+    finally:
+        conn.close()
+    return aggregate_max is not None and (wide_max is None or str(aggregate_max) >= str(wide_max))
+
+
+_WIDE_DATE_COL = "attributed_date"
 
 
 def _record_sql_compile(ctx: RequestContext, milliseconds: float) -> None:

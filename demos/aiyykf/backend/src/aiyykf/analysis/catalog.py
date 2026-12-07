@@ -457,6 +457,7 @@ def _load_excludes_rules(raw: dict[str, Any]) -> dict[str, tuple[str, ...]]:
 
 
 ACTIVE_QUERY_CATALOG: ContextVar[dict[str, Any] | None] = ContextVar("active_query_catalog", default=None)
+ACTIVE_AGGREGATES: ContextVar[dict[str, Any] | None] = ContextVar("active_aggregates", default=None)
 ACTIVE_SCOPE_COLUMN: ContextVar[str] = ContextVar("active_scope_column", default="region_code")
 ACTIVE_SCOPE_RULES: ContextVar[tuple[dict[str, str], ...]] = ContextVar("active_scope_rules", default=())
 ACTIVE_MASKED_COLUMNS: ContextVar[dict[str, dict[str, bool]]] = ContextVar(

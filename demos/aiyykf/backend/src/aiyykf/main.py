@@ -262,6 +262,7 @@ def create_app(
             ACTIVE_QUERY_CATALOG,
             ACTIVE_SCOPE_COLUMN,
             ACTIVE_SCOPE_RULES,
+            ACTIVE_AGGREGATES,
         )
         from .data.connectors import ACTIVE_DB_CONNECTOR
         runtime_path = request.url.path.startswith('/api/analysis') or request.url.path.rstrip('/') == '/mcp' or (
@@ -272,6 +273,9 @@ def create_app(
             release = release_service.active_release()
             release_id = release.release_id if release else None
         token = ACTIVE_QUERY_CATALOG.set(snapshot.get('catalog') if snapshot else None)
+        aggregates_token = ACTIVE_AGGREGATES.set(
+            (snapshot or {}).get('aggregates') or None
+        )
         scope_token = ACTIVE_SCOPE_COLUMN.set(
             str((snapshot or {}).get('scope_column') or 'region_code')
         )
@@ -295,6 +299,7 @@ def create_app(
             ACTIVE_SCOPE_COLUMN.reset(scope_token)
             ACTIVE_SCOPE_RULES.reset(rules_token)
             ACTIVE_MASKED_COLUMNS.reset(mask_token)
+            ACTIVE_AGGREGATES.reset(aggregates_token)
             ACTIVE_QUERY_CATALOG.reset(token)
 
     app.include_router(

@@ -574,6 +574,7 @@ def compile_query(
     *,
     fact_columns: dict[str, frozenset[str]] | None = None,
     dim_display: dict[str, dict[str, str]] | None = None,
+    aggregate_routes: dict[str, dict[str, str]] | None = None,
 ) -> list[CompiledQuery]:
     """Compile a validated spec into one or more parameterized SELECTs over DM views.
 
@@ -591,10 +592,17 @@ def compile_query(
 
     cash_ids, flow_ids, snap_ids, derived_ids, agg_by_id = _base_metrics(spec)
     queries: list[CompiledQuery] = []
+    routes = aggregate_routes or {}
 
     if cash_ids:
-        _require_view(DM_CASH_VIEW, fact_columns)
         for mid in cash_ids:
+            route = routes.get(mid)
+            if route and _aggregate_route_usable(route, spec, fact_columns):
+                queries.append(
+                    _build_aggregate_metric_query(route, mid, spec, derived_ids)
+                )
+                continue
+            _require_view(DM_CASH_VIEW, fact_columns)
             queries.append(
                 _build_dm_metric_query(
                     "cash",
@@ -687,4 +695,95 @@ def compile_record_ref_query(
         spec=spec,
         derived_ids=[],
         hash_extra={"layer": "dm", "view": view},
+    )
+
+
+def _aggregate_route_usable(
+    route: dict[str, str],
+    spec: ValidatedSpec,
+    fact_columns: dict[str, frozenset[str]] | None,
+) -> bool:
+    """Aggregate route is usable only if the view exists and covers every requested dimension."""
+    view = str(route.get("view") or "")
+    if view not in {DM_CASH_VIEW, DM_CASH_DAILY_VIEW}:
+        return False
+    if fact_columns is not None and view not in fact_columns:
+        return False
+    dims = {**_DM_DIM_COLUMNS.get(view, {}), **dict(spec.dimension_columns)}
+    if not all(dim in dims for dim in spec.group_by):
+        return False
+    # A re-bound dimension column must exist on the aggregate view, otherwise the
+    # aggregate cannot answer this query and the wide table has to take over.
+    return all(
+        _column_exists(_assert_ident(dims[dim]), view, fact_columns)
+        for dim in spec.group_by
+    )
+
+
+def _column_exists(
+    column: str,
+    view: str,
+    fact_columns: dict[str, frozenset[str]] | None,
+) -> bool:
+    if fact_columns is None or view not in fact_columns:
+        return True
+    return column in fact_columns[view]
+
+
+def _build_aggregate_metric_query(
+    route: dict[str, str],
+    metric_id: str,
+    spec: ValidatedSpec,
+    derived_ids: list[str],
+) -> CompiledQuery:
+    """Compile one metric against a pre-aggregated daily view.
+
+    The aggregate is rebuilt from the event wide table with the metric exclusion
+    already applied, so source_ref / event_type predicates are not re-applied
+    (the columns do not exist on that view).
+    """
+    view = str(route["view"])
+    column = _assert_ident(str(route["column"]))
+    agg_sql = f"SUM({column})"
+    # Published dimension bindings win over the view defaults: an operator may
+    # have re-bound a dimension to a different column since the packaged view.
+    dim_cols = {**_DM_DIM_COLUMNS[view], **dict(spec.dimension_columns)}
+    params: dict[str, Any] = {}
+    select_dims: list[str] = []
+    group_parts: list[str] = []
+    for dim in spec.group_by:
+        col = dim_cols[dim]
+        _assert_ident(col)
+        group_parts.append(col)
+        select_dims.append(f"{col} AS {_assert_ident(dim)}")
+    conds = _dm_where_clause(
+        view,
+        spec,
+        params,
+        None,
+        None,
+        period_col=_PERIOD_COL_CASH,
+        skip_fields=_METRIC_VALUE_FILTER_FIELDS,
+    )
+    params["metric_0"] = metric_id
+    params["row_limit"] = int(spec.limit)
+    prefix = ", ".join(select_dims)
+    prefix = f"{prefix}, " if prefix else ""
+    group_sql = f" GROUP BY {', '.join(group_parts)}" if group_parts else ""
+    where_sql = f" WHERE {' AND '.join(conds)}" if conds else ""
+    sql = (
+        f"SELECT {prefix}:metric_0 AS metric_id, {agg_sql} AS metric_value, "
+        f"COALESCE(SUM(event_count), 0) AS event_count FROM {_assert_ident(view)}"
+        f"{where_sql}{group_sql}"
+        f" ORDER BY metric_value DESC LIMIT :row_limit"
+    )
+    return _finish_query(
+        sql=sql,
+        params=params,
+        table=view,
+        kind="cash",
+        metric_ids=[metric_id],
+        spec=spec,
+        derived_ids=derived_ids,
+        hash_extra={"layer": "dm", "view": view, "aggregate": "1"},
     )
